@@ -217,8 +217,7 @@ enum Skills {
     static var builtIn: URL? {
         if let inside = Bundle.main.resourceURL?.appendingPathComponent("skills"),
            FileManager.default.fileExists(atPath: inside.path) { return inside }
-        let beside = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Skills")
+        guard let beside = SourceTree.file("Skills") else { return nil }
         return FileManager.default.fileExists(atPath: beside.path) ? beside : nil
     }
 

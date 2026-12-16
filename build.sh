@@ -266,7 +266,9 @@ if [ "$STEP" = "app" ] && [ "$CONFIG" = "release" ] && [ "${OPAL_WMO:-}" != 1 ];
   SCRATCH=".build/dev-optimized"
   OTHER_SCRATCH=".build/dev-optimized-other-arch"
   BUILD_CONFIG="debug"
-  SWIFT_ARGS=(-Xswiftc -O)
+  # OPAL_APP: the debug plan sets DEBUG, so code for test runs alone asks for
+  # this too (Sources/Opal/SourceTree.swift).
+  SWIFT_ARGS=(-Xswiftc -O -Xswiftc -DOPAL_APP)
   python3 scripts/runs/build_cache.py prepare-sources "$SCRATCH/source-inputs.json"
   compile -c "$BUILD_CONFIG" --scratch-path "$SCRATCH" "${SWIFT_ARGS[@]}"
   python3 scripts/runs/build_cache.py record-sources "$SCRATCH/source-inputs.json"

@@ -194,9 +194,7 @@ enum EmojiParts {
     }
 
     static let all: [Part] = {
-        let repo = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let places = [Bundle.main.resourceURL?.appendingPathComponent("emoji-groups.dat"), repo.appendingPathComponent("Resources/emoji-groups.dat")]
+        let places = [Bundle.main.resourceURL?.appendingPathComponent("emoji-groups.dat"), SourceTree.file("Resources/emoji-groups.dat")]
         guard let file = places.compactMap({ $0 }).first(where: { FileManager.default.fileExists(atPath: $0.path) }),
               let packed = try? Data(contentsOf: file),
               let raw = try? (packed as NSData).decompressed(using: .zlib) as Data,

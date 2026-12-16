@@ -15,9 +15,7 @@ extension Emoji {
 
     /// The same, in CLDR's order, which is the pickers'.
     static let cldrInOrder: [(glyph: String, words: [String])] = {
-        let repo = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let places = [Bundle.main.resourceURL?.appendingPathComponent("emoji.dat"), repo.appendingPathComponent("Resources/emoji.dat")]
+        let places = [Bundle.main.resourceURL?.appendingPathComponent("emoji.dat"), SourceTree.file("Resources/emoji.dat")]
         guard let file = places.compactMap({ $0 }).first(where: { FileManager.default.fileExists(atPath: $0.path) }),
               let packed = try? Data(contentsOf: file),
               let raw = try? (packed as NSData).decompressed(using: .zlib) as Data,

@@ -114,6 +114,7 @@ version="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/C
 build="$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$APP/Contents/Info.plist")"
 scripts/opal/site-notes.sh check "$version"
 . scripts/opal/release-source.sh
+release_names_no_home "$APP" || exit 1
 # Before Apple is asked for anything, so a refusal costs no notarization:
 # the app can update and be updated to (without Sparkle's key there is no
 # appcast and no bridge, and the release would look fine while no copy ever

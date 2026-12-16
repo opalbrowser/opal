@@ -52,9 +52,7 @@ enum Bins {
     }
 
     private static let table: Table? = {
-        let repo = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let places = [Bundle.main.resourceURL?.appendingPathComponent("bins.dat"), repo.appendingPathComponent("Resources/bins.dat")]
+        let places = [Bundle.main.resourceURL?.appendingPathComponent("bins.dat"), SourceTree.file("Resources/bins.dat")]
         guard let file = places.compactMap({ $0 }).first(where: { FileManager.default.fileExists(atPath: $0.path) }),
               let packed = try? Data(contentsOf: file),
               let raw = try? (packed as NSData).decompressed(using: .zlib) as Data

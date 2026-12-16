@@ -581,9 +581,7 @@ struct Logomark: View {
     /// A picture of the app's, from the bundle's resources when there is a
     /// bundle, else from the repository's Icon folder.
     static func file(_ name: String) -> URL? {
-        let repo = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let places = [Bundle.main.resourceURL?.appendingPathComponent(name), repo.appendingPathComponent("Icon/\(name)")]
+        let places = [Bundle.main.resourceURL?.appendingPathComponent(name), SourceTree.file("Icon/\(name)")]
         return places.compactMap { $0 }.first { FileManager.default.fileExists(atPath: $0.path) }
     }
 

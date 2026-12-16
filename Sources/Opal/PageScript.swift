@@ -14,10 +14,7 @@ enum PageScript {
     /// An app reads only its own copy, so one built without the folder
     /// fails on the Mac that built it too, not first on someone else's.
     nonisolated static func url(_ name: String) -> URL? {
-        let repo = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let app = Bundle.main.bundleURL.pathExtension == "app"
-        let places = [Bundle.main.resourceURL?.appendingPathComponent(folder), app ? nil : repo.appendingPathComponent("Resources/" + folder)]
+        let places = [Bundle.main.resourceURL?.appendingPathComponent(folder), SourceTree.file("Resources/" + folder)]
         return places.compactMap { $0?.appendingPathComponent(name + ".js") }
             .first { FileManager.default.fileExists(atPath: $0.path) }
     }

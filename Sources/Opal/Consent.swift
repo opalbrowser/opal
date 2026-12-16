@@ -65,9 +65,7 @@ enum Consent {
     // MARK: the files
 
     nonisolated static func folder() -> URL? {
-        let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let app = Bundle.main.bundleURL.pathExtension == "app"
-        let places = [Bundle.main.resourceURL?.appendingPathComponent("Autoconsent"), app ? nil : repo.appendingPathComponent("Resources/Autoconsent")]
+        let places = [Bundle.main.resourceURL?.appendingPathComponent("Autoconsent"), SourceTree.file("Resources/Autoconsent")]
         return places.compactMap { $0 }.first { FileManager.default.fileExists(atPath: $0.appendingPathComponent("compact-rules.json").path) }
     }
 

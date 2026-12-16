@@ -676,9 +676,7 @@ final class DarkLists: @unchecked Sendable {
     private let queue = DispatchQueue(label: "opal.dark-lists", qos: .userInitiated)
 
     static func folder() -> URL? {
-        let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let app = Bundle.main.bundleURL.pathExtension == "app"
-        let places = [Bundle.main.resourceURL?.appendingPathComponent("DarkReader"), app ? nil : repo.appendingPathComponent("Resources/DarkReader")]
+        let places = [Bundle.main.resourceURL?.appendingPathComponent("DarkReader"), SourceTree.file("Resources/DarkReader")]
         return places.compactMap { $0 }.first { FileManager.default.fileExists(atPath: $0.appendingPathComponent("dark-sites.config").path) }
     }
 

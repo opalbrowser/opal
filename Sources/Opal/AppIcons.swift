@@ -39,12 +39,12 @@ enum AppIconStyle: String, CaseIterable, Identifiable {
 
     /// Shown once yours: a post's icons, and the surprise while any is left.
     @MainActor static var choices: [Self] {
-        // Opal ships one icon: Opal's alternates are Opal's marks
+        // Opal ships one icon: upstream's alternates are upstream's marks
         // (TRADEMARKS.md) and are not in this tree (Icon/Alternates).
         Brand.upstreamLinks ? earned : [.original]
     }
 
-    /// Opal's rule for which of its icons are yours, kept whole and tested
+    /// Upstream's rule for which of its icons are yours, kept whole and tested
     /// as it was, for the day Opal has alternates of its own.
     @MainActor static var earned: [Self] {
         allCases.filter { style in
@@ -77,9 +77,7 @@ enum AppIconStyle: String, CaseIterable, Identifiable {
     /// Resources, or a development build's for a SwiftPM run.
     static var resources: URL? {
         if Bundle.main.bundleIdentifier != nil { return Bundle.main.resourceURL }
-        let repo = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return repo.appendingPathComponent("build/Opal.app/Contents/Resources")
+        return SourceTree.file("build/Opal.app/Contents/Resources")
     }
 
     /// Whether this one can be worn: friends' icons only once unlocked.
@@ -153,11 +151,7 @@ enum AppIconStyle: String, CaseIterable, Identifiable {
         // SwiftPM runs have no app bundle. Reuse compiled icon previews if a
         // development build exists, but never show the unmasked source art.
         guard Bundle.main.bundleIdentifier == nil else { return nil }
-        let repo = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let resources = repo.appendingPathComponent("build/Opal.app/Contents/Resources")
+        guard let resources = SourceTree.file("build/Opal.app/Contents/Resources") else { return nil }
         return NSImage(contentsOf: resources.appendingPathComponent(relativePath))
     }
 
