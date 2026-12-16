@@ -15,7 +15,7 @@ Opal is a Swift app. SwiftUI draws most of it, AppKit handles what SwiftUI can't
 | `Skills` | Instructions that help the agent use particular sites |
 | `Tests` | The tests |
 | `evals` | Scripts that drive a running copy of the app |
-| `OpalCore` | Chromium support left over from Yab. The app doesn't use it |
+| `OpalCore` | Chromium support from before the fork. The app doesn't use it |
 
 ## Where to start
 

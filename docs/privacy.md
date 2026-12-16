@@ -59,13 +59,13 @@ Each host sees the network address of a request, as any web host does.
 
 Sync is off until you turn it on. It uses your own iCloud, in Apple's private database with encrypted fields. It carries spaces, tabs, folders, split pairs, bookmarks, settings, custom icons, routines and profile names. It never carries passwords, codes, cards, addresses, history, chats or memory (`ICloudKinds` in `ICloudTransport.swift`).
 
-## Left over from Yab
+## Left over from before the fork
 
-Yab can check for updates and count daily users on its own site. Opal has no address for that site, so neither is ever sent. The code is still here, and this is what it would send:
+The browser Opal was [forked from](../FORK.md) checks for updates and counts daily users on its own site. Opal has no address for that site, so neither is ever sent. The code is still here, and this is what it would send:
 
 | Request | When | What it holds |
 |---|---|---|
 | Update check, `GET /appcast.json` | Never in this build: Opal's updates come from the feed on GitHub above | The build number, the macOS version and which build of Opal is running, Apple silicon or Intel (`b`, `os`, and `arch`: `arm64` or `x86_64`). `channel=nightly` when this Mac takes Nightly updates. `again=1` once the site has answered a check that UTC day. Once after an update couldn't be put in place, why, in one word (`fail`, such as `download` or `readOnly`). |
 | Daily count, `POST /api/activity` | Never in this build | `{"id": …, "person": …, "channel": …}`: a random ID for the installation, a random person ID, and the update channel. |
 
-The same goes for Yab's crash reports, feedback, invitations, store, sync server and mail read receipts.
+The same goes for that browser's crash reports, feedback, invitations, store, sync server and mail read receipts.
