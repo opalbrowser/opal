@@ -16,7 +16,7 @@ I make Opal on my own, with AI agents, and it's the browser I use every day. Tab
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/window-dark.webp">
-    <img src="docs/assets/window-light.webp" alt="Opal's window in yellow. Tabs run down the left, and two Wikipedia pages about Lisbon sit side by side.">
+    <img src="docs/assets/window-light.webp" alt="Opal's window in yellow. Tabs run down the left. Yosemite's page and a map of the valley sit side by side.">
   </picture>
 </p>
 
@@ -31,7 +31,7 @@ Every space has its own color, pinned sites and tabs. Give one its own sign-ins 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/spaces-dark.webp">
-    <img src="docs/assets/spaces-light.webp" alt="Three Opal windows, one for each space: Home in peach, Space nerd in lilac and Lisbon in yellow.">
+    <img src="docs/assets/spaces-light.webp" alt="Three Opal windows, one for each space: Home in peach, Work in blue and Yosemite in yellow.">
   </picture>
 </p>
 
@@ -42,7 +42,7 @@ Press Tidy and the mess becomes a few named folders. Hate it? Undo puts everythi
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/tidy-dark.webp">
-    <img src="docs/assets/tidy-light.webp" width="560" alt="The same ten tabs before and after Tidy. Loose at first, then in three folders: Bread, Coffee and Balcony garden.">
+    <img src="docs/assets/tidy-light.webp" width="560" alt="The same ten tabs before and after Tidy. Loose at first, then in three folders: Dinner, Headphones and Balcony garden.">
   </picture>
 </p>
 
@@ -53,7 +53,7 @@ Type a few letters and Opal looks through your open tabs as well as the web, so 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/field-dark.webp">
-    <img src="docs/assets/field-light.webp" alt="Opal's field with the word pastel typed in. An open tab, Pastel de nata, is in the list with the search suggestions.">
+    <img src="docs/assets/field-light.webp" alt="Opal's field with headph typed in. Two open tabs about headphones are in the list with the search suggestions.">
   </picture>
 </p>
 
@@ -64,18 +64,18 @@ Shift-click a link to look at it over the page you're on. Close it and you're ba
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/peek-dark.webp">
-    <img src="docs/assets/peek-light.webp" alt="A page about funiculars open in Peek, on top of the page it was opened from.">
+    <img src="docs/assets/peek-light.webp" alt="A book's page, The Adventures of Sherlock Holmes, open in Peek on top of the shelf it was picked from.">
   </picture>
 </p>
 
 ### Give an agent the boring part
 
-Ask for something and an agent works on it in its own tabs, using the AI you already pay for. It never sees your private tabs.
+Have it look something up in its own tabs, or tell you when a price drops. It uses the AI you already pay for, and it never sees your private tabs.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/agent-dark.webp">
-    <img src="docs/assets/agent-light.webp" alt="An agent answers a question about what to see first in Lisbon, with a table and the three pages it opened.">
+    <img src="docs/assets/agent-light.webp" alt="A pair of $249 headphones, and next to them an agent that was asked to say when they drop under $200. It's watching the price.">
   </picture>
 </p>
 
@@ -86,7 +86,7 @@ Ads and trackers are blocked. Cookie banners get a no, wherever there's a way to
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/blocking-dark.webp">
-    <img src="docs/assets/blocking-light.webp" width="700" alt="The menu for one site, with switches for blocking ads and trackers, answering cookie banners, reading mode and more.">
+    <img src="docs/assets/blocking-light.webp" width="700" alt="The menu for a recipe site, with switches for blocking ads and trackers, answering cookie banners, reading mode and more.">
   </picture>
 </p>
 
@@ -135,6 +135,6 @@ Found a bug, or want something? [Open an issue](https://github.com/opalbrowser/o
 
 ## License
 
-[Apache 2.0](LICENSE). Opal is a [fork of Yab](FORK.md) and includes [other people's work](THIRD_PARTY_NOTICES.md) under their own licenses.
+[Apache 2.0](LICENSE). Opal is a [fork of Yab](FORK.md) and includes [other people's work](THIRD_PARTY_NOTICES.md) under their own licenses. <!-- brand: keep -->
 
-<sub>The tabs in these pictures are made up and the agent's answer is staged. The pages are from Wikipedia and Wikivoyage (CC BY-SA), and each photo is its author's.</sub>
+<sub>The tabs in these pictures are made up and the agent's answer is staged. The headphone shop and the recipe site don't exist. The real pages are from the National Park Service, WebKit and Standard Ebooks, and the map is © OpenStreetMap contributors.</sub>
