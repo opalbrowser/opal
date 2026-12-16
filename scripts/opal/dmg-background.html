@@ -1,0 +1,42 @@
+<!doctype html>
+<!--
+  The disk image window's background (scripts/opal/dmg.py), as the design
+  canvas "Opal DMG background" draws it. scripts/opal/dmg-background.swift
+  renders it with the Mac's own WebKit at 1x and 2x. Finder draws the two
+  icons and their names on top: Opal centred at (170, 190), Applications at
+  (470, 190), 128 points each. Pearl, the owner's pick (2026-12-09), of two
+  drawn on the canvas.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+html, body { margin: 0; width: 640px; height: 400px; overflow: hidden }
+body { position: relative; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  background: #F6F5F9; --ring: rgba(110, 104, 132, 0.16); --a: #A88FF0; --b: #6FC7AE; --c: #8E8AA3; --words: #5F5C6D }
+.halo { position: absolute; border-radius: 50%; left: 66px; top: 86px; width: 208px; height: 208px; opacity: 0.55; filter: blur(34px);
+  background: conic-gradient(from 210deg, #C7B6FF, #9EE3CF, #FFC0D8, #FFD6AE, #B5CFFF, #C7B6FF) }
+.ring { position: absolute; left: 394px; top: 114px; width: 152px; height: 152px; border-radius: 50%;
+  border: 1.5px solid var(--ring); box-sizing: border-box }
+svg { position: absolute; left: 0; top: 0 }
+p { position: absolute; left: 0; right: 0; top: 318px; margin: 0; text-align: center;
+  font-size: 13px; font-weight: 500; letter-spacing: 0.01em; color: var(--words) }
+</style>
+</head>
+<body>
+<div class="halo"></div>
+<div class="ring"></div>
+<svg width="640" height="400" viewBox="0 0 640 400" aria-hidden="true">
+<defs>
+<linearGradient id="path" x1="252" y1="0" x2="388" y2="0" gradientUnits="userSpaceOnUse">
+<stop offset="0" style="stop-color: var(--a)"></stop>
+<stop offset="0.5" style="stop-color: var(--b)"></stop>
+<stop offset="1" style="stop-color: var(--c)"></stop>
+</linearGradient>
+</defs>
+<path d="M252 182 Q320 146 384 182" fill="none" stroke="url(#path)" stroke-width="2.25" stroke-linecap="round" stroke-dasharray="0.1 8"></path>
+<path d="M376 172 L387 183 L374 189" fill="none" style="stroke: var(--c)" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+<p>Drag Opal to Applications</p>
+</body>
+</html>

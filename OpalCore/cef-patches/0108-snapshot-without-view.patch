@@ -1,0 +1,25 @@
+diff --git a/content/browser/renderer_host/render_widget_host_impl.cc b/content/browser/renderer_host/render_widget_host_impl.cc
+index 30ad4c5..db2caf7 100644
+--- a/content/browser/renderer_host/render_widget_host_impl.cc
++++ b/content/browser/renderer_host/render_widget_host_impl.cc
+@@ -3999,10 +3999,16 @@ void RenderWidgetHostImpl::GotResponseToKeyboardLockRequest(bool allowed) {
+ void RenderWidgetHostImpl::GotResponseToForceRedraw(int snapshot_id) {
+   // Snapshots from surface do not need to wait for the screen update.
+   if (!pending_surface_browser_snapshots_.empty()) {
+-    GetView()->CopyFromSurface(
+-        gfx::Rect(), gfx::Size(), base::TimeDelta(),
+-        base::BindOnce(&RenderWidgetHostImpl::OnSnapshotFromSurfaceReceived,
+-                       weak_factory_.GetWeakPtr(), snapshot_id, 0));
++    if (GetView()) {
++      GetView()->CopyFromSurface(
++          gfx::Rect(), gfx::Size(), base::TimeDelta(),
++          base::BindOnce(&RenderWidgetHostImpl::OnSnapshotFromSurfaceReceived,
++                         weak_factory_.GetWeakPtr(), snapshot_id, 0));
++    } else {
++      OnSnapshotFromSurfaceReceived(
++          snapshot_id, /*retry_count=*/0,
++          base::unexpected(CopyFromSurfaceError::kFrameGone));
++    }
+   }
+ 
+   if (pending_browser_snapshots_.empty()) {

@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Vendors DuckDuckGo's autoconsent for Opal's cookie banner answers.
+
+  scripts/autoconsent-update 18.22.0 [--no-tests]
+
+Fetches the npm package `@duckduckgo/autoconsent` at VERSION, checks it
+against the registry's integrity hash, and takes from it, unmodified:
+
+  dist/autoconsent.playwright.js  the content script, whole (Consent.swift
+                                  puts Opal's few lines of glue before it)
+  rules/compact-rules.json        the rules, filtered per frame by Opal
+  LICENSE                         MPL-2.0
+
+into Resources/Autoconsent/, and writes there:
+
+  snippets.json   the page-world checks autoconsent asks for by id
+                  (its `evalSnippets`), each as `(function)()`
+  VERSION         the version they all came from
+
+and Tests/Fixtures/autoconsent-filter.json: what autoconsent's own
+`filterCompactRules` gives a set of addresses, top frame and not, which
+ConsentTests checks Opal's filter against. The last two are made by running
+the package's CommonJS build in Node, in a folder of its own.
+
+Nothing is fetched at run time: the files go out with Opal's releases. Then
+runs the consent tests, unless --no-tests.
+"""
+import base64
+import hashlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import tarfile
+import tempfile
+import urllib.request
+import uuid
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / 'Resources/Autoconsent'
+FIXTURE = ROOT / 'Tests/Fixtures/autoconsent-filter.json'
+TAKEN = {
+    'package/dist/autoconsent.playwright.js': 'autoconsent.playwright.js',
+    'package/rules/compact-rules.json': 'compact-rules.json',
+    'package/LICENSE': 'LICENSE',
+}
+
+# Run by Node over the package's CommonJS build (argv[1]) and its rules
+# (argv[2]): the snippets, and autoconsent's own filtering of the addresses
+# below and of one address made from each simple site rule.
+NODE = r"""
+const fs = require('fs');
+const lib = require(process.argv[1]);
+const rules = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const snippets = {};
+for (const [id, fn] of Object.entries(lib.evalSnippets)) snippets[id] = '(' + fn.toString() + ')()';
+const urls = JSON.parse(process.argv[3]);
+for (const r of rules.r) {
+  const m = /^\^https\?:\/\/\(www\\\.\)\?([a-z0-9-]+)\\\.([a-z]+)\/$/.exec(r[3]);
+  if (m && urls.length < 160) urls.push('https://www.' + m[1] + '.' + m[2] + '/some/page');
+}
+// Each case: how many rules, a SHA-256 of their names in order, by line,
+// the names past the rules for any site, and the strings sent and kept.
+const crypto = require('crypto');
+const generic = new Set(rules.r.slice(rules.index.genericRuleRange[0], rules.index.genericRuleRange[1]).map(r => r[1]));
+const cases = [];
+for (const url of urls) {
+  for (const mainFrame of [true, false]) {
+    const out = lib.filterCompactRules(rules, { url, mainFrame });
+    const names = out.r.map(r => r[1]);
+    cases.push({ url, mainFrame, count: names.length,
+                 digest: crypto.createHash('sha256').update(names.join('\n')).digest('hex'),
+                 own: names.filter(n => !generic.has(n)), strings: out.s.length,
+                 kept: out.s.filter(s => s !== '').length });
+  }
+}
+process.stdout.write(JSON.stringify({ snippets, cases }));
+"""
+
+ADDRESSES = [
+    'https://example.com/', 'http://127.0.0.1:8080/index.html?message_id=1', 'about:blank',
+    'https://www.dropbox.com/home', 'https://www.figma.com/file/abc', 'https://web.de/', 'https://www.gmx.net/mail',
+    'https://plus.gmx.com/lt?x=1', 'https://bmedonline.es/', 'https://cookies.truecaller.com/consent/x',
+    'https://fundingchoicesmessages.google.com/amp/x', 'https://www.mercadolibre.com.ar/', 'https://consent.pdf24.org/',
+]
+
+
+def get(url):
+    with urllib.request.urlopen(url, timeout=60) as answer:
+        return answer.read()
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    if len(args) != 1 or not re.fullmatch(r'\d+\.\d+\.\d+', args[0]):
+        raise SystemExit(__doc__)
+    version = args[0]
+    meta = json.loads(get(f'https://registry.npmjs.org/@duckduckgo/autoconsent/{version}'))
+    tarball = get(meta['dist']['tarball'])
+    kind, digest = meta['dist']['integrity'].split('-', 1)
+    if kind != 'sha512' or base64.b64encode(hashlib.sha512(tarball).digest()).decode() != digest:
+        raise SystemExit('autoconsent: the tarball does not match the registry\'s integrity hash')
+    files = {}
+    with tarfile.open(fileobj=io.BytesIO(tarball)) as archive:
+        for member in list(TAKEN) + ['package/dist/autoconsent.cjs.js']:
+            files[member] = archive.extractfile(member).read()
+    content = files['package/dist/autoconsent.playwright.js'].decode()
+    # What Consent.swift's glue and relay count on.
+    for needed in ('window.autoconsentSendMessage', 'window.autoconsentReceiveMessage = (message) =>',
+                   'type: "eval"', 'case "initResp":', 'case "evalResp":', 'function getFunctionBody('):
+        if needed not in content:
+            raise SystemExit(f'autoconsent: the content script no longer has {needed!r}; Consent.swift needs a look')
+
+    # Node reads the package from a folder of its own, made for this run.
+    with tempfile.TemporaryDirectory(prefix='opal-autoconsent-' + uuid.uuid4().hex[:8] + '-') as scratch:
+        cjs = Path(scratch) / 'autoconsent.cjs.js'
+        rules = Path(scratch) / 'compact-rules.json'
+        cjs.write_bytes(files['package/dist/autoconsent.cjs.js'])
+        rules.write_bytes(files['package/rules/compact-rules.json'])
+        made = subprocess.run(['node', '-e', NODE, '--', str(cjs), str(rules), json.dumps(ADDRESSES)],
+                              cwd=str(ROOT), check=True, capture_output=True, text=True)
+    made = json.loads(made.stdout)
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    for member, name in TAKEN.items():
+        (OUT / name).write_bytes(files[member])
+    (OUT / 'snippets.json').write_text(json.dumps(made['snippets'], indent=1, sort_keys=True) + '\n')
+    (OUT / 'VERSION').write_text(version + '\n')
+    FIXTURE.parent.mkdir(parents=True, exist_ok=True)
+    lines = ',\n'.join(json.dumps(case, sort_keys=True) for case in made['cases'])
+    FIXTURE.write_text('{"version": ' + json.dumps(version) + ', "cases": [\n' + lines + '\n]}\n')
+    print('autoconsent', version, 'vendored:', len(content), 'bytes of content script,',
+          len(made['snippets']), 'snippets,', len(made['cases']), 'filter cases')
+    subprocess.run(['node', '--check', str(OUT / 'autoconsent.playwright.js')], check=True)
+    if '--no-tests' not in sys.argv:
+        env = dict(os.environ, OPAL_PROBE='x-' + str(uuid.uuid4()), OPAL_SWITCH_ISOLATE_WEBKIT='1')
+        subprocess.run(['swift', 'test', '--filter', r'OpalTests\.Consent[A-Za-z]*Tests'], cwd=str(ROOT), env=env, check=True)
+
+
+if __name__ == '__main__':
+    main()

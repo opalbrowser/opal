@@ -35,13 +35,17 @@ THE SOFTWARE.
 
 https://centralicons.com/. Copyright David & Storm GbR, iconists. Yab's
 interface icons are drawn from the Central Icon System under Yab's owner's
-purchased license, which does not allow reusing them outside Yab. Opal's Mac app does not use them: `Sources/OpalDesign/Glyphs.swift`,
+purchased license, which does not allow reusing them outside Yab. Opal's Mac
+app does not use them: `Sources/OpalDesign/Glyphs.swift`,
 `Sources/Opal/IconMarks.swift` and `Sources/Opal/SpaceIconArt.swift` draw
-Apple's SF Symbols in their place. The copies upstream keeps for its phone
+Apple's SF Symbols in their place, and the marks that move
+(`Sources/Opal/StepMarks.swift`, `SiteControlsIcon.swift`, the broom in
+`Tidy.swift`, the checkmark in `AddressBar.swift`, the raised hand in
+`AgentFace.swift` and the lock in `AgentConnect.swift`) are Opal's own
+drawings. The copies upstream keeps for its phone
 apps (`Phone/Resources/Icons/`, `Phone/Sources/Design/*.xcassets`,
-`Android/scripts/glyphs-central.json`, `OpalGlyphs.kt`) are still in this
-tree, unbuilt and unused, and are not covered by the Apache License; they
-must be removed before this tree is published (FORK.md).
+`Android/app/src/main/kotlin/dev/opal/browser/ui/OpalGlyphs.kt`) are not
+covered by the Apache License and are not part of Opal's published source.
 
 ---
 
@@ -191,6 +195,11 @@ unreadable file set aside) is ported from Lilo/Tabs/TabArchive.swift, and
 tests in Tests/OpalTests/TabArchiveTests.swift are adapted from
 LiloTests/Tabs/TabArchiveTests.swift.
 
+Also from Lilo, how a release writes Sparkle's appcast: `generate_appcast`
+over the new archive and the last releases', with at most three deltas,
+downloads from the release's own tag, and the appcast uploaded beside the
+archive (scripts/opal/release.sh; from .github/workflows/release.yml).
+
 ```
 MIT License
 
@@ -260,7 +269,11 @@ SOFTWARE.
 
 ## Cra
 
-https://github.com/VictorKildahl/cra. One row per downloaded file and how
+https://github.com/VictorKildahl/cra. The disk image's layout for dmgbuild, Opal on the left and a shortcut to
+Applications on the right (scripts/opal/dmg.py; from
+resources/dmg/settings.py), and rendering its background at 2x in a Swift
+script (scripts/opal/dmg-background.swift; the idea of
+scripts/make-dmg-background.swift, drawn here by WebKit from a page). One row per downloaded file and how
 far a download has got in words (Sources/Opal/LibraryDownloadsModel.swift:
 `newestPerPath`, `kept`, `progress`, `bytes`; from
 Packages/CraCore/Sources/CraCore/DownloadList.swift and DownloadRow.swift),
@@ -286,6 +299,27 @@ Packages/CraCore/Sources/CraCore/ImportReport.swift), and the made-up Arc
 files the checks read (Tests/OpalTests/ArcImportFixture.swift,
 ArcImportRoutesTests.swift and ArcImportArchiveTests.swift; shaped as
 Tests/Fixtures/Arc/StorableLinkRouting.json and StorableArchiveItems.json).
+
+Also from Cra, how Opal updates itself through Sparkle: an `SPUUpdater`
+with a user driver of its own in place of Sparkle's windows, the update
+downloaded in the background and installed on quit or once you are away
+(Sources/Opal/SoftwareUpdate.swift; from
+Sources/Cra/Services/SoftwareUpdater.swift), and how build.sh puts Sparkle
+in the app: the framework copied without its XPC services, then signed
+from the inside out (from scripts/build.sh), and the check that nothing in
+the app loads from outside it and the system, with the build folder's and
+the toolchain's rpaths stripped first (scripts/opal/load-paths.sh; from
+scripts/check-load-paths.sh).
+
+Also from Cra, Arc's habits: Arc's keys for the Arc Keys preset
+(Sources/Opal/KeyPreset.swift; the table in Sources/Cra/App/KeyBindings.swift),
+a drop on a collapsed space's name, an ⌥-drag that copies a tab, and when a
+small window left alone is archived (Sources/Opal/CollapsedPinnedDrop.swift,
+SidebarOptionDrop.swift and LittleWindowArchive.swift; from
+Packages/CraCore/Sources/CraCore/ files of the same names), and their checks
+(Tests/OpalTests/ColumnDragDropRulesTests.swift and LinkWindowIdleTests.swift;
+from Packages/CraCore/Tests/CraCoreTests/CollapsedPinnedDropTests.swift,
+SidebarOptionDropTests.swift and LittleWindowArchiveTests.swift).
 
 ```
 MIT License
@@ -490,6 +524,151 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
+## Sparkle
+
+Opal updates itself (`Sources/Opal/SoftwareUpdate.swift`) through
+Sparkle 2.10.1, a Swift package whose framework ships inside the app
+(`Contents/Frameworks/Sparkle.framework`). Its tools, `generate_appcast`
+and `generate_keys`, sign the releases (`scripts/opal/release.sh`).
+https://github.com/sparkle-project/Sparkle
+
+```
+Copyright (c) 2006-2013 Andy Matuschak.
+Copyright (c) 2009-2013 Elgato Systems GmbH.
+Copyright (c) 2011-2014 Kornel Lesiński.
+Copyright (c) 2015-2017 Mayur Pawashe.
+Copyright (c) 2014 C.W. Betts.
+Copyright (c) 2014 Petroules Corporation.
+Copyright (c) 2014 Big Nerd Ranch.
+All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+=================
+EXTERNAL LICENSES
+=================
+
+bspatch.c and bsdiff.c, from bsdiff 4.3 <http://www.daemonology.net/bsdiff/>:
+
+Copyright 2003-2005 Colin Percival
+All rights reserved
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted providing that the following conditions 
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
+STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING
+IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+--
+
+sais.c and sais.h, from sais-lite (2010/08/07) <https://sites.google.com/site/yuta256/sais>:
+
+The sais-lite copyright is as follows:
+
+Copyright (c) 2008-2010 Yuta Mori All Rights Reserved.
+
+Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+
+--
+
+Portable C implementation of Ed25519, from https://github.com/orlp/ed25519
+
+Copyright (c) 2015 Orson Peters <orsonpeters@gmail.com>
+
+This software is provided 'as-is', without any express or implied warranty. In no event will the
+authors be held liable for any damages arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose, including commercial
+applications, and to alter it and redistribute it freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim that you wrote the
+   original software. If you use this software in a product, an acknowledgment in the product
+   documentation would be appreciated but is not required.
+
+2. Altered source versions must be plainly marked as such, and must not be misrepresented as
+   being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
+
+--
+
+SUSignatureVerifier.m:
+
+Copyright (c) 2011 Mark Hamlin.
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted providing that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
+STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING
+IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+```
+
 ## Dark Reader
 
 Dark pages use Dark Reader's engine (the npm package `darkreader`) and its
@@ -523,9 +702,52 @@ SOFTWARE.
 ```
 
 
+## Readability
+
+The reader finds a page's article with Mozilla's Readability 0.6.0 (the npm
+package `@mozilla/readability`), unmodified in
+`Resources/PageScripts/Readability.js`, its license beside it in
+`Readability-LICENSE.txt`. https://github.com/mozilla/readability
+
+```
+Copyright (c) 2010 Arc90 Inc
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+   http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
+
+## autoconsent
+
+Cookie banners are answered with DuckDuckGo's autoconsent 18.22.0 (the npm
+package `@duckduckgo/autoconsent`), by DuckDuckGo and its contributors,
+licensed under the Mozilla Public License 2.0. Its content script, rules and checks
+are kept unmodified in `Resources/Autoconsent/`, with the license in
+`Resources/Autoconsent/LICENSE`; `snippets.json` there holds its
+`evalSnippets` as the package builds them. Their source is at
+https://github.com/duckduckgo/autoconsent (tag v18.22.0) and on npm.
+Opal's own code around them (`Sources/Opal/Consent.swift`) is not derived
+from them. https://mozilla.org/MPL/2.0/
+
+
 ## CodeMirror 6
 
 The DevTools source editor includes CodeMirror 6 packages, copyright Marijn Haverbeke and contributors, distributed under the MIT license. https://codemirror.net/
+
+It also includes six Lezer packages (common, highlight, lr, javascript, css, html), style-mod, w3c-keyname, crelt and @marijn/find-cluster-break, by the same author under the same license. The license and each package's copyright line are in Resources/DevTools/codemirror-LICENSE. https://lezer.codemirror.net/
+
+## Opening animation
+
+The first launch's shader and sound (Resources/LaunchArrival) come from the browser Opal is forked from, whose source is under the Apache License 2.0. Its notes say the opening is adapted from an earlier onboarding by the same author. The shader is changed here; the sound is as it came.
 
 
 ## axe-core
@@ -559,7 +781,19 @@ and the list of spaces are written and read back (Sources/Opal/BackupsLastGood.s
 the file before kept as the last good copy, a damaged one kept under its own
 name, the write given up when that copy cannot be made) and the files kept as
 found after an unclean quit (`Backups.keepAsFound` in Sources/Opal/Backups.swift)
-are adapted from Vane's RecoverySnapshots.swift.
+are adapted from Vane's RecoverySnapshots.swift. The save and open panels of
+Export Backup… and Restore Backup… (`RestoreData.export` and
+`RestoreData.restoreFile` in Sources/Opal/BackupsRestore.swift) are set up as
+Vane's BackupController.swift sets up its own; the file itself is Opal's, a
+plain zip of a dated copy.
+
+The rules of HTTPS only (Sources/Opal/HTTPSOnly.swift: `upgrade`, `decide`
+and `offer`: what is sent to https, the local and excepted hosts left alone,
+the explicit port 80 dropped, the stop when a site sent to https comes back
+on http, and which failures offer http) are adapted from Vane's
+HTTPSOnly.swift (`upgrade`, `decide`, `downgradeOffer`), and its `check()`
+cases are restated in Tests/OpalTests/HTTPSOnlyTests.swift. The cover, the
+list in Settings and where a page load meets the rules are Opal's.
 
 ```
 MIT License
@@ -606,6 +840,26 @@ The Stalled state (Sources/Opal/Hoard.swift: `Fetch.stalled`,
 (FetchEntry.stalled, watchForStall, replayable). Copyright (c) 2026 Office
 Commun, under the MIT License printed above for Yab.
 
+## Search and Vane: sync through iCloud
+
+Sources/Opal/ICloudTransport.swift adapts Search's
+Sources/Search/ICloudSync.swift: the swappable engine (`ICloudEngine`), the
+CKSyncEngine glue (`CloudKitEngine`: one zone in the private database, the
+saved engine state, system fields, a conflict's server record, the zone
+deleted and the account changed), the account answers and their lines, the
+backoff, and never awaiting the engine from inside its callbacks.
+Sources/Opal/ICloudMemory.swift and Tests/OpalTests/ICloudTransportTests.swift
+follow its tests' stand-in engine and their scenarios. Copyright (c) 2026
+Office Commun, under the MIT License printed above for Yab.
+
+The run-time entitlement check (`ICloudProvisioning`, from Vane's
+ICloudProvisioning), the record boundary that sends a payload over 256 KiB
+as an asset with an encrypted digest (`ICloudPayload`, from
+ICloudCloudRecordPayload), docs/ICLOUD-PROVISIONING.md and
+docs/icloud-schema.ckdb adapt Vane's Sources/Vane/ICloudTransport.swift,
+docs/ICLOUD-PROVISIONING.md and docs/icloud-schema.ckdb. Copyright (c) 2026
+Nuh Naci Kusculu, under the MIT License printed above for Vane.
+
 ## Matcha
 
 https://github.com/MatchaBrowser/Matcha. `Lenient` in
@@ -628,3 +882,40 @@ The dated copies of the sidebar (Sources/Opal/Backups.swift) take the shape
 of a copy from the earlier Opal's Backups.swift and the days kept from Search's `Backups`
 (Store.swift), both MIT, Copyright (c) 2026 Office Commun, under the license
 text given above for the original source.
+
+## The earlier Opal, Vane and Lilo (profiles)
+
+Profiles (Sources/Opal/Profiles.swift, ProfileActions.swift,
+ProfileSettings.swift) are modeled on three MIT projects, with no line
+copied: the names file read with an unreadable copy set aside, a rename
+that trims and refuses an empty name, and the name card, from the earlier
+Opal's Profiles.swift (Copyright (c) 2026 Office Commun); create, rename
+and delete, a deletion refused when the list cannot be saved, and "1 space"
+counting, from Vane's Profiles.swift and SettingsWindow.swift
+(https://github.com/notnaki/vane); a deletion that moves the spaces before
+anything is erased, the first unused name, and the chips for a profile's
+spaces, from Lilo's ProfileManager.swift and ProfileBridgeHandler.swift
+(https://github.com/Alexays/Lilo). Each under the license text given above
+for its project.
+
+## Vane (small settings)
+
+The Results shown row in Sources/Opal/SearchSettings.swift (a number on a
+stepper, a Reset that is live once the number is not the usual one, and its
+accessibility label) adapts the row of that name in Vane's
+Sources/Vane/SettingsWindow.swift, and its range of 6 to 12 with 8 as the
+usual number (Sources/Opal/FieldRows.swift) is Vane's. The choices of how
+long a notice stays (NoticeStay in Sources/Opal/Toast.swift) follow Vane's
+toast durations, and Sync Now's rule that a press while a round runs starts
+nothing (Sources/Opal/SyncCenter.swift) follows its ICloudController.syncNow
+(https://github.com/notnaki/vane). Copyright (c) 2026 Nuh Naci Kusculu,
+under the MIT License printed above for Vane.
+
+## Vane (Erase Everything)
+
+Sources/Opal/EraseEverything.swift takes from Vane's
+Sources/Vane/EraseEverything.swift (https://github.com/notnaki/vane) the
+typed word and its check (`word`, `accepts`), the order of the wipe (website
+data, then the Keychain, then the files and the settings), and leaving by
+`exit` so a quit's saves cannot write the files back. Copyright (c) 2026 Nuh
+Naci Kusculu, under the MIT License printed above for Vane.

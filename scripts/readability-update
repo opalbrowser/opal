@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Vendors Mozilla's Readability for Opal's reader.
+
+  scripts/readability-update 0.6.0 [--no-tests]
+
+Fetches the npm package `@mozilla/readability` at VERSION, checks it against
+the registry's integrity hash, and takes from it, unmodified, `Readability.js`
+(Resources/PageScripts/Readability.js, which Reader.swift sends with ⌥⌘R) and
+its LICENSE.md (Resources/PageScripts/Readability-LICENSE.txt). Then runs the
+reader's tests, unless --no-tests.
+
+Nothing is fetched at run time: the file goes out with Opal's releases.
+"""
+import base64
+import hashlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import tarfile
+import urllib.request
+import uuid
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PAGES = ROOT / 'Resources/PageScripts'
+
+
+def get(url):
+    with urllib.request.urlopen(url, timeout=60) as answer:
+        return answer.read()
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    if len(args) != 1 or not re.fullmatch(r'\d+\.\d+\.\d+', args[0]):
+        raise SystemExit(__doc__)
+    version = args[0]
+    meta = json.loads(get(f'https://registry.npmjs.org/@mozilla/readability/{version}'))
+    tarball = get(meta['dist']['tarball'])
+    kind, digest = meta['dist']['integrity'].split('-', 1)
+    if kind != 'sha512' or base64.b64encode(hashlib.sha512(tarball).digest()).decode() != digest:
+        raise SystemExit('readability: the tarball does not match the registry\'s integrity hash')
+    with tarfile.open(fileobj=io.BytesIO(tarball)) as archive:
+        source = archive.extractfile('package/Readability.js').read()
+        license = archive.extractfile('package/LICENSE.md').read()
+    text = source.decode()
+    # What Reader.swift counts on: a constructor named Readability, its
+    # serializer option, and the CommonJS line it steps around.
+    for needed in ('function Readability(doc, options)', 'options.serializer', 'module.exports = Readability'):
+        if needed not in text:
+            raise SystemExit(f'readability: Readability.js no longer has {needed!r}; Reader.swift needs a look')
+    (PAGES / 'Readability.js').write_bytes(source)
+    (PAGES / 'Readability-LICENSE.txt').write_bytes(license)
+    print('readability', version, 'vendored:', len(source), 'bytes')
+    if '--no-tests' not in sys.argv:
+        env = dict(os.environ, OPAL_PROBE='x-' + str(uuid.uuid4()), OPAL_SWITCH_ISOLATE_WEBKIT='1')
+        subprocess.run(['swift', 'test', '--filter', r'OpalTests\.(Reader|PageScript)Tests'], cwd=str(ROOT), env=env, check=True)
+
+
+if __name__ == '__main__':
+    main()
