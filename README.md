@@ -1,65 +1,124 @@
 <div align="center">
-  <img src="docs/assets/opal-icon.png" width="96" alt="Opal's icon">
+  <img src="docs/assets/opal-icon.png" width="160" alt="Opal's icon">
   <h1>Opal</h1>
-  <p>A lighter browser for your Mac.</p>
+  <p><b>A lighter browser for your Mac.</b></p>
   <p>
-    <a href="https://github.com/opalbrowser/opal/releases/latest">Download</a> ·
-    <a href="https://opalbrowser.com">Website</a> ·
-    <a href="https://opalbrowser.com/release-notes">Release notes</a> ·
-    <a href="#build-it">Build it</a>
+    <a href="https://github.com/opalbrowser/opal/releases/latest"><img src="https://img.shields.io/badge/download-latest-brightgreen?style=flat-square" alt="Download the latest version"></a>
+    <img src="https://img.shields.io/badge/requires-macOS%2015.4%2B%20%C2%B7%20Apple%20silicon-fa4e49?style=flat-square" alt="Requires macOS 15.4 or later on Apple silicon">
+    <a href="https://opalbrowser.com"><img src="https://img.shields.io/badge/website-opalbrowser.com-015FBA?style=flat-square" alt="Website"></a>
+    <a href="https://opalbrowser.com/release-notes"><img src="https://img.shields.io/badge/release%20notes-read-8A63D2?style=flat-square" alt="Release notes"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-lightgrey?style=flat-square" alt="License: Apache 2.0"></a>
   </p>
-  <p>macOS 15.4 or later · Apple silicon · Public beta</p>
 </div>
 
-<img src="docs/assets/opal-window.png" alt="Opal's window: tabs down the left, a product page in the middle, and on the right an agent's chat that is watching the price and will say when it drops under $200.">
+I make Opal on my own, with AI agents, and it's the browser I use every day. Tabs go down the side or along the top, ads are blocked, and the whole app takes 119 MB. You don't make an account, and I don't run any servers.
 
-Opal is a Mac browser built on WebKit, the engine Safari uses. It blocks ads and trackers, runs Chrome extensions, and takes 132 MB on disk. There's no account to make, and Opal has no servers of its own.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/window-dark.webp">
+    <img src="docs/assets/window-light.webp" alt="Opal's window in yellow. Tabs run down the left, and two Wikipedia pages about Lisbon sit side by side.">
+  </picture>
+</p>
 
-### Tabs and spaces
+**[Download Opal](https://github.com/opalbrowser/opal/releases/latest)** for macOS 15.4 or later on Apple silicon. It's free, and it's a beta. Open the disk image, drag Opal into Applications, and it updates itself from then on.
 
-Tabs run along the top or down the side. Each space has its own color and pinned sites, and its own sign-ins when you want them kept apart.
+## What it does
 
-### Tidy and the Library
+### A space for each part of your life
 
-Tidy sorts open tabs into folders by topic or task, and Undo puts them back. The Library holds your archive, history, downloads and media in one place.
+Every space has its own color, pinned sites and tabs. Give one its own sign-ins if work and home shouldn't mix.
 
-### The agent
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/spaces-dark.webp">
+    <img src="docs/assets/spaces-light.webp" alt="Three Opal windows, one for each space: Home in peach, Space nerd in lilac and Lisbon in yellow.">
+  </picture>
+</p>
 
-An AI agent can work in a tab of its own, on the AI provider you already pay for. Agents never see a private tab.
+### For people with too many tabs
 
-### Extensions and blocking
+Press Tidy and the mess becomes a few named folders. Hate it? Undo puts everything back. It needs Apple Intelligence, Claude or Codex to do the sorting.
 
-Chrome extensions run in Opal, with a separate set for each profile. Ads and trackers are blocked before they load, and cookie banners are turned down for you.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/tidy-dark.webp">
+    <img src="docs/assets/tidy-light.webp" width="560" alt="The same ten tabs before and after Tidy. Loose at first, then in three folders: Bread, Coffee and Balcony garden.">
+  </picture>
+</p>
 
-## Coming from Arc
+### Find the tab you already have open
 
-One import brings your spaces, pinned tabs, folders, archive and link rules, lists what came across, and can be undone. Arc Keys, in Settings › Shortcuts, puts Arc's shortcuts on the same keys. Peek, Split View and Picture in Picture are here too.
+Type a few letters and Opal looks through your open tabs as well as the web, so you don't end up with the same page open four times.
 
-## Size
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/field-dark.webp">
+    <img src="docs/assets/field-light.webp" alt="Opal's field with the word pastel typed in. An open tab, Pastel de nata, is in the list with the search suggestions.">
+  </picture>
+</p>
 
-| Opal | Arc | Chrome |
-|---|---|---|
-| 132 MB | 849 MB | 1.5 GB |
+### Peek at a link
 
-Size on disk in December 2026.
+Shift-click a link to look at it over the page you're on. Close it and you're back where you were, or keep it as a tab.
 
-## Not there yet
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/peek-dark.webp">
+    <img src="docs/assets/peek-light.webp" alt="A page about funiculars open in Peek, on top of the page it was opened from.">
+  </picture>
+</p>
 
-- Opal runs only on Macs with Apple silicon and macOS 15.4 or later.
-- Sync between your Macs goes through your own iCloud. Passwords, history and chats stay on each Mac.
-- Some Chrome extensions need parts of Chrome that WebKit doesn't have.
+### Give an agent the boring part
 
-## A personal project
+Ask for something and an agent works on it in its own tabs, using the AI you already pay for. It never sees your private tabs.
 
-One person makes Opal, working with AI agents. It's a public beta: free to download and try, offered as is, with no guarantees. If you want something changed, the source is here to fork.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/agent-dark.webp">
+    <img src="docs/assets/agent-light.webp" alt="An agent answers a question about what to see first in Lisbon, with a table and the three pages it opened.">
+  </picture>
+</p>
 
-## Download
+### Ads, trackers and cookie banners
 
-Get the latest version from [Releases](https://github.com/opalbrowser/opal/releases/latest), open the disk image and drag Opal into Applications. After that, Opal updates itself.
+Ads and trackers are blocked. Cookie banners get a no, wherever there's a way to say no. If a site breaks, turn either off just for that site. Chrome extensions go in the same menu.
 
-## Build it
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/blocking-dark.webp">
+    <img src="docs/assets/blocking-light.webp" width="700" alt="The menu for one site, with switches for blocking ads and trackers, answering cookie banners, reading mode and more.">
+  </picture>
+</p>
 
-On a Mac with Xcode 26 or later:
+### Small, because it doesn't pack its own engine
+
+Opal uses WebKit, which is already on your Mac. It's what Safari runs on. Most other browsers bring a whole engine with them.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/size-dark.webp">
+    <img src="docs/assets/size-light.webp" width="700" alt="Size on disk: Opal 119 MB, Zen 618 MB, Chrome 791 MB, Arc 931 MB.">
+  </picture>
+</p>
+
+<p align="center"><sub>Size on my Mac, December 2026.</sub></p>
+
+## Coming from Arc?
+
+Opal can bring over your spaces, pinned tabs, folders, archive and link rules. It shows you what came across, and you can undo the lot. If your fingers still think they're in Arc, turn on Arc Keys in Settings › Shortcuts.
+
+## What doesn't work
+
+I'd rather you knew now.
+
+- Some Chrome extensions need parts of Chrome that Opal doesn't have.
+- There's no version for Intel Macs, Windows or phones.
+- Sync goes through your own iCloud and leaves out passwords, history and chats.
+- It's a beta made by one person, so it comes as is. I can't promise a fix.
+
+## Build it yourself
+
+You need Xcode 26 or later. You don't need an Apple developer account.
 
 ```bash
 git clone https://github.com/opalbrowser/opal.git
@@ -68,14 +127,14 @@ OPAL_APP_DIR=build/dev OPAL_SIGN_IDENTITY=- ./build.sh
 OPAL_APP_DIR=build/dev ./fresh.sh again
 ```
 
-You don't need an Apple developer account. [BUILDING.md](BUILDING.md) has the rest, and [docs/architecture.md](docs/architecture.md) is a map of the code.
+[BUILDING.md](BUILDING.md) has the rest, and [docs/architecture.md](docs/architecture.md) is a map of the code.
 
-The code here is updated with each release.
+## Say hello
 
-## Feedback
-
-Found a bug, or want something? Open an [issue](https://github.com/opalbrowser/opal/issues). I can't promise a reply or a fix, and I'm not taking pull requests for now.
+Found a bug, or want something? [Open an issue](https://github.com/opalbrowser/opal/issues). I'm not taking pull requests for now, but the code is yours to fork.
 
 ## License
 
 [Apache 2.0](LICENSE). Opal is a [fork of Yab](FORK.md) and includes [other people's work](THIRD_PARTY_NOTICES.md) under their own licenses.
+
+<sub>The tabs in these pictures are made up and the agent's answer is staged. The pages are from Wikipedia and Wikivoyage (CC BY-SA), and each photo is its author's.</sub>
