@@ -135,6 +135,6 @@ Found a bug, or want something? [Open an issue](https://github.com/opalbrowser/o
 
 ## License
 
-[Apache 2.0](LICENSE). Opal is a [fork of Yab](FORK.md) and includes [other people's work](THIRD_PARTY_NOTICES.md) under their own licenses. <!-- brand: keep -->
+[Apache 2.0](LICENSE). Opal is a [fork of Yab](FORK.md) and includes [other people's work](THIRD_PARTY_NOTICES.md) under their own licenses.
 
 <sub>The tabs in these pictures are made up and the agent's answer is staged. The headphone shop and the recipe site don't exist. The real pages are from the National Park Service, WebKit and Standard Ebooks, and the map is © OpenStreetMap contributors.</sub>
