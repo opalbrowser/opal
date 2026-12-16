@@ -41,7 +41,7 @@ One import brings your spaces, pinned tabs, folders, archive and link rules, lis
 |---|---|---|
 | 132 MB | 849 MB | 1.5 GB |
 
-Measured with `du -sh` on one Mac: Opal 0.19.3 on December 14, 2026, Arc and Chrome on December 8, 2026.
+Size on disk in December 2026.
 
 ## Not there yet
 
@@ -65,17 +65,17 @@ On a Mac with Xcode 26 or later:
 git clone https://github.com/opalbrowser/opal.git
 cd opal
 OPAL_APP_DIR=build/dev OPAL_SIGN_IDENTITY=- ./build.sh
-open build/dev/Opal.app
+OPAL_APP_DIR=build/dev ./fresh.sh again
 ```
 
-The build is signed ad hoc, so you need no Apple developer account. [BUILDING.md](BUILDING.md) covers the tests, and [docs/architecture.md](docs/architecture.md) is a map of the code.
+You don't need an Apple developer account. [BUILDING.md](BUILDING.md) has the rest, and [docs/architecture.md](docs/architecture.md) is a map of the code.
 
-Each release adds one commit to `main`, tagged with its version: the source that release was built from. Development between releases happens in a private repository.
+The code here is updated with each release.
 
 ## Feedback
 
-Report a bug or ask for something in [Issues](https://github.com/opalbrowser/opal/issues). There's no promise of a reply or a fix, and pull requests aren't taken for now.
+Found a bug, or want something? Open an [issue](https://github.com/opalbrowser/opal/issues). I can't promise a reply or a fix, and I'm not taking pull requests for now.
 
 ## License
 
-Opal is licensed under the Apache License 2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE). It is a fork of [Yab](https://github.com/yetanotherbrowser/yab), not affiliated with it, and [FORK.md](FORK.md) says what differs. The other software Opal includes is listed, with its license, in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[Apache 2.0](LICENSE). Opal is a [fork of Yab](FORK.md) and includes [other people's work](THIRD_PARTY_NOTICES.md) under their own licenses.
