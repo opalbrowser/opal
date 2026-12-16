@@ -24,7 +24,7 @@ I make Opal on my own, with AI agents, and it's the browser I use every day. Tab
 
 ## What it does
 
-### A space for each part of your life
+### Keep the trip planning away from work
 
 Every space has its own color, pinned sites and tabs. Give one its own sign-ins if work and home shouldn't mix.
 
