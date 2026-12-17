@@ -362,6 +362,36 @@ enum PasswordManagers {
         return ManagerExtensions.shared.installed.first { $0.enabled && Extensions.settings(for: $0.id)[key] as? Bool == false }
     }
 
+    /// The password manager extension that saves and fills a tab's cards
+    /// and addresses (Settings › Autofill › Cards and addresses): the first
+    /// one on that keeps cards, unless the person picked Opal. While one
+    /// does, Opal neither offers to save a card nor hangs its own list from
+    /// the boxes, so a card is asked about once. Nil: Opal's own.
+    @MainActor static func cardManager(on tab: Tab?, byOpal: Bool) -> Installed? {
+        guard !byOpal, tab.map(extensionsRun(on:)) ?? true else { return nil }
+        return ManagerExtensions.shared.installed.first { $0.enabled && isManager($0) && keepsCards($0.id) }
+    }
+
+    /// Whether a manager's extension keeps and fills cards: not iCloud
+    /// Passwords, KeePassXC or Strongbox, which keep sign-ins only.
+    static func keepsCards(_ id: String) -> Bool {
+        ![apple, keePassXC, strongbox].contains(canonical(id))
+    }
+
+    /// The password manager extension that answers a tab's passkey requests
+    /// itself, before Opal hears them (forms-without-passkeys.js): any on
+    /// there but iCloud Passwords, whose extension has no passkeys. While
+    /// one does, a request it passes on is its own answer, not a sign that
+    /// passkeys are missing (PasskeyHint).
+    @MainActor static func passkeyManager(on tab: Tab) -> Installed? {
+        guard extensionsRun(on: tab) else { return nil }
+        return ManagerExtensions.shared.installed.first { $0.enabled && isManager($0) && answersPasskeys($0.id) }
+    }
+
+    static func answersPasskeys(_ id: String) -> Bool {
+        canonical(id) != apple
+    }
+
     /// The installed extension of a manager, by any of its ids.
     @MainActor static func installed(_ id: String) -> Installed? {
         ManagerExtensions.shared.installed.first { canonical($0.id) == canonical(id) }

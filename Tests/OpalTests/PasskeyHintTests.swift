@@ -15,6 +15,16 @@ struct PasskeyHintTests {
         #expect(hint.say(.request, at: github, entitled: false))
     }
 
+    // 1Password on the page answers passkeys itself: what it passes on (no
+    // passkey for the site, its prompt closed) is not Apple's to explain.
+    @Test func neverWhileAManagerAnswersThem() {
+        let hint = Told()
+        #expect(!hint.say(.request, at: github, entitled: false, managed: true))
+        #expect(!hint.say(.look, at: github, entitled: false, managed: true))
+        #expect(hint.state.told.isEmpty)
+        #expect(hint.say(.request, at: github, entitled: false))
+    }
+
     @Test func oncePerSite() {
         let hint = Told()
         #expect(hint.say(.request, at: github, entitled: false))
@@ -101,7 +111,7 @@ struct PasskeyHintTests {
 /// The hint held by reference, so a test can ask inside #expect.
 private final class Told {
     var state = PasskeyHint()
-    func say(_ ask: PasskeyHint.Ask, at url: URL?, entitled: Bool) -> Bool {
-        state.take(ask, at: url, entitled: entitled)
+    func say(_ ask: PasskeyHint.Ask, at url: URL?, entitled: Bool, managed: Bool = false) -> Bool {
+        state.take(ask, at: url, entitled: entitled, managed: managed)
     }
 }

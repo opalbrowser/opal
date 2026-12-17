@@ -825,9 +825,18 @@ struct AutofillPage: View {
     @ObservedObject var browser: Browser
     @ObservedObject var prefs: Preferences
     @ObservedObject private var fillKey = Keymap.shared.slot(.fillForm)
+    /// A password manager's extension turning on or off, or taking Chrome's
+    /// password saving, changes who keeps cards: the front profile's list,
+    /// the one ManagerExtensions reads.
+    @ObservedObject private var extensions = ExtensionsHere.shared
+    @ObservedObject private var managers = ManagerExtensions.shared
 
     var body: some View {
         PageHero(page: .autofill)
+        // A password manager's extension that keeps cards, on: it or Opal
+        // saves and fills them, never both (PasswordManagers.cardManager).
+        let manager = PasswordManagers.cardManager(on: nil, byOpal: false)
+        let opalKeeps = manager == nil || prefs.cardsByOpal
         Section {
             FeatureRow("You, your cards and addresses", icon: "creditcard", tint: .systemGray,
                        detail: "Manage saved profile details, payment cards and addresses.") {
@@ -835,8 +844,24 @@ struct AutofillPage: View {
             }
                 .settingsAnchor("your-cards")
             WalletBringer(browser: browser, anchor: "bring-cards", icon: true)
-            SettingsSwitch("Offer to save cards and addresses", isOn: $prefs.savesCards).settingsAnchor("save-cards")
-            SettingsSwitch("Fill in cards and addresses", isOn: $prefs.fillsCards).settingsAnchor("fill-cards")
+            if let manager {
+                SettingsRow("Cards and addresses") {
+                    Picker("Cards and addresses", selection: $prefs.cardsByOpal) {
+                        Text(verbatim: PasswordManagers.provider(manager.id)?.name ?? manager.name).tag(false)
+                        Text(verbatim: "Opal").tag(true)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
+                }
+                .settingsAnchor("cards-by")
+            }
+            // Held off while the manager keeps them, as Offer to save
+            // passwords is while one saves sign-ins.
+            SettingsSwitch("Offer to save cards and addresses", isOn: opalKeeps ? $prefs.savesCards : .constant(false))
+                .disabled(!opalKeeps).settingsAnchor("save-cards")
+            SettingsSwitch("Fill in cards and addresses", isOn: opalKeeps ? $prefs.fillsCards : .constant(false))
+                .disabled(!opalKeeps).settingsAnchor("fill-cards")
             SettingsNote("Each card fill requires \(Vault.proof). Saved security codes are included. Agents cannot read card numbers.")
         }
         Section {

@@ -2820,7 +2820,8 @@ final class Browser: NSObject, ObservableObject, Relaying {
     /// the corner, while you are looking at it (PasskeyHint).
     func passkeysMissing(_ tab: Tab, _ ask: PasskeyHint.Ask) {
         guard active === tab,
-              PasskeyHint.shared.take(ask, at: tab.builtPage?.url, entitled: PasskeyHint.possible)
+              PasskeyHint.shared.take(ask, at: tab.builtPage?.url, entitled: PasskeyHint.possible,
+                                      managed: PasswordManagers.passkeyManager(on: tab) != nil)
         else { return }
         toaster.pop(PasskeyHint.words(at: tab.builtPage?.url), mark: PasskeyHint.mark, stay: PasskeyHint.stay)
     }

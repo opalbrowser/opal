@@ -42,8 +42,11 @@ struct PasskeyHint {
 
     /// Whether to say it now, for this ask on this page. A yes is kept: a
     /// site hears it once.
-    mutating func take(_ ask: Ask, at url: URL?, entitled: Bool) -> Bool {
-        guard !entitled, let url, let host = url.host()?.lowercased(), !host.isEmpty else { return false }
+    /// Not while a password manager's extension answers the page's passkey
+    /// requests (PasswordManagers.passkeyManager): what it passes on is its
+    /// own answer, a site it holds none for or a prompt you closed.
+    mutating func take(_ ask: Ask, at url: URL?, entitled: Bool, managed: Bool = false) -> Bool {
+        guard !entitled, !managed, let url, let host = url.host()?.lowercased(), !host.isEmpty else { return false }
         if ask == .look, !Self.signsIn(url) { return false }
         return told.insert(Vault.registrable(host)).inserted
     }

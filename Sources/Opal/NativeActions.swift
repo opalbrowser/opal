@@ -315,7 +315,7 @@ enum NativeActions {
                                  "tidy-sends",
                                  "agents-asking", "agents-pay", "agents-sites", "agents-messages", "agents-elsewhere", "agents-remember", "agents-memory",
                                  "mail-agents", "mail-memory", "prove", "import-passwords", "import-cards", "your-passwords", "save-passwords", "fill", "passkeys",
-                                 "codes-mail", "codes-archive", "your-cards", "save-cards", "fill-cards", "fill-forms", "draft-forms",
+                                 "codes-mail", "codes-archive", "your-cards", "cards-by", "save-cards", "fill-cards", "fill-forms", "draft-forms",
                                  "shield", "cookies", "cache", "diary-text", "extensions-private", "default-browser", "agents-routines", "memory-forget",
                                  "mail-people", "sync-passwords", "activity", "crashes",
                                  // Forgetting what sites were told, and the certificates trusted anyway: the person's.

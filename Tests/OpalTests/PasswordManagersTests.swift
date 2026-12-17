@@ -80,6 +80,48 @@ struct PasswordManagersTests {
         }
     }
 
+    // Settings › Autofill › Cards and addresses: a manager that keeps cards
+    // keeps them unless the person picks Opal; those that keep only
+    // sign-ins never take a card's boxes.
+    @Test func cardsGoToAManagerThatKeepsThemUnlessOpalIsPicked() {
+        #expect(M.keepsCards(M.onePassword) && M.keepsCards(M.onePasswordBeta) && M.keepsCards(M.bitwarden))
+        #expect(!M.keepsCards(M.apple) && !M.keepsCards(M.keePassXC) && !M.keepsCards(M.strongbox))
+        keeping(["extensions.private"]) {
+            let shy = Tab(shy: true, bench: true), plain = Tab(bench: true)
+            defer { shy.close(); plain.close() }
+            #expect(M.cardManager(on: plain, byOpal: true) == nil)
+            #expect(M.cardManager(on: nil, byOpal: true) == nil)
+            // No extension reaches the private tab: Opal's cards there.
+            Store.settings.set(false, forKey: "extensions.private")
+            #expect(M.cardManager(on: shy, byOpal: false) == nil)
+        }
+    }
+
+    // A manager's extension answers passkeys before Opal hears them, all
+    // but iCloud Passwords', which has none.
+    @Test func everyManagerButICloudPasswordsAnswersPasskeys() {
+        #expect(M.answersPasskeys(M.onePassword) && M.answersPasskeys(M.onePasswordBeta) && M.answersPasskeys(M.bitwarden))
+        #expect(!M.answersPasskeys(M.apple))
+        keeping(["extensions.private"]) {
+            let shy = Tab(shy: true, bench: true)
+            defer { shy.close() }
+            Store.settings.set(false, forKey: "extensions.private")
+            #expect(M.passkeyManager(on: shy) == nil)
+        }
+    }
+
+    // Opal keeps cards only once picked: the manager's by default, on this
+    // Mac alone.
+    @Test func theManagerKeepsCardsUntilOpalIsPicked() {
+        keeping([Preferences.cardsByOpalKey]) {
+            Store.settings.removeObject(forKey: Preferences.cardsByOpalKey)
+            #expect(!Preferences().cardsByOpal)
+            Preferences().cardsByOpal = true
+            #expect(Preferences().cardsByOpal)
+            #expect(!SyncShapes.settingKeys.contains(Preferences.cardsByOpalKey))
+        }
+    }
+
     @Test func connectionsAreKeptInOrderOnThisMac() {
         keeping([M.Connections.key, M.Connections.lastKey]) {
             Store.settings.removeObject(forKey: M.Connections.key)

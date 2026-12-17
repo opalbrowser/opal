@@ -783,6 +783,15 @@ final class Preferences: ObservableObject, Relaying {
         willSet { relay.send(\.savesCards, newValue) }
         didSet { store.set(savesCards, forKey: "autofill.save") }
     }
+    /// Settings › Autofill › Cards and addresses (`autofill.opal`, this Mac
+    /// only): while a password manager's extension is on, it saves and fills
+    /// them, or Opal does, never both. The manager until the person picks
+    /// Opal (PasswordManagers.cardManager).
+    var cardsByOpal: Bool {
+        willSet { relay.send(\.cardsByOpal, newValue) }
+        didSet { store.set(cardsByOpal, forKey: Self.cardsByOpalKey) }
+    }
+    nonisolated static let cardsByOpalKey = "autofill.opal"
     /// Hang the kept cards and addresses from the boxes they go in.
     var fillsCards: Bool {
         willSet { relay.send(\.fillsCards, newValue) }
@@ -1279,6 +1288,7 @@ final class Preferences: ObservableObject, Relaying {
         provesToFill = store.bool(forKey: Vault.proveKey)
         savesCards = store.object(forKey: "autofill.save") as? Bool ?? true
         fillsCards = store.object(forKey: "autofill.fill") as? Bool ?? true
+        cardsByOpal = store.bool(forKey: Self.cardsByOpalKey)
         fillsForms = store.object(forKey: "autofill.forms") as? Bool ?? true
         draftsForms = store.object(forKey: "autofill.drafts") as? Bool ?? true
         // Anyone who already has a session was here before the welcome

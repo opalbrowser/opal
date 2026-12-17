@@ -122,7 +122,10 @@ extension Browser {
         // An extension that took cards or addresses Chrome's way (a
         // password manager's) has those boxes: its menu alone, never Opal's
         // list beside it (docs/password-manager-fields.md).
-        if let field, PasswordManagers.walletOwner(cards: field.group == .card) != nil {
+        // So does the one that keeps your cards (Settings › Autofill ›
+        // Cards and addresses): one list a box, one question a card.
+        if let field, PasswordManagers.walletOwner(cards: field.group == .card) != nil
+            || ([.card, .address].contains(field.group) && PasswordManagers.cardManager(on: tab, byOpal: prefs.cardsByOpal) != nil) {
             if walletList?.tab == tab.id { walletList = nil }
             return
         }
@@ -364,7 +367,8 @@ extension Browser {
     /// is marked used and not asked about; a kept card with a new date is
     /// asked about as an update.
     func paid(_ tab: Tab, card seen: SeenCard?, address: StreetAddress?, host: String) {
-        guard prefs.savesCards, !tab.shy else { return }
+        guard prefs.savesCards, !tab.shy,
+              PasswordManagers.cardManager(on: tab, byOpal: prefs.cardsByOpal) == nil else { return }
         let site = Browser.site(host)
         DispatchQueue.global(qos: .userInitiated).async {
             var card: SavedCard?
