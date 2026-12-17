@@ -20,19 +20,27 @@ import SQLite3
 // Export Passwords…, a CSV that Vault.take(csv:) reads like any other.
 
 enum Firefox {
-    struct Source: Identifiable, Hashable {
+    struct Source: Identifiable, Hashable, BrowserSource {
         let name: String
         /// Under ~/Library/Application Support.
         let folder: String
         /// The app itself, so a folder left behind by a browser that was
         /// thrown away doesn't count as a browser.
         let bundle: String
+        /// What else it has been called: its channels that keep their
+        /// profiles in the same folder, and its ids in other releases.
+        var otherBundles: [String] = []
         /// A fixture or an explicitly selected data folder.
         var dataRoot: URL? = nil
 
         var id: String { name }
 
-        var app: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) }
+        var app: URL? {
+            ([bundle] + otherBundles).lazy.compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }.first
+        }
+
+        /// The app and its folder are here; nothing in it is looked at.
+        var present: Bool { app != nil && FileManager.default.fileExists(atPath: root.path) }
 
         var root: URL {
             if let dataRoot { return dataRoot }
@@ -92,8 +100,22 @@ enum Firefox {
 
     static let known: [Source] = [
         Source(name: "Zen", folder: "zen", bundle: "app.zen-browser.zen"),
-        Source(name: "Firefox", folder: "Firefox", bundle: "org.mozilla.firefox"),
+        // Developer Edition and Nightly keep their profiles beside Firefox's.
+        Source(name: "Firefox", folder: "Firefox", bundle: "org.mozilla.firefox",
+               otherBundles: ["org.mozilla.firefoxdeveloperedition", "org.mozilla.nightly"]),
+        Source(name: "LibreWolf", folder: "LibreWolf", bundle: "org.mozilla.librewolf",
+               otherBundles: ["io.gitlab.librewolf-community.librewolf", "net.librewolf.librewolf"]),
+        Source(name: "Waterfox", folder: "Waterfox", bundle: "net.waterfox.waterfox", otherBundles: ["org.waterfoxproject.waterfox"]),
+        Source(name: "Floorp", folder: "Floorp", bundle: "one.ablaze.floorp", otherBundles: ["org.mozilla.floorp"]),
     ]
+
+    /// The browsers found, as a sentence names them: "Zen", "Zen or
+    /// Firefox", "Zen, Firefox or Floorp"; the two most people mean when
+    /// none is here.
+    static func said(_ names: [String]) -> String {
+        guard let last = names.last else { return "Zen or Firefox" }
+        return names.count == 1 ? last : names.dropLast().joined(separator: ", ") + " or " + last
+    }
 
     /// Fixture folders standing in for the browsers on this Mac, in a test
     /// world only.
@@ -139,14 +161,14 @@ enum Firefox {
     /// places.sqlite and its log, copied side by side into a folder of their
     /// own, the copy opened. Nil when it can't be copied or opened. The
     /// folder goes when `body` returns.
-    static func withCopy<T>(of profile: URL, _ body: (OpaquePointer) -> T?) -> T? {
+    static func withCopy<T>(of profile: URL, file: String = "places.sqlite", _ body: (OpaquePointer) -> T?) -> T? {
         let files = FileManager.default
-        let source = profile.appendingPathComponent("places.sqlite")
+        let source = profile.appendingPathComponent(file)
         let temp = files.temporaryDirectory.appendingPathComponent("opal-firefox-\(UUID().uuidString)", isDirectory: true)
         defer { try? files.removeItem(at: temp) }
         do {
             try files.createDirectory(at: temp, withIntermediateDirectories: true)
-            let copy = temp.appendingPathComponent("places.sqlite")
+            let copy = temp.appendingPathComponent(file)
             try files.copyItem(at: source, to: copy)
             let wal = URL(fileURLWithPath: source.path + "-wal")
             if files.fileExists(atPath: wal.path) {
@@ -246,6 +268,41 @@ enum Firefox {
             guard let id = roots[guid] else { continue }
             let kids = nodes(under: id)
             if !kids.isEmpty { out.append(.folder(name, kids)) }
+        }
+        return out
+    }
+
+    /// The icons it kept for the given pages, host by host: the largest
+    /// bitmap for the page itself, or failing that for the site's front door.
+    static func icons(in source: Source, for urls: [URL], limit: Int = 400) -> [String: Data] {
+        var wanted: [String: URL] = [:]
+        for url in urls {
+            guard wanted.count < limit, let host = url.host()?.lowercased(), wanted[host] == nil else { continue }
+            wanted[host] = url
+        }
+        var out: [String: Data] = [:]
+        for folder in source.profiles where out.count < wanted.count {
+            _ = withCopy(of: folder, file: "favicons.sqlite") { db -> Bool? in
+                // A drawing, not a bitmap, is kept as 65535 wide.
+                let sql = """
+                SELECT i.data FROM moz_pages_w_icons p
+                JOIN moz_icons_to_pages m ON m.page_id = p.id JOIN moz_icons i ON i.id = m.icon_id
+                WHERE p.page_url = ? AND i.width BETWEEN 16 AND 256 ORDER BY i.width DESC LIMIT 1
+                """
+                var statement: OpaquePointer?
+                guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK, let statement else { return nil }
+                defer { sqlite3_finalize(statement) }
+                for (host, url) in wanted where out[host] == nil {
+                    for door in [url.absoluteString, "\(url.scheme ?? "https")://\(host)/"] where out[host] == nil {
+                        sqlite3_reset(statement)
+                        sqlite3_bind_text(statement, 1, door, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+                        guard sqlite3_step(statement) == SQLITE_ROW, let bytes = sqlite3_column_blob(statement, 0) else { continue }
+                        let count = Int(sqlite3_column_bytes(statement, 0))
+                        if count > 60 { out[host] = Data(bytes: bytes, count: count) }
+                    }
+                }
+                return true
+            }
         }
         return out
     }

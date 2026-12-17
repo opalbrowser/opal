@@ -355,7 +355,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .agentSkills:
             return "skills skill sites site actions command j markdown new duplicate built in yours"
         case .appIcon:
-            return "app icon dock default dev flat watercolor glass prismatic frost smoked chrome amber red enamel"
+            return "app icon dock default stone opal fire black moonstone mono plain background snow night sand sky iris moss amber coral own picture custom image"
         case .inviteFriends:
             return "invite friend friends share gift send link referral icons unlock wax seal bracelet ticket yearbook best friend charm"
         case .bestFriend:
@@ -2816,8 +2816,6 @@ struct SettingsDetail: View {
     /// Held, not watched: a count coming in draws General's steps and its
     /// foot (GeneralSteps, BringInFoot), not the whole pane.
     @State private var bringing = Bringing()
-    /// How much of the page shows under the toolbar (settingsPageHeight).
-    @State private var pageHeight: CGFloat = 0
     @State private var bringsOpenTabs = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -2857,9 +2855,6 @@ struct SettingsDetail: View {
         // extension's page, and the list after it. Keyed by both, or the
         // form kept the page before's scroll.
         .id("\(model.page)/\(model.opened ?? "")")
-        // The form runs under the toolbar: what shows is its height less that.
-        .onGeometryChange(for: CGFloat.self) { $0.size.height - $0.safeAreaInsets.top - $0.safeAreaInsets.bottom } action: { pageHeight = $0 }
-        .environment(\.settingsPageHeight, pageHeight)
     }
 
     @ViewBuilder private var pageRows: some View {
@@ -2909,7 +2904,7 @@ struct SettingsDetail: View {
             case .backups: BackupsPage()
             case .history: HistoryPage(browser: browser, prefs: prefs)
             case .credits: CreditsPage(model: model)
-            case .appIcon: AppIconPage(model: model)
+            case .appIcon: AppIconPage()
             case .inviteFriends: InviteFriendsPage(model: model)
             case .bestFriend: BestFriendPage()
             case .agentRoutines: AgentRoutinesPage(browser: browser)

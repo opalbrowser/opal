@@ -83,9 +83,4 @@ enum Halloween {
     static func dressedUp() {
         Store.settings.set(true, forKey: dressedKey)
     }
-
-    /// App Icon has opened on Pumpkin once, the first time after the update.
-    static let introducedKey = "halloween.introduced"
-    /// App Icon has shown the ones not worn leaving, once, after the end.
-    static let goodbyeKey = "halloween.goodbye"
 }

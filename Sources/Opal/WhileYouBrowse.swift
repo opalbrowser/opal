@@ -14,6 +14,10 @@ struct WhileYouBrowsePage: View {
         Section {
             row("Tidy tabs", "Requires Apple Intelligence or a connected model (Claude or Codex).", $prefs.tidyTabs)
                 .settingsAnchor("tidy-tabs")
+            if prefs.tidyTabs {
+                TidySendsRow()
+                    .settingsAnchor("tidy-sends")
+            }
             row("Tidy tab titles", "Shorten titles of kept tabs.", $prefs.tidyTitles)
                 .settingsAnchor("tidy-titles")
             row("Folder names", "Name folders based on their tabs.", $prefs.folderNames)

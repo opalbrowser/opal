@@ -92,12 +92,14 @@ struct NativeSetting {
         flag("site-search-space", "Space after a site's alias starts its search, as Tab does (Chrome's Space or Tab; off is Tab alone)",
              key: Scopes.spaceKey, default: true),
         flag("meetings", "Your next meeting on a pinned calendar", key: "meetings.show", default: true) { Meetings.shared.wanted = $0 },
-        stored("app-icon", "App icon", ["type": "string", "enum": AppIconStyle.allCases.map(\.rawValue)],
-               read: { .string(AppIconStyle.saved.rawValue) }) { value in
-            guard case .string(let raw) = value, let style = AppIconStyle(rawValue: raw), AppIconStyle.choices.contains(style) else {
-                throw NativeFailure("invalid_arguments", "Choose one of the icons the user has: \(AppIconStyle.choices.map(\.rawValue).joined(separator: ", "))")
+        stored("app-icon", "App icon: a stone and its background (opal-auto is the default), or own for the user's own picture",
+               ["type": "string", "enum": StoneDraw.Pick.all.map(\.id) + ["own"]],
+               read: { .string(StoneIcons.wearsOwn ? "own" : StoneIcons.pick.id) }) { value in
+            if value == .string("own"), StoneIcons.hasOwn { return StoneIcons.wearOwn() }
+            guard case .string(let raw) = value, let pick = StoneDraw.Pick(id: raw) else {
+                throw NativeFailure("invalid_arguments", "Choose a stone and a background, such as fire-night. The user's own picture has to be added in Settings first")
             }
-            style.choose()
+            StoneIcons.wear(pick)
         },
         flag("snippets-semicolon", "Type ; and a name in any box", key: SnippetSettings.semicolonKey, default: true),
         flag("snippets-offer", "Offer to keep what you paste often", key: SnippetSettings.offerKey, default: true),
@@ -308,7 +310,10 @@ struct NativeSetting {
 @MainActor
 enum NativeActions {
     static let version = 1
-    static let controlled = Set(["bench", "agents-asking", "agents-pay", "agents-sites", "agents-messages", "agents-elsewhere", "agents-remember", "agents-memory",
+    static let controlled = Set(["bench",
+                                 // How much of each tab Tidy sends to an AI: the person's, never the AI's own to raise.
+                                 "tidy-sends",
+                                 "agents-asking", "agents-pay", "agents-sites", "agents-messages", "agents-elsewhere", "agents-remember", "agents-memory",
                                  "mail-agents", "mail-memory", "prove", "import-passwords", "import-cards", "your-passwords", "save-passwords", "fill", "passkeys",
                                  "codes-mail", "codes-archive", "your-cards", "save-cards", "fill-cards", "fill-forms", "draft-forms",
                                  "shield", "cookies", "cache", "diary-text", "extensions-private", "default-browser", "agents-routines", "memory-forget",

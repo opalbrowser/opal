@@ -84,6 +84,12 @@ final class AgentFiles {
 
     // MARK: - up
 
+    /// The folders in Application Support of every browser Opal knows how
+    /// to bring things in from: nothing in them is ever uploaded.
+    static let browserFolders: Set<String> = Set((Chromium.known.map(\.folder) + Firefox.known.map(\.folder)).compactMap {
+        $0.split(separator: "/").first.map(String.init)
+    })
+
     /// Why a file can't go up, or nil when it can.
     /// A task kept to the browser may give a page what it downloaded
     /// itself, and a file its own words name by path: `opal "upload
@@ -113,6 +119,7 @@ final class AgentFiles {
                       "/Library/Mail", "/Library/Application Support/\(Store.name)", "/Library/Application Support/\(Store.oldName)",
                       "/Library/Application Support/BraveSoftware", "/Library/Application Support/Microsoft Edge",
                       "/Library/Application Support/Dia", "/Library/Application Support/Chromium"]
+            + AgentFiles.browserFolders.map { "/Library/Application Support/\($0)/" }
         // A file mail brought, kept where Files lists it, may go up like
         // any other the person has: the card still asks first.
         let mails = Store.folder.appendingPathComponent("mail").resolvingSymlinksInPath().path + "/"

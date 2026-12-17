@@ -545,6 +545,10 @@ else
 fi
 cp "$ICON_CACHE/Assets.car" "$ICON_CACHE/opal.icns" "$APP/Contents/Resources/"
 cp -R "$ICON_CACHE/AppIcons" "$APP/Contents/Resources/"
+# The stones the app icons are drawn from (StoneDraw.swift).
+rm -rf "$APP/Contents/Resources/Stones"
+mkdir -p "$APP/Contents/Resources/Stones"
+cp Icon/Stones/*.png "$APP/Contents/Resources/Stones/"
 # The mark, the picture Welcome draws (Logomark, Design.swift).
 cp Icon/Mark.png "$APP/Contents/Resources/Mark.png"
 # Opal for iPhone's icon, for the rows that offer it (PhoneBeta.swift).
@@ -620,7 +624,7 @@ TILE="$APP/Contents/PlugIns/OpalDockTile.docktileplugin"
 mkdir -p "$TILE/Contents/MacOS" "$SCRATCH/docktile"
 for ARCH in arm64 x86_64; do
   xcrun swiftc -O -swift-version 5 -target "$ARCH-apple-macos$MINIMUM" -module-name OpalDockTile \
-    -emit-library -Xlinker -bundle DockTile/*.swift Sources/Opal/CharmDraw.swift -o "$SCRATCH/docktile/OpalDockTile-$ARCH"
+    -emit-library -Xlinker -bundle DockTile/*.swift Sources/Opal/CharmDraw.swift Sources/Opal/StoneDraw.swift -o "$SCRATCH/docktile/OpalDockTile-$ARCH"
 done
 lipo -create "$SCRATCH/docktile/OpalDockTile-arm64" "$SCRATCH/docktile/OpalDockTile-x86_64" \
   -output "$TILE/Contents/MacOS/OpalDockTile"

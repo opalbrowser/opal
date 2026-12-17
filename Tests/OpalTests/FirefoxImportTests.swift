@@ -63,6 +63,47 @@ struct FirefoxImportTests {
         #expect(Self.zen(fixture).profiles.map(\.lastPathComponent) == ["main.default-release", "old.default"])
     }
 
+    /// Browsers built on Firefox keep their profiles as it does.
+    @Test func theFirefoxFamilyIsKnown() throws {
+        #expect(Firefox.known.map(\.name) == ["Zen", "Firefox", "LibreWolf", "Waterfox", "Floorp"])
+        #expect(Set(Firefox.known.map(\.folder)).count == Firefox.known.count)
+        for known in Firefox.known {
+            let fixture = ImportFixture()
+            defer { fixture.remove() }
+            sqlite3_close(try fixture.database("Profiles/a.default/places.sqlite", Self.schema + """
+            INSERT INTO moz_places(id, url, title, visit_count, last_visit_date) VALUES (1, 'https://one.test/', 'One', 1, 1700000000000000);
+            INSERT INTO moz_bookmarks(id, type, fk, parent, position, title, guid) VALUES (20, 1, 1, 3, 0, 'One', 'b-one');
+            """))
+            var source = known
+            source.dataRoot = fixture.root
+            #expect(Firefox.bookmarks(in: source).map(\.title) == ["One"])
+            #expect(Firefox.places(in: source).map(\.url.host) == ["one.test"])
+        }
+    }
+
+    @Test func theBrowsersFoundAreNamedInWords() {
+        #expect(Firefox.said([]) == "Zen or Firefox")
+        #expect(Firefox.said(["Floorp"]) == "Floorp")
+        #expect(Firefox.said(["Zen", "Floorp"]) == "Zen or Floorp")
+        #expect(Firefox.said(["Zen", "Firefox", "Floorp"]) == "Zen, Firefox or Floorp")
+    }
+
+    @Test func iconsComeFromThePageOrTheSitesFrontDoor() throws {
+        let fixture = ImportFixture()
+        defer { fixture.remove() }
+        sqlite3_close(try fixture.database("Profiles/a.default/places.sqlite", Self.schema))
+        sqlite3_close(try fixture.database("Profiles/a.default/favicons.sqlite", """
+        CREATE TABLE moz_icons(id INTEGER PRIMARY KEY, icon_url TEXT, width INTEGER, data BLOB);
+        CREATE TABLE moz_pages_w_icons(id INTEGER PRIMARY KEY, page_url TEXT);
+        CREATE TABLE moz_icons_to_pages(page_id INTEGER, icon_id INTEGER);
+        INSERT INTO moz_icons VALUES (1, 'a', 16, zeroblob(70)), (2, 'b', 64, zeroblob(90)), (3, 'c', 65535, zeroblob(99));
+        INSERT INTO moz_pages_w_icons VALUES (1, 'https://docs.test/page'), (2, 'https://news.test/'), (3, 'https://drawn.test/');
+        INSERT INTO moz_icons_to_pages VALUES (1, 1), (1, 2), (2, 1), (3, 3);
+        """))
+        let urls = ["https://docs.test/page", "https://news.test/story", "https://drawn.test/", "https://none.test/"].compactMap(URL.init(string:))
+        #expect(Firefox.icons(in: Self.zen(fixture), for: urls).mapValues(\.count) == ["docs.test": 90, "news.test": 70])
+    }
+
     @Test func withoutProfilesIniEveryProfileFolderIsRead() throws {
         let fixture = ImportFixture()
         defer { fixture.remove() }

@@ -102,6 +102,24 @@ struct TidyCoverageTests {
         }
     }
 
+    /// A folder's examples follow the loose tabs' rule: a private tab
+    /// beside an ordinary one is neither told of nor counted.
+    @Test func aFoldersExamplesLeaveOutWhatALooseTabWouldBe() throws {
+        try fixture { browser, tabs, loose in
+            let existing = try #require(tabs[2].nest)
+            let hidden = Tab(shy: true)
+            hidden.restore(url: URL(string: "https://tidy-coverage.test/private")!, title: "Private")
+            browser.prepare(hidden)
+            defer { hidden.close() }
+            hidden.nest = existing
+            loose[0].nest = existing
+            browser.lay([tabs[0], tabs[1], hidden, tabs[2], loose[0]] + loose.dropFirst())
+            let hints = browser.tidyFolderHints([existing])
+            #expect(hints == [TidyTabs.Folder(name: "Already filed",
+                                              examples: [TidyTabs.line(tabs[2]), TidyTabs.line(loose[0])], count: 2)])
+        }
+    }
+
     @Test func keptSearchExtensionAndMeetingFoldersTakeNoTabs() throws {
         try fixture { browser, tabs, loose in
             let existing = try #require(tabs[2].nest)

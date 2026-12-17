@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings' row for Zen and Firefox: their bookmarks and history brought
+/// Settings' row for Firefox and what is built on it, Zen among them: their bookmarks and history brought
 /// in right there, from a copy of each profile's places.sqlite, what came
 /// said under the row. Passwords are their own export, a CSV, so the row
 /// says where it is and Bring passwords in takes the file.
@@ -17,9 +17,9 @@ struct FirefoxBringer: View {
     @State private var stage: Stage = .counting
     @State private var sources: [Firefox.Source] = []
 
-    /// Where Zen and Firefox keep their export, for the row and the panel
+    /// Where a Firefox browser keeps their export, for the row and the panel
     /// that picks the file.
-    static let passwordsHow = "The CSV from Zen or Firefox: about:logins, then ⋯ › Export Passwords…"
+    static let passwordsHow = "The CSV from Firefox, Zen or another browser built on Firefox: about:logins, then ⋯ › Export Passwords…"
 
     var body: some View {
         SettingsRow(title, detail: detail) { button }
@@ -28,7 +28,8 @@ struct FirefoxBringer: View {
     }
 
     private var title: String {
-        sources.count == 1 ? "Bring in from \(sources[0].name)" : "Bring in from Zen or Firefox"
+        // Three or more would not fit the row; the menu names them.
+        sources.count > 2 ? "Bring in from a Firefox browser" : "Bring in from \(Firefox.said(sources.map(\.name)))"
     }
 
     @ViewBuilder

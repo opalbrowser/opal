@@ -900,7 +900,7 @@ enum SyncShapes {
     /// subjects and Gmail's labels (docs/casa.md, Sync).
     static let settingKeys: Set<String> = [
         "look", "backdrop", "sidebar", "tabs.glyph", "sidebar.density", "addressbar", "addressbar.full-url", "peek.address",
-        "bookmarks.bar", "pages.zoom", "pages.fonts", "pages.dark", "pages.darkLook", "appearance.appIcon",
+        "bookmarks.bar", "pages.zoom", "pages.fonts", "pages.dark", "pages.darkLook", "appearance.appIcon", StoneDraw.pickKey,
         "tabs.sleep", "tabs.awake", "tabs.tidy", "tabs.researchFolders", "tabs.linkFolders", "tabs.folderEmoji", "tabs.optShiftFolders", "tabs.meetingFolders", "spaces", "pins.everySpace", "peek", "links.small", "links.small.key", "links.small.click",
         "split.rule", "quit.warn", "notices.stay", "tidy.atQuit", "launch.afterCrash", "https.only", "homepage", "player.shown", "float.leave", "float.away",
         "links.routes", "links.routes.kept", "links.routes.declined", "shortcuts",

@@ -44,6 +44,25 @@ final class OpalDockTile: NSObject, NSDockTilePlugIn {
         let dark = (CFPreferencesCopyAppValue("AppleInterfaceStyle" as CFString, kCFPreferencesAnyApplication) as? String)?
             .caseInsensitiveCompare("Dark") == .orderedSame
 
+        // A picture of their own, or a stone on a background, as the app
+        // draws it (StoneIcons; StoneDraw is compiled into this plug-in too).
+        func show(_ image: NSImage) {
+            let view = NSImageView(image: image)
+            view.imageScaling = .scaleProportionallyUpOrDown
+            tile.contentView = view
+            tile.display()
+        }
+        if CFPreferencesCopyAppValue(StoneDraw.ownKey as CFString, id as CFString) as? Bool == true,
+           let path = CFPreferencesCopyAppValue(StoneDraw.ownPathKey as CFString, id as CFString) as? String,
+           let image = NSImage(contentsOfFile: path) {
+            return show(image)
+        }
+        if let pick = (CFPreferencesCopyAppValue(StoneDraw.pickKey as CFString, id as CFString) as? String).flatMap(StoneDraw.Pick.init(id:)),
+           pick != .standard, let resources = app.resourceURL,
+           let image = StoneDraw.image(pick, dark: dark, stones: resources.appendingPathComponent("Stones")) {
+            return show(image)
+        }
+
         // The same files AppIconStyle.image(dark:) reads. The original is
         // the bundle's own icon, light, dark, tinted or clear as macOS
         // picks, which the Dock shows with no view at all.

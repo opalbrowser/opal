@@ -73,7 +73,7 @@ extension Browser {
     /// was added (ArcImportReport.swift).
     @discardableResult
     func bring(_ places: [TabImport.Place], withOpen: Bool, asSpaces: Bool, signIns: Bool,
-               from source: Chromium.Source, run: ImportRun? = nil) -> (spaces: Int, pinned: Int, open: Int, marked: Int) {
+               from source: any BrowserSource, run: ImportRun? = nil) -> (spaces: Int, pinned: Int, open: Int, marked: Int) {
         // Only open tabs, and those not wanted: nothing to make a space of,
         // unless it is a profile of its own, whose space has its sign-ins.
         let asked = places.count
@@ -81,7 +81,9 @@ extension Browser {
         run?.count(.spaces, found: asked)
         run?.skip(.spaces, "Nothing in it to bring", count: asked - places.count)
         guard !places.isEmpty else { return (0, 0, 0, 0) }
-        KeptEverywhere.broughtIn(from: source, into: prefs)
+        // Sign-ins, icons and what Arc alone has are read the Chromium way.
+        let chromium = source as? Chromium.Source
+        if let chromium { KeptEverywhere.broughtIn(from: chromium, into: prefs) }
         if places.count > 1, asSpaces, !prefs.usesSpaces { prefs.usesSpaces = true }
         if places.count == 1, places.first?.shared == false, !prefs.usesSpaces { prefs.usesSpaces = true }
         var made = 0, pinned = 0, open = 0, marked = 0
@@ -127,7 +129,7 @@ extension Browser {
         writeSession(now: true)
         // The spaces with sign-ins of their own, signed in as their
         // profiles were; a sign-in made here since stays.
-        if signIns, !ownProfiles.isEmpty { takeCookies(from: source, only: ownProfiles, keeping: true) { _ in } }
+        if signIns, let chromium, !ownProfiles.isEmpty { takeCookies(from: chromium, only: ownProfiles, keeping: true) { _ in } }
 
         var said: [String] = []
         if made > 0 { said.append(made == 1 ? "1 space" : "\(made) spaces") }
@@ -143,7 +145,8 @@ extension Browser {
 
         let urls = places.flatMap { $0.pinned + $0.kept + (withOpen ? $0.open : []) }.map(\.url)
         DispatchQueue.global(qos: .utility).async {
-            let icons = Chromium.icons(in: source, for: urls)
+            let icons = chromium.map { Chromium.icons(in: $0, for: urls) }
+                ?? (source as? Firefox.Source).map { Firefox.icons(in: $0, for: urls) } ?? [:]
             Task { @MainActor in
                 for (host, data) in icons { await Favicons.shared.adopt(data, for: host) }
                 self.objectWillChange.send()
@@ -184,13 +187,13 @@ extension Browser {
 
     /// The space a place lands in keeps that place's profile's sign-ins:
     /// its own, and signed in as that profile there, never the shared ones.
-    func signsIn(_ id: UUID, as place: TabImport.Place, from source: Chromium.Source) -> Bool {
+    func signsIn(_ id: UUID, as place: TabImport.Place, from source: any BrowserSource) -> Bool {
         guard !place.shared, let space = spaces.first(where: { $0.id == id }) else { return false }
         return space.ownSignIns && space.signedInAs == "\(source.name):\(place.profile)"
     }
 
     /// A new space for a place, after the others, not switched to.
-    private func makeSpace(for place: TabImport.Place, from source: Chromium.Source?) -> UUID {
+    private func makeSpace(for place: TabImport.Place, from source: (any BrowserSource)?) -> UUID {
         let guess = SpaceDraft.guess(place.name)
         let paint = place.paint(prefs) ?? SpacePaint(swatch: guess.swatch, color: prefs.backdropColor, grain: prefs.grain)
         var made = Space(id: UUID(), name: place.name, icon: place.emoji ?? guess.icon ?? freeIcon, ownSignIns: !place.shared, paint: paint)
@@ -232,7 +235,7 @@ extension Browser {
     @discardableResult
     func profileSpaces(from source: Chromium.Source) -> Int {
         let names = TabImport.profileNames(in: source)
-        let folders = source.profiles.map(\.lastPathComponent).filter {
+        let folders = source.profiles.map(source.folder(of:)).filter {
             !["Default", "Guest Profile", "System Profile"].contains($0) && (names.isEmpty || names[$0] != nil)
         }
         let before = spaces.count
@@ -578,7 +581,7 @@ extension Browser {
     /// A place's pins and the tabs it keeps as a folder of bookmarks,
     /// "Arc › Work", merged by address as any browser's bookmarks are.
     /// Returns how many were new.
-    private func bookmark(_ place: TabImport.Place, withOpen: Bool, from source: Chromium.Source) -> Int {
+    private func bookmark(_ place: TabImport.Place, withOpen: Bool, from source: any BrowserSource) -> Int {
         let name = "\(source.name) › \(place.name)"
         let nodes = (place.pinned + place.kept + (withOpen ? place.open : [])).map { Bookmark.site($0.name ?? $0.title, $0.url, added: $0.added) }
         guard !nodes.isEmpty else { return 0 }

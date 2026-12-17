@@ -4950,10 +4950,11 @@ enum Shell {
     /// `limit` and two seconds: the process is asked to stop, its children
     /// with it, then made to; and a child left holding its output (a daemon
     /// a .zshrc starts) is waited for only a moment once it has gone, never
-    /// to the end of what it holds.
+    /// to the end of what it holds. `input` is what it reads, for words no
+    /// other program may see: an argument shows in the Mac's process list.
     static func timed(_ binary: String, _ args: [String], env: [String: String], limit: Double = 15,
                       in folder: URL? = nil, started: ((Process) -> Void)? = nil, permit: ProviderLaunchPermit? = nil, localSetup: LocalAgentSetupPermit? = nil,
-                      disconnect: ProviderDisconnectPermit? = nil, captureErrors: Bool = false) async -> Ran {
+                      disconnect: ProviderDisconnectPermit? = nil, captureErrors: Bool = false, input: String? = nil) async -> Ran {
         await withCheckedContinuation { done in
             DispatchQueue.global().async {
                 let process = Process()
@@ -4981,7 +4982,8 @@ enum Shell {
                 let errors = captureErrors ? Pipe() : nil
                 let diagnostic = errors.map { Drain($0.fileHandleForReading) }
                 if let errors { process.standardError = errors }
-                process.standardInput = FileHandle.nullDevice
+                let given = input == nil ? nil : Pipe()
+                process.standardInput = given ?? FileHandle.nullDevice
                 let drain = Drain(out.fileHandleForReading)
                 let exited = DispatchSemaphore(value: 0)
                 process.terminationHandler = { _ in exited.signal() }
@@ -4995,6 +4997,7 @@ enum Shell {
                     done.resume(returning: Ran(code: -1, output: "", late: false, diagnostic: startError))
                     return
                 }
+                if let given, let input { feed(input, to: given) }
                 if let started { DispatchQueue.main.async { started(process) } }
                 var late = false
                 if exited.wait(timeout: .now() + limit) == .timedOut {
@@ -5019,6 +5022,19 @@ enum Shell {
                 }
                 done.resume(returning: Ran(code: code, output: output, late: late, diagnostic: stderr))
             }
+        }
+    }
+
+    /// Writes what a process reads and closes it, off to the side: one that
+    /// reads slowly, or never, holds nothing up. One already gone is an
+    /// error here, not a signal that would end Opal.
+    private static func feed(_ input: String, to pipe: Pipe) {
+        try? pipe.fileHandleForReading.close()
+        let end = pipe.fileHandleForWriting
+        _ = fcntl(end.fileDescriptor, F_SETNOSIGPIPE, 1)
+        DispatchQueue.global().async {
+            try? end.write(contentsOf: Data(input.utf8))
+            try? end.close()
         }
     }
 

@@ -194,8 +194,8 @@ enum LinkFolders {
             let out = room.appendingPathComponent("name-\(UUID().uuidString).txt")
             defer { try? FileManager.default.removeItem(at: out) }
             // No tools: a page's title can say anything (PlanText).
-            let args = PlanText.codexArgs(prompt, out: out.path, model: codexModel, effort: "low")
-            _ = await Shell.timed("/bin/bash", ["-c", "exec \"$0\" \"$@\" </dev/null", codex] + args, env: env, limit: 45, in: room, permit: permit)
+            let args = PlanText.codexArgs(out: out.path, model: codexModel, effort: "low")
+            _ = await Shell.timed("/bin/bash", ["-c", "exec \"$0\" \"$@\"", codex] + args, env: env, limit: 45, in: room, permit: permit, input: prompt)
             said = (try? String(contentsOf: out, encoding: .utf8)) ?? ""
         }
         let clean = said.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"“”.")))

@@ -73,8 +73,8 @@ extension Chromium {
             for (id, entry) in settings {
                 guard var item = extensionEntry(id, entry, in: profile) else { continue }
                 item.keys = keys[id] ?? [:]
-                inAt[id, default: []].append(profile.lastPathComponent)
-                if item.enabled { onIn[id, default: []].append(profile.lastPathComponent) }
+                inAt[id, default: []].append(source.folder(of: profile))
+                if item.enabled { onIn[id, default: []].append(source.folder(of: profile)) }
                 if let seen = found[id] {
                     if item.enabled, !seen.enabled || (seen.kept == nil && item.kept != nil) { found[id] = item }
                 } else {

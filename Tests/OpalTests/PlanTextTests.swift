@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Opal
 
@@ -5,9 +6,10 @@ import Testing
 /// a page says can't make it run, read or fetch anything (PlanText).
 struct PlanTextTests {
     @Test func codexRunsWithEveryToolFeatureOff() {
-        let args = PlanText.codexArgs("Write it.", out: "/tmp/out.txt", model: nil, effort: "low")
+        let args = PlanText.codexArgs(out: "/tmp/out.txt", model: nil, effort: "low")
         #expect(args.first == "exec")
-        #expect(args.last == "Write it.")
+        // The prompt is read, not an argument every program could see.
+        #expect(args.last == "-")
         for flag in ["--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check"] { #expect(args.contains(flag)) }
         #expect(args.contains(#"web_search="disabled""#))
         let sandbox = args.firstIndex(of: "-s").map { args[$0 + 1] }
@@ -20,9 +22,22 @@ struct PlanTextTests {
     }
 
     @Test func codexTakesTheModelAndEffortGiven() {
-        let args = PlanText.codexArgs("x", out: "/tmp/o", model: "gpt-5.5-mini", effort: "medium")
+        let args = PlanText.codexArgs(out: "/tmp/o", model: "gpt-5.5-mini", effort: "medium")
         #expect(args.firstIndex(of: "-m").map { args[$0 + 1] } == "gpt-5.5-mini")
         #expect(args.contains("model_reasoning_effort=\"medium\""))
         #expect(args.firstIndex(of: "-o").map { args[$0 + 1] } == "/tmp/o")
+    }
+
+    /// More than a pipe holds at once (64 KB), so it is fed as it is read.
+    @Test func whatAProcessReadsStaysOutOfItsArguments() async {
+        let words = String(repeating: "private words ", count: 20_000)
+        let ran = await Shell.timed("/bin/bash", ["-c", "echo $#; exec /usr/bin/wc -c"], env: [:], input: words)
+        let said = ran.output.split(whereSeparator: \.isWhitespace).map(String.init)
+        #expect(ran.code == 0 && said == ["0", String(words.utf8.count)])
+    }
+
+    @Test func aProcessThatNeverReadsEndsAsBefore() async {
+        let ran = await Shell.timed("/usr/bin/true", [], env: [:], input: String(repeating: "x", count: 300_000))
+        #expect(ran.code == 0 && !ran.late)
     }
 }

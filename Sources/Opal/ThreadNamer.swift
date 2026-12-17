@@ -90,8 +90,9 @@ final class ThreadNamer {
         let env = launch.env
         let out = room.appendingPathComponent("name-\(UUID().uuidString).txt")
         defer { try? FileManager.default.removeItem(at: out) }
-        let args = PlanText.codexArgs(DayThreads.instructions + "\n" + DayThreads.lines + "\n\n" + prompt, out: out.path, model: LinkFolders.codexModel, effort: "low")
-        _ = await Shell.timed("/bin/bash", ["-c", "exec \"$0\" \"$@\" </dev/null", codex] + args, env: env, limit: 60, in: room, permit: permit)
+        let args = PlanText.codexArgs(out: out.path, model: LinkFolders.codexModel, effort: "low")
+        _ = await Shell.timed("/bin/bash", ["-c", "exec \"$0\" \"$@\"", codex] + args, env: env, limit: 60, in: room, permit: permit,
+                               input: DayThreads.instructions + "\n" + DayThreads.lines + "\n\n" + prompt)
         return try? String(contentsOf: out, encoding: .utf8)
     }
 

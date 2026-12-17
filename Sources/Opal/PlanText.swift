@@ -33,13 +33,15 @@ enum PlanText {
         "image_generation", "memories", "hooks", "skill_search", "sleep_tool", "tool_suggest", "chronicle",
     ]
 
-    /// Codex's arguments for one run with no tools, the prompt last.
-    nonisolated static func codexArgs(_ prompt: String, out: String, model: String?, effort: String) -> [String] {
+    /// Codex's arguments for one run with no tools. The prompt isn't among
+    /// them, where any program on the Mac could read it: "-" has Codex read
+    /// it as its input (Shell.timed's `input`).
+    nonisolated static func codexArgs(out: String, model: String?, effort: String) -> [String] {
         var args = ["exec", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--ignore-rules",
                     "-s", "read-only", "-c", #"web_search="disabled""#, "-c", "model_reasoning_effort=\"\(effort)\"", "-o", out]
         for feature in codexOff { args += ["--disable", feature] }
         if let model { args += ["-m", model] }
-        return args + [prompt]
+        return args + ["-"]
     }
 
     /// What the agent wrote, and which one wrote it; "" when none is
@@ -92,8 +94,9 @@ enum PlanText {
             } else if cli == "codex", let codex = launch?.binary {
                 let out = folder.appendingPathComponent("answer-\(UUID().uuidString).txt")
                 defer { try? FileManager.default.removeItem(at: out) }
-                let args = codexArgs(system + "\n\n" + prompt, out: out.path, model: codexModel, effort: codexEffort)
-                _ = await Shell.timed("/bin/bash", ["-c", "exec \"$0\" \"$@\" </dev/null", codex] + args, env: env, limit: limit, in: folder, permit: permit)
+                let args = codexArgs(out: out.path, model: codexModel, effort: codexEffort)
+                _ = await Shell.timed("/bin/bash", ["-c", "exec \"$0\" \"$@\"", codex] + args, env: env, limit: limit, in: folder, permit: permit,
+                                      input: system + "\n\n" + prompt)
                 text = (try? String(contentsOf: out, encoding: .utf8)) ?? ""
             } else if cli == "gemini", let agy = found.gemini {
                 text = await GeminiRunner.once(binary: agy, message: system + "\n\n" + prompt, environment: found.env,

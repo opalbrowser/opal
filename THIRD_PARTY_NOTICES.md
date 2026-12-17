@@ -90,6 +90,11 @@ Sources/Opal/ExtensionUpdateRequest.swift adapts Chrome's update-query form
 from Search's Sources/Search/Crx.swift.
 Sources/Opal/ExtensionUpdateFiles.swift adapts atomic folder installation and
 swapping from Search's Sources/Search/ExtensionFiles.swift.
+Sources/Opal/ZenImport.swift adapts how Zen's spaces, folders, pinned tabs and
+Essentials are read, and Mozilla's packed session files, from Search's
+Sources/Search/ImportZen.swift, and Tests/OpalTests/ZenImportTests.swift its
+Tests/SearchTests/ZenImportTests.swift. Firefox.icons in
+Sources/Opal/FirefoxImport.swift adapts its Sources/Search/Import.swift.
 The native process ownership checks in Sources/Opal/ExtensionNative.swift and
 the synthetic lifecycle tests adapt Search's native messaging scenarios.
 Copyright (c) 2026 Office Commun, under the MIT License printed above for Yab.
@@ -280,6 +285,14 @@ Packages/CraCore/Sources/CraCore/DownloadList.swift and DownloadRow.swift),
 and the checks adapted with them in
 Tests/OpalTests/LibraryDownloadsModelTests.swift, from
 Packages/CraCore/Tests/CraCoreTests/DownloadListTests.swift.
+
+Also from Cra, app icons made of a mark and a background, with an Auto that is
+one by day and another by night, and how a picture of your own becomes an icon:
+one cut out already keeps its shape, any other fills the plate
+(Sources/Opal/StoneDraw.swift: `own`, `visible`; Sources/Opal/StoneIcons.swift;
+from Sources/Cra/Services/AppIconManager.swift and
+Packages/CraCore/Sources/CraCore/AppIconComposition.swift). The stones are
+Opal's own pictures; none of Cra's artwork is here.
 
 Also from Cra, how the Library follows two fingers in and out: the reveal,
 the rubber band, the release rule, the spring and the panel's width on the

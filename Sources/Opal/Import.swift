@@ -37,8 +37,14 @@ enum DefaultBrowserImport {
     }
 }
 
+/// A browser things are brought in from, whatever engine it is built on.
+protocol BrowserSource {
+    /// "Arc", "Zen", as it is said, and as a space's origin keeps it.
+    var name: String { get }
+}
+
 enum Chromium {
-    struct Source: Identifiable, Hashable {
+    struct Source: Identifiable, Hashable, BrowserSource {
         let name: String
         /// Under ~/Library/Application Support.
         let folder: String
@@ -47,8 +53,16 @@ enum Chromium {
         /// The app itself, so a folder left behind by a browser that was
         /// thrown away doesn't count as a browser.
         let bundle: String
+        /// Another browser's name its key may be kept under, asked for only
+        /// when there is none under its own.
+        var otherAccount: String? = nil
         /// A fixture or an explicitly selected data folder.
         var dataRoot: URL? = nil
+
+        /// The keychain items its key may be in, in the order asked.
+        var keys: [(service: String, account: String)] {
+            [(service, account)] + (otherAccount.map { [("\($0) Safe Storage", $0)] } ?? [])
+        }
 
         /// A capability carried only through one explicit Bring In operation.
         /// Never persisted in preferences or granted by keychain ACLs.
@@ -143,18 +157,30 @@ enum Chromium {
                 let names = Set((try? files.contentsOfDirectory(atPath: folder.path)) ?? [])
                 return markers.contains { names.contains($0) } || names.contains("Network")
             }
-            let candidates = isProfile(root) ? [root] : folders(in: root).flatMap { folder in
-                isProfile(folder) ? [folder] : folders(in: folder).filter(isProfile)
-            }
+            // Opera once kept its first profile in the data folder itself,
+            // its side profiles in a folder there; now that one is Default
+            // too, whatever was left beside it.
+            let itself = isProfile(root) && !isProfile(root.appendingPathComponent("Default"))
+            let side = root.appendingPathComponent("_side_profiles")
+            let candidates = itself ? [root] + (files.fileExists(atPath: side.path) ? folders(in: side).filter(isProfile) : [])
+                : folders(in: root).flatMap { folder in
+                    isProfile(folder) ? [folder] : folders(in: folder).filter(isProfile)
+                }
             let sorted = candidates
                 .sorted {
                     func rank(_ folder: URL) -> (Int, String) {
-                        let name = folder.lastPathComponent
+                        let name = self.folder(of: folder)
                         return (name == "Default" ? -1 : Int(name.split(separator: " ").last ?? "") ?? Int.max, folder.path)
                     }
                     return rank($0) < rank($1)
                 }
             return (sorted, sorted.isEmpty ? trouble : nil)
+        }
+
+        /// What a profile goes by: its folder's name, and Default for one
+        /// kept in the data folder itself, the first one there is.
+        func folder(of profile: URL) -> String {
+            profile.standardizedFileURL.path == root.standardizedFileURL.path ? "Default" : profile.lastPathComponent
         }
 
         /// On this Mac: a data container exists. Whether it has portable
@@ -165,7 +191,19 @@ enum Chromium {
             // profile here made idle history requests and command menus read
             // other browsers' directories before anyone chose an import.
             var directory: ObjCBool = false
-            return FileManager.default.fileExists(atPath: root.path, isDirectory: &directory) && directory.boolValue
+            guard FileManager.default.fileExists(atPath: root.path, isDirectory: &directory), directory.boolValue else { return false }
+            // A folder chosen for it is taken at its word.
+            return dataRoot != nil || Self.inhabited(root) || app != nil
+        }
+
+        /// More in the folder than a password manager leaves there for a
+        /// browser that isn't here (NativeMessagingHosts, and Crashpad
+        /// beside it). Told from the folder's own count of what is in it,
+        /// so nothing inside is looked at.
+        static func inhabited(_ folder: URL) -> Bool {
+            var info = stat()
+            guard stat(folder.path, &info) == 0 else { return false }
+            return Int(info.st_nlink) - 2 > 2
         }
 
         static func credentialName(_ name: String) -> Bool {
@@ -205,6 +243,11 @@ enum Chromium {
         // (imputnet/helium-macos: change-keychain-name.patch,
         // change-product-dir-name.patch; the bundle id from its branding).
         Source(name: "Helium", folder: "net.imput.helium", service: "Helium Storage Key", account: "Helium", bundle: "net.imput.helium"),
+        Source(name: "Opera", folder: "com.operasoftware.Opera", service: "Opera Safe Storage", account: "Opera", bundle: "com.operasoftware.Opera"),
+        // Others who read Opera GX disagree on its key's name: some found it
+        // under Opera's (moonD4rk/HackBrowserData), some under its own.
+        Source(name: "Opera GX", folder: "com.operasoftware.OperaGX", service: "Opera GX Safe Storage", account: "Opera GX",
+               bundle: "com.operasoftware.OperaGX", otherAccount: "Opera"),
     ]
 
     /// Fixture folders a probe has standing in for the browsers on this
@@ -566,7 +609,7 @@ enum Chromium {
         guard source.credentialAccess else { return [] }
         var out: [URL] = []
         for folder in source.profiles {
-            if let only, !only.contains(folder.lastPathComponent) { continue }
+            if let only, !only.contains(source.folder(of: folder)) { continue }
             let deep = folder.appendingPathComponent("Network/Cookies")
             let flat = folder.appendingPathComponent("Cookies")
             if FileManager.default.fileExists(atPath: deep.path) { out.append(deep) }
@@ -727,9 +770,8 @@ enum Chromium {
             guard let rows = try? cookieRows(in: file, key: key) else { continue }
             readAny = true
             // …/Profile 1/Network/Cookies or …/Profile 1/Cookies.
-            let folder = file.deletingLastPathComponent().lastPathComponent == "Network"
-                ? file.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
-                : file.deletingLastPathComponent().lastPathComponent
+            let beside = file.deletingLastPathComponent()
+            let folder = source.folder(of: beside.lastPathComponent == "Network" ? beside.deletingLastPathComponent() : beside)
             out[folder, default: []] += rows
         }
         guard readAny else { throw Trouble.unreadable }
@@ -811,22 +853,28 @@ enum Chromium {
     static func safeStorage(_ source: Source, quiet: Bool = false) -> String? {
         guard source.credentialAccess else { return nil }
         if Store.testing, let key = standInKeys.withLock({ $0[source.root.path] }) { return key }
-        var out: CFTypeRef?
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: source.service,
-            kSecAttrAccount as String: source.account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        // The item trusts only its own browser: an import the person asked
-        // for needs the system's Allow, a quiet look must never show it.
-        let status = quiet ? Keychain.copyMatching(query as CFDictionary, &out)
-                           : Keychain.copyMatchingAsking(query as CFDictionary, &out)
-        guard status == errSecSuccess, let data = out as? Data,
-              let text = String(data: data, encoding: .utf8), !text.isEmpty
-        else { return nil }
-        return text
+        for key in source.keys {
+            var out: CFTypeRef?
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: key.service,
+                kSecAttrAccount as String: key.account,
+                kSecReturnData as String: true,
+                kSecMatchLimit as String: kSecMatchLimitOne,
+            ]
+            // The item trusts only its own browser: an import the person asked
+            // for needs the system's Allow, a quiet look must never show it.
+            let status = quiet ? Keychain.copyMatching(query as CFDictionary, &out)
+                               : Keychain.copyMatchingAsking(query as CFDictionary, &out)
+            // The next name only when there is nothing by this one: a no is
+            // a no.
+            if status == errSecItemNotFound { continue }
+            guard status == errSecSuccess, let data = out as? Data,
+                  let text = String(data: data, encoding: .utf8), !text.isEmpty
+            else { return nil }
+            return text
+        }
+        return nil
     }
 
     /// Chromium's own recipe, unchanged for a decade: PBKDF2 over SHA-1, the

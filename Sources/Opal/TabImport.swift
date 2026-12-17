@@ -264,7 +264,7 @@ enum TabImport {
         // Profiles are discovered independently of saved passwords.
         // Default shares Opal's first sign-in store.
         for profile in scan.profiles {
-            let folder = profile.lastPathComponent
+            let folder = source.folder(of: profile)
             guard let data = session(in: profile) else { continue }
             let (pinned, open, left) = Snss.tabs(in: data)
             var seen = Set<String>()
@@ -286,7 +286,7 @@ enum TabImport {
     /// (profiles_order), those it leaves out of that after, Default first
     /// and Profile 2 before Profile 10.
     static func profileOrder(in source: Chromium.Source) -> [String] {
-        guard source.credentialAccess else { return source.profiles.map(\.lastPathComponent) }
+        guard source.credentialAccess else { return source.profiles.map(source.folder(of:)) }
         let names = profileNames(in: source)
         let state = source.root.appendingPathComponent("Local State")
         let listed = (try? Data(contentsOf: state))
@@ -303,7 +303,7 @@ enum TabImport {
     /// Each profile's name, and the color it was given, as hex.
     private static func profileInfo(in source: Chromium.Source) -> [String: (name: String, color: String?)] {
         guard source.credentialAccess else {
-            return Dictionary(uniqueKeysWithValues: source.profiles.map { ($0.lastPathComponent, (name: $0.lastPathComponent, color: nil)) })
+            return Dictionary(uniqueKeysWithValues: source.profiles.map(source.folder(of:)).map { ($0, (name: $0, color: nil)) })
         }
         let state = source.root.appendingPathComponent("Local State")
         guard let data = try? Data(contentsOf: state),
@@ -343,16 +343,19 @@ enum TabImport {
     }
 
     /// Off the main thread and back, for the views that ask.
-    static func load(_ source: Chromium.Source, ask: Bool = false, then done: @escaping (Result<[Place], Error>) -> Void) {
+    static func load(_ source: any BrowserSource, ask: Bool = false, then done: @escaping (Result<[Place], Error>) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
-            let outcome = Result { try places(in: source, ask: ask) }
+            let outcome = Result { () throws -> [Place] in
+                if let chromium = source as? Chromium.Source { return try places(in: chromium, ask: ask) }
+                return try (source as? Firefox.Source).map(Zen.places(in:)) ?? []
+            }
             DispatchQueue.main.async { done(outcome) }
         }
     }
 
     /// What to say when a browser's tabs couldn't be read, and why when
     /// it is known: "Couldn't read Dia's tabs: its tab file is damaged".
-    static func explain(_ error: Error, from source: Chromium.Source) -> String {
+    static func explain(_ error: Error, from source: any BrowserSource) -> String {
         "Couldn't read \(source.name)'s tabs" + ((error as? Trouble).map { ": " + $0.cause } ?? "")
     }
 
@@ -1061,8 +1064,13 @@ struct TabBringer: View {
     private enum Stage: Equatable {
         case idle
         case asking(String)
-        case choosing(Chromium.Source, [TabImport.Place])
+        case choosing(Picked, [TabImport.Place])
         case said(String)
+    }
+    /// The browser whose places are listed, told from another by its name.
+    private struct Picked: Equatable {
+        let source: any BrowserSource
+        static func == (a: Picked, b: Picked) -> Bool { a.source.name == b.source.name }
     }
     @State private var stage: Stage = .idle
     @State private var skipped: Set<String> = []
@@ -1072,7 +1080,7 @@ struct TabBringer: View {
     @ObservedObject private var ledger = ImportLedger.shared
 
     var body: some View {
-        let sources = Chromium.installed()
+        let sources: [any BrowserSource] = Chromium.installed() + (Zen.installed.map { [$0] } ?? [])
         SettingsRow("Bring tabs in") {
             if case .asking = stage {
                 ProgressView().controlSize(.small)
@@ -1080,7 +1088,7 @@ struct TabBringer: View {
                 Text("None on this Mac").foregroundStyle(.secondary)
             } else {
                 Menu("Bring In") {
-                    ForEach(sources) { source in
+                    ForEach(sources, id: \.name) { source in
                         Button(source.name) { bring(from: source) }
                     }
                 }
@@ -1091,11 +1099,12 @@ struct TabBringer: View {
         .settingsAnchor("bring-tabs")
         // A probe pressing Bring In, for a picture of what it lists.
         .onReceive(NotificationCenter.default.publisher(for: Self.benchBring)) { note in
-            if let source = note.userInfo?["source"] as? Chromium.Source { bring(from: source) }
+            if let source = note.userInfo?["source"] as? any BrowserSource { bring(from: source) }
         }
         SettingsSwitch("And the tabs that are open", isOn: $withOpen)
         switch stage {
-        case .choosing(let source, let found):
+        case .choosing(let picked, let found):
+            let source = picked.source
             let places = found.filter { $0.comes(withOpen: withOpen) }
             if !browser.prefs.usesSpaces {
                 SettingsSwitch("As spaces", isOn: $asSpaces)
@@ -1171,8 +1180,8 @@ struct TabBringer: View {
         return format.string(from: date)
     }
 
-    private func bring(from source: Chromium.Source) {
-        let source = source.authorizingImport()
+    private func bring(from source: any BrowserSource) {
+        let source: any BrowserSource = (source as? Chromium.Source)?.authorizingImport() ?? source
         stage = .asking(source.name)
         skipped = []
         TabImport.load(source, ask: true) { outcome in
@@ -1186,7 +1195,7 @@ struct TabBringer: View {
                 let said = [TabBringer.boostWords(batch), left > 0 ? TabBringer.leftWords(left, from: source) : nil].compactMap { $0 }
                 stage = said.isEmpty ? .idle : .said(said.joined(separator: " · "))
             case .success(let places):
-                stage = .choosing(source, places)
+                stage = .choosing(Picked(source: source), places)
             case .failure(let error):
                 TabImport.note(error)
                 // Arc's boosts don't need its tabs: they come all the same.
@@ -1214,7 +1223,7 @@ struct TabBringer: View {
     /// the report and for Undo Import (ArcImportReport.swift), and offered
     /// to be taken back in the corner at once.
     @discardableResult
-    static func run(_ places: [TabImport.Place], withOpen: Bool, asSpaces: Bool, from source: Chromium.Source,
+    static func run(_ places: [TabImport.Place], withOpen: Bool, asSpaces: Bool, from source: any BrowserSource,
                     into browser: Browser, ledger: ImportLedger = .shared, archive: TabArchive = .shared,
                     routes: LinkRoutes = .shared, offer: Bool = true) -> ImportBatch {
         let run = ImportRun(from: source.name, window: browser.windowID)
@@ -1226,9 +1235,11 @@ struct TabBringer: View {
             run.count(.tabs, found: left)
             run.skip(.tabs, "Extension pages can’t come", count: left)
         }
-        ArcBoosts.bringIn(from: source, run: run)
-        ArcLinkRules.bring(from: source, into: browser, run: run, routes: routes)
-        ArcArchive.bring(from: source, into: browser, run: run, archive: archive, ledger: ledger)
+        if let arc = source as? Chromium.Source {
+            ArcBoosts.bringIn(from: arc, run: run)
+            ArcLinkRules.bring(from: arc, into: browser, run: run, routes: routes)
+            ArcArchive.bring(from: arc, into: browser, run: run, archive: archive, ledger: ledger)
+        }
         ledger.keep(run.batch)
         if offer { browser.offerUndoImport(run.batch, ledger: ledger) }
         return run.batch
@@ -1250,7 +1261,7 @@ struct TabBringer: View {
     }
 
     /// "2 Chrome tabs are extension pages and couldn't be imported".
-    static func leftWords(_ count: Int, from source: Chromium.Source) -> String {
+    static func leftWords(_ count: Int, from source: any BrowserSource) -> String {
         count == 1 ? "1 \(source.name) tab is an extension page and couldn't be imported"
             : "\(count) \(source.name) tabs are extension pages and couldn't be imported"
     }

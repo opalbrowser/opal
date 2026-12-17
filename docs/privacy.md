@@ -51,7 +51,7 @@ Each host sees the network address of a request, as any web host does.
 |---|---|
 | Pages, searches, downloads | The sites you open and your search engine, as in any browser. |
 | Pages an agent reads | The AI provider you connected in Opal, while it works on your task, under the provider's own terms. An agent never sees a private tab. Agents drive Opal only with Settings › AI › Agents › Let agents use Opal on; it is off by default. |
-| Tidy | On a press, each tab's title and host, with the names of today's folders and three example tabs of each, never a page's text or its full address (`TidyMetadata.swift`, `TidyTabs.swift`): to Claude or Codex if connected in Opal or signed in on the Mac, otherwise the model on the Mac. Off in Settings › AI › While You Browse (Tidy tabs); it does not follow AI in Opal. |
+| Tidy | On a press, each loose tab's title and host, with the names of today's folders, how many tabs each holds and the title and host of up to three. What Tidy sends, in the same place, can add the address's path (left out whole when it looks like it holds a code), or the path with the page's description and up to three headings, read only from pages already open. Never what follows ? or #, nor the rest of a page's text (`TidyPrivacy.swift`, `TidyMetadata.swift`, `TidyTabs.swift`): to Claude or Codex if connected in Opal or signed in on the Mac, otherwise the model on the Mac. Off in Settings › AI › While You Browse (Tidy tabs); it does not follow AI in Opal. |
 | Adding an extension | `chromewebstore.google.com` and `clients2.google.com`. |
 | The password breach check | Off until turned on. The first five characters of a hash of each password, to `api.pwnedpasswords.com`; never the password (`Leaks.swift`). |
 
