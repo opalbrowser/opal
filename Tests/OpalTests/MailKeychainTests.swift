@@ -7,7 +7,7 @@ import Testing
 // protection keychain where the build is entitled to it, the login
 // keychain otherwise, and an older Opal's items moved over without anyone
 // signed out. Each test keeps its items under a service of its own.
-@Suite(.serialized)
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["OPAL_LOGIN_KEYCHAIN"] != nil))
 struct MailKeychainTests {
     let service = "Opal Mail (keychain test \(UUID().uuidString.prefix(8)))"
 

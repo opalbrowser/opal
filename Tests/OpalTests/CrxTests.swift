@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 @testable import Opal
@@ -32,9 +33,12 @@ struct CrxFileTests {
     }
 
     @Test func storePackageIdentityIsAuthenticated() throws {
-        let id = "dbepggeogbaibhgnhhndojpepiihcmeb"
-        let file = root.appendingPathComponent("evals/extensions/frozen-vimium/\(id)-3198c26aa719be462dea585050fbed9b8b80628d57ea88a113babf5334c5517c.crx")
-        #expect(try Crx.id(inPackage: Data(contentsOf: file)) == id)
+        // Signed by Tests/Fixtures/crx-update/make.py: an update keeps its key.
+        let folder = root.appendingPathComponent("Tests/Fixtures/crx-update")
+        let before = try Data(contentsOf: folder.appendingPathComponent("before.crx"))
+        let id = try Crx.id(inPackage: before)
+        #expect(try Crx.id(inPackage: Data(contentsOf: folder.appendingPathComponent("after.crx"))) == id)
+        #expect(try Crx.letters(Array(SHA256.hash(data: Crx.verifiedPackage(before, id: id).publicKey).prefix(16))) == id)
     }
 
     @Test func selfPackedIdentityIsAuthenticated() throws {

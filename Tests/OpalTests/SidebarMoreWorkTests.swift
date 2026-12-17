@@ -7,7 +7,7 @@ import Testing
 /// The native drag control checks that the same row still moves with its
 /// folder's tabs. This makes no wall-clock or reporter-profile claim.
 @MainActor
-@Suite(.serialized, .spacesListAlone)
+@Suite(.serialized, .alone(.spacesList, .side))
 struct SidebarMoreWorkTests {
     private final class Changed: @unchecked Sendable { var value = false }
     private final class EventSurface: NSView {

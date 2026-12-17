@@ -45,12 +45,8 @@ struct AgentSecretsTests {
 
     static let hex = String(repeating: "a", count: 64)
 
-    /// Pages the shipped 0.47.18 guard refused, read with its own probe
-    /// (evals/golden/fixtures/agent_guard_0.47.18.js) and with this one.
+    /// Pages the 0.47.18 guard refused for a word on them.
     @Test func ordinaryPagesThe04718GuardRefusedAreReadable() async throws {
-        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .appendingPathComponent("../../evals/golden/fixtures/agent_guard_0.47.18.js").standardizedFileURL
-        let shipped = try String(contentsOf: fixture, encoding: .utf8)
         for html in [
             // Apple Developer, Certificates, Identifiers & Profiles.
             "<title>Certificates, Identifiers & Profiles</title><nav>Certificates Identifiers Devices Profiles Keys</nav><h1>Register a new identifier</h1><p>Keys let you sign requests. Download the private key once; Apple doesn't keep a copy.</p><label>Description<input name=description></label><label>Identifier<input name=identifier placeholder='group.com.example.app'></label>",
@@ -60,9 +56,7 @@ struct AgentSecretsTests {
             "<h1>Account security</h1><input name=backup_codes value=SYNTHETIC>",
         ] {
             let page = await AgentKeysTests.page(html)
-            let old = try await page.call("return Boolean(" + shipped + ")", in: .agent, gesture: false)
             let current = try await page.call("return " + AgentSecrets.reasonProbe, in: .agent, gesture: false)
-            #expect(old as? Bool == true, "0.47.18 refused this page")
             #expect(current as? Bool == false, "an ordinary page: \(html.prefix(60))")
         }
     }

@@ -28,13 +28,67 @@ HEAVY = {"LibraryChromeTests", "LibraryMotionTests", "SidebarPressTests", "PinDe
          "DownloadPrivacyTests", "PageCloseSafetyTests", "AgentPopupFocusTests", "LinkWindowHandoffTests",
          # Not heavy, but alone: it clears its test world's whole history, Archive and website data,
          # which every suite beside it in one process shares.
-         "ClearAllTests"}
+         "ClearAllTests",
+         # Alone too: its extension is registered in the one list every suite
+         # that loads an extension makes anew.
+         "ExtensionExternalTests",
+         # Alone: it opens a real menu, which starts AppKit's event thread. From then
+         # on any event the Mac sends stops the test process's main loop, and Swift's
+         # entry point exits, with the suites beside it unfinished.
+         "SteadyMenuTests"}
 INPUT_ROOTS = ("Sources", "Tests", "Resources", "OpalCore/Client", "scripts", "Skills", "skill", "Icon", "docs/privacy.md", "build.sh", "Package.swift", "Package.resolved")
 # Suites that run only when asked: each skips itself unless its variable is
 # set (`.enabled(if:)` on the suite). With the variable unset, every case of
 # the suite skipped is opted out on purpose: recorded, never a pass, and no
 # block. With it set, the suite must run and pass like any other.
-OPT_IN = {"OpalTests.SyncLiveTests": "OPAL_SYNC_LIVE"}
+OPT_IN = {"OpalTests.SyncLiveTests": "OPAL_SYNC_LIVE",
+          # Writes to the login keychain of the Mac it runs on.
+          "OpalTests.MailKeychainTests": "OPAL_LOGIN_KEYCHAIN"}
+
+# Suites and single cases that may skip themselves because this repository or
+# an ordinary run lacks what they need, and what that is. A skip named here is
+# recorded with its reason, never a pass, and no block; any other skip blocks.
+NAMED_SKIPS = {
+    # Samples kept out of this repository: pages recorded from real calls, and
+    # a stand-in for a program.
+    "OpalTests.CallStageZoomTests": "pages saved from a Zoom call (evals/calls/zoom)",
+    "OpalTests.CallStageSlackTests": "pages saved from a Slack huddle (evals/calls/slack)",
+    "OpalTests.GeminiACPTests": "a stand-in for the agy program (evals/gemini-acp)",
+    "OpalTests.FiltersTests/testRealListsCompile": "a folder of filter lists (SHIELD_LISTS)",
+    # A test process with a running app of its own (scripts/runs/appkit_gate_tests.py).
+    "OpalTests.ColumnHoverHostTests": "a running AppKit app and real pointer input",
+    "OpalTests.PlayerClockViewTests": "a running AppKit app",
+    "OpalTests.TuneWatchLifecycleTests": "a running AppKit app",
+    "OpalTests.FloatTeardownLifetimeTests": "a fresh AppKit process of its own",
+    "OpalTests.ClosedFloatPageLifetimeTests/returningVideoDropsItsMatchingStillButOtherLandingsKeepTheirs()":
+        "a fresh AppKit process of its own",
+    "OpalTests.OutsideAutofillTests": "a running AppKit app (scripts/tests/run-autofill-native.py)",
+    "OpalTests.ApplePasswordsTests/aListedAppleLoginFillsOnlyItsAdmittedSite(shared:)":
+        "a running AppKit app (scripts/tests/run-autofill-native.py)",
+    # The signed helper app of the other engine.
+    "OpalTests.ChromiumSleepTests": "the signed Chromium helper",
+    # Set up by a script of their own, or run by hand for their numbers.
+    "OpalTests.GeminiTerminalDiagnosticsTests/aHelperNeverReturnsAnEarlyAnswerAfterALateProcessFailure()":
+        "OPAL_GEMINI_ONCE_FIXTURE",
+    "OpalTests.GmailConnectionGateTests": "a made-up Google client in the environment",
+    "OpalTests.LocalNetworkCostTests": "a run of its own, for its timings",
+    "OpalTests.ManualUpdateTests/testManualCheckKeepsSavedChannel": "scripts/runs/manual_update_tests.py",
+    "OpalTests.ShieldSourceLifecycleTests": "OPAL_CHECK_WORLD",
+    "OpalTests.TransparencyCompositorTests/actualBrowserChromeBlursTheDesktopAndKeepsItsPageOpaque()":
+        "screen capture (OPAL_TRANSPARENCY_CAPTURE)",
+    "OpalTests.PasswordManagersTests/unlockPasswordKeychainRoundTrip()": "the login keychain (OPAL_LOGIN_KEYCHAIN)",
+    "MailCoreTests.ICloudWireTests/iCloudsRealServersRefuseAMadeUpPasswordAsAPassword()": "Apple's servers (OPAL_MAIL_WIRE)",
+    "MailCoreTests.MailStoreLagBench": "a run of its own, for its timings (OPAL_MAIL_BENCH)"}
+
+
+def named_skip(case):
+    """What a case that may skip itself needs, or None for one that must run."""
+    return NAMED_SKIPS.get(case) or next((why for name, why in NAMED_SKIPS.items() if case.startswith(name + "/")), None)
+
+
+def named_skips(observed):
+    return [{"id": row["id"], "needs": named_skip(row["id"])} for row in observed
+            if row["status"] == "skipped" and named_skip(row["id"])]
 
 
 def opt_in_suite(case):
@@ -169,14 +223,15 @@ def assess(cases, output, code, opt_outs=frozenset()):
                 if any(child.tag not in allowed for child in row):
                     raise ValueError("Unsupported native terminal result child")
                 statuses = [child.tag for child in row if child.tag in ("skipped", "failure", "error")]
-                if len(statuses) > 1 or any(len(child) for child in row if child.tag in ("skipped", "failure", "error")):
+                # A case that failed in several places has an entry for each.
+                if len(set(statuses)) > 1 or statuses.count("skipped") > 1 or any(len(child) for child in row if child.tag in ("skipped", "failure", "error")):
                     raise ValueError("Malformed native terminal status")
                 if any(row.findall(".//" + tag) != row.findall(tag) for tag in ("testcase", "skipped", "failure", "error")):
                     raise ValueError("Hidden native terminal status")
                 is_skip, is_fail, is_error = (tag in statuses for tag in ("skipped", "failure", "error"))
                 skipped += is_skip
-                failed += is_fail
-                errors += is_error
+                failed += statuses.count("failure")
+                errors += statuses.count("error")
                 status = "failed" if is_fail or is_error else "skipped" if is_skip else "passed"
                 result["observed"].append({"id": case, "status": status})
             for tag in ("skipped", "failure", "error"):
@@ -207,7 +262,8 @@ def assess(cases, output, code, opt_outs=frozenset()):
                                if row["status"] == "skipped" and row["id"] in opt_outs
                                and all(status == "skipped" for status in statuses[opt_in_suite(row["id"])])]
         admitted = code == 0 and exact and not totals["failures"] and not totals["errors"]
-        result["blocked"] = admitted and totals["skipped"] > len(result["opted_out"])
+        result["named_skips"] = named_skips(result["observed"])
+        result["blocked"] = admitted and totals["skipped"] > len(result["opted_out"]) + len(result["named_skips"])
         result["ok"] = admitted and not result["blocked"]
     except (ET.ParseError, ValueError) as error:
         result["admission_error"] = str(error)
@@ -301,7 +357,8 @@ def assess_xctest(cases, output, code):
         exact = bool(cases) and len(starts) == len(seen) == len(cases) and starts == set(seen) == set(cases)
         result.update(counts=totals, passed=sum(row["status"] == "passed" for row in result["observed"]), observed_exactly_once=exact)
         admitted = code == 0 and exact and not totals["failures"]
-        result["blocked"] = admitted and totals["skipped"] > 0
+        result["named_skips"] = named_skips(result["observed"])
+        result["blocked"] = admitted and totals["skipped"] > len(result["named_skips"])
         result["ok"] = admitted and not result["blocked"]
     except ValueError as error:
         result["admission_error"] = str(error)
@@ -470,6 +527,7 @@ def main(argv=None):
         record["skipped"] = sum((shard["counts"] or {}).get("skipped", 0) for shard in record["shards"])
         record["opted_out"] = [{"id": case, "needs": OPT_IN[opt_in_suite(case)]}
                                for shard in record["shards"] for case in shard["opted_out"]]
+        record["named_skips"] = [row for shard in record["shards"] for row in shard.get("named_skips", [])]
         record["ok"] = record["planned_exactly_once"] and record["source_unchanged"] and all(shard["ok"] for shard in record["shards"])
         record["blocked"] = (record["planned_exactly_once"] and record["source_unchanged"]
                              and all(shard["ok"] or shard["blocked"] for shard in record["shards"])

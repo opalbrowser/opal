@@ -5,7 +5,7 @@ import Testing
 /// A collapsed folder keeps the split currently on screen as its existing
 /// single row, even when the right half has focus. No page is navigated.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .sideAlone)
 struct CollapsedPairProjectionTests {
     @MainActor
     private final class World {
@@ -21,6 +21,8 @@ struct CollapsedPairProjectionTests {
             browser = Browser(windowID: window)
             outer = Nest(name: "Closed", open: false)
             inner = nested ? Nest(name: "Inner", open: true) : nil
+            // No space folded by a suite before this one.
+            Store.settings.removeObject(forKey: "spaces.folded")
             folders = Folders(emptiesFile: file)
             inner?.parent = outer
             for (index, tab) in [first, second, sibling, today].enumerated() {

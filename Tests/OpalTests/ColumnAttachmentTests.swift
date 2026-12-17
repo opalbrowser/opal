@@ -5,7 +5,7 @@ import Testing
 @testable import Opal
 
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .sideAlone)
 struct ColumnAttachmentTests {
     private func withBrowser(hidden: Bool, flank: Flank,
                              _ check: (Browser) async throws -> Void) async rethrows {
@@ -75,6 +75,17 @@ struct ColumnAttachmentTests {
         }
     }
 
+    /// AppKit hangs a new view's layer in its window's tree on a turn of its
+    /// own, later than 50 ms with other suites at work: waited for.
+    private func attached(_ column: ColumnView) async throws {
+        try await Task.sleep(for: .milliseconds(50))
+        _ = try await Loaded.until(5) {
+            var ancestor = column.subviews.first?.layer?.superlayer
+            while let layer = ancestor, layer !== column.layer { ancestor = layer.superlayer }
+            return ancestor != nil
+        }
+    }
+
     /// The layer's actual position in the column, independent of which
     /// layer carries its drawing. The host's native frame stays full-window.
     private func origin(_ column: ColumnView) throws -> CGFloat {
@@ -106,7 +117,7 @@ struct ColumnAttachmentTests {
             column.slide(out: !hidden, animated: false)
             column.frame = frame
             window.layoutIfNeeded(); root.layoutSubtreeIfNeeded()
-            try await Task.sleep(nanoseconds: 50_000_000)
+            try await attached(column)
             let expected: CGFloat = hidden ? -280 * flank.sign : 0
             print("COLUMN_FIRST_SIZE hidden=\(hidden) flank=\(flank) state=\(column.benchState)")
             let initialX = try origin(column)
@@ -132,8 +143,9 @@ struct ColumnAttachmentTests {
             window.layoutIfNeeded(); root.layoutSubtreeIfNeeded()
             // Let the first hosted SwiftUI/native update finish, without a
             // resize, pointer event, preference change or explicit slide.
-            try await Task.sleep(nanoseconds: 50_000_000)
+            _ = try await Loaded.until(5) { browser.column != nil }
             let column = try #require(browser.column)
+            try await attached(column)
             let expected: CGFloat = hidden ? -280 * flank.sign : 0
             print("COLUMN_HOSTED_STARTUP hidden=\(hidden) flank=\(flank) state=\(column.benchState)")
             #expect(column.window === window)
@@ -156,7 +168,7 @@ struct ColumnAttachmentTests {
             window.contentView = root
             root.addSubview(column); column.frame = frame
             root.layoutSubtreeIfNeeded()
-            try await Task.sleep(nanoseconds: 50_000_000)
+            try await attached(column)
             // Validate native attachment before beginning the motion.
             _ = try origin(column)
             column.slide(out: false, animated: false)

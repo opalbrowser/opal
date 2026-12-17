@@ -73,9 +73,9 @@ let package = Package(
             linkerSettings: [.linkedFramework("AppKit")]
         ),
         // History's database through GRDB, kept in a module of its own so
-        // GRDB's names stay out of the browser's code. Its extension members
-        // still reach Opal, which builds without MemberImportVisibility: GRDB's
-        // joined(separator:) on SQL took over BoostScript's (c426a7c).
+        // GRDB's names stay out of the browser's code, its extension members
+        // too since Opal builds with MemberImportVisibility: GRDB's
+        // joined(separator:) on SQL once took over BoostScript's (c426a7c).
         .target(
             name: "DiaryStore",
             dependencies: ["OpalStore", .product(name: "GRDB", package: "GRDB.swift")],
@@ -89,11 +89,12 @@ let package = Package(
             path: "Sources/Opal",
             // Same reasoning as the canvas app next door: the whole interface is
             // main-thread by nature, and Swift 6's strict isolation buys nothing
-            // here but ceremony. MemberImportVisibility is on for every Swift
-            // module but this one and OpalTests; here it would ask 198 files
-            // for an import they lack (Combine in 147), so the owner decides
-            // (roadmap E14).
-            swiftSettings: [.swiftLanguageMode(.v5)],
+            // here but ceremony. MemberImportVisibility is on, as for every
+            // Swift module but OpalTests, which ships in nothing: a package
+            // one module imports can't change how the app's own code reads.
+            // The modules nearly every file uses are imported once, in
+            // SharedImports.swift.
+            swiftSettings: [.swiftLanguageMode(.v5), .enableUpcomingFeature("MemberImportVisibility")],
             // SwiftPM stamps the binary as built against the deployment
             // target's SDK, and AppKit takes that at its word: every control
             // is drawn the way macOS 15 drew it. Stamped with the SDK it is
@@ -105,9 +106,16 @@ let package = Package(
         // fixed inputs. `swift test`. One folder, a file per area.
         .testTarget(
             name: "OpalTests",
-            dependencies: ["Opal", "SyncKit", "OpalDesign", "OpalStore", "MailCore", "MailCoreFakes", "OpalUpdate", "DiaryStore"],
+            dependencies: ["Opal", "SyncKit", "OpalDesign", "OpalStore", "MailCore", "MailCoreFakes", "OpalUpdate", "DiaryStore", "TestClipboard"],
             path: "Tests/OpalTests",
             swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        // A clipboard of the tests' own, so a run never takes the Mac's.
+        .target(
+            name: "TestClipboard",
+            path: "Tests/TestClipboard",
+            publicHeadersPath: "include",
+            linkerSettings: [.linkedFramework("AppKit")]
         ),
         // Gmail kept in memory and old mail stores, for both test targets.
         .target(

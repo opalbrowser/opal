@@ -81,7 +81,7 @@ struct PlanTakeoverTests {
         #expect(PlanAccounts.keychainService(configDir: nil) == "Claude Code-credentials")
         #expect(PlanAccounts.keychainService(configDir: "") == "Claude Code-credentials")
         #expect(PlanAccounts.keychainService(configDir: "/Users/me/Library/Application Support/Opal/plans/claude.3fa9c1")
-                == "Claude Code-credentials-8c3fdec9")
+                == "Claude Code-credentials-a4900c75")
     }
 
     /// Asking the keychain never prompts and never throws: an item that

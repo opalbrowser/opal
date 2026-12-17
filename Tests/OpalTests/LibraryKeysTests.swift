@@ -67,6 +67,40 @@ extension QuestionKeysTests {
             }
         }
 
+        /// The Library opens in this window, unseen under a video that has
+        /// the screen in WebKit's: its key leaves that first, as ⌘T does.
+        @Test func itsKeyIsOneThatLeavesAPagesFullScreen() {
+            #expect(ContentView.leavesPageFullScreen.contains(.library))
+            #expect(ContentView.leavesPageFullScreen.contains(.newTab))
+        }
+
+        /// View › Show Library, as its key: the video gives the screen back
+        /// first, pressed again meanwhile it still opens once, and a Library
+        /// that was open under the video stays open.
+        @Test(arguments: [false, true]) func theMenuLeavesAVideosFullScreenFirst(open: Bool) async throws {
+            try await withWindow { browser, _, _ in
+                let tab = browser.open(URL(string: "about:blank#video")!, foreground: true)
+                _ = try await Loaded.until(5) { tab.built != nil && !tab.loading }
+                try #require(tab.built != nil && browser.active === tab)
+                if open { browser.openLibrary() }
+                tab.immersed = true
+                browser.pressLibrary()
+                #expect(browser.libraryOpen == open && browser.leavingPageFullScreen)
+                browser.pressLibrary()
+                let held = try press("l", code: 37, [.option, .shift], repeated: true)
+                let again = try press("l", code: 37, [.option, .shift])
+                #expect(ContentView.waitsForFullScreen(held, browser: browser))
+                #expect(ContentView.waitsForFullScreen(again, browser: browser))
+                tab.immersed = false
+                #expect(try await Loaded.until(5) { !browser.leavingPageFullScreen })
+                #expect(browser.libraryOpen)
+                #expect(!ContentView.waitsForFullScreen(again, browser: browser))
+                // With no video, the menu item shuts it again.
+                browser.pressLibrary()
+                #expect(!browser.libraryOpen)
+            }
+        }
+
         @Test func itsOwnShortcutOpensWhileNativeTextIsMarked() async throws {
             try await withWindow { browser, view, _ in
                 let window = NSWindow(contentRect: NSRect(x: -30000, y: 0, width: 300, height: 100),

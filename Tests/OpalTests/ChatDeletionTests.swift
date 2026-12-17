@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import Opal
 
-@MainActor @Suite(.serialized)
+@MainActor @Suite(.serialized, .sideAlone)
 struct ChatDeletionTests {
     @MainActor private struct World {
         let browsers: [Browser]

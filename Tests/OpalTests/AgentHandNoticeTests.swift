@@ -5,7 +5,7 @@ import Testing
 /// Candidate-only lifecycle checks. The recorder and clock do not prove
 /// delivery, audible output, or a reporter's authenticated profile.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .alone(.agents))
 struct AgentHandNoticeTests {
     @MainActor private final class World {
         let notices = AgentNotices.shared

@@ -5,7 +5,7 @@ import Testing
 /// Actual local NSEvents through ColumnGrip -> ColumnHand. Fixture validity
 /// must pass before a drag assertion can count as regression evidence.
 @MainActor
-@Suite(.serialized, .spacesListAlone)
+@Suite(.serialized, .alone(.spacesList, .side))
 struct EmptyFolderDragTests {
     @Test(arguments: Density.allCases, [false, true])
     func anEmptySiblingMovesBeforeTheFirst(_ density: Density, _ open: Bool) async throws {

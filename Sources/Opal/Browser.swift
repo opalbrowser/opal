@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import SwiftUI
 import WebKit
 import Combine
@@ -4112,6 +4113,14 @@ final class Browser: NSObject, ObservableObject, Relaying {
         if !leavePageFullScreen(then: press) { press() }
     }
 
+    /// View › Show Library, and its key where no window's monitor took it.
+    /// From a full-screen video the Library is what was asked for: one that
+    /// was open under the video stays open.
+    func pressLibrary() {
+        if leavingPageFullScreen { return }
+        if !leavePageFullScreen(then: { [weak self] in self?.showLibrary() }) { toggleLibrary() }
+    }
+
     /// The page in front has the screen in WebKit's own window (a video's
     /// full screen), over this one, where the field would open unseen
     /// (register 939): it is given back first, as a Chromium browser and Safari do, and
@@ -4152,6 +4161,8 @@ final class Browser: NSObject, ObservableObject, Relaying {
         return true
     }
     @ObservationIgnored private var leavingFull: UUID?
+    /// A page is giving the screen back, for something asked of this window.
+    var leavingPageFullScreen: Bool { leavingFull != nil }
 
     /// ⌘T pressed again with ⌘T's field up, or ⌘L with ⌘L's, puts the
     /// field away as Escape does, whatever was typed in it, as Arc's

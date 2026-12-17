@@ -1,3 +1,5 @@
+import OpalUpdate
+import AuthenticationServices
 import AppKit
 import SwiftUI
 

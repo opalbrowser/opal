@@ -130,4 +130,29 @@ struct PageEndsTests {
         #expect(behind.failure == "This page keeps running out of memory")
         #expect(front.failure == nil)
     }
+
+    /// After the Mac wakes, WebKit can end every page at once. Only the one
+    /// in front loads again, none with a blank tab in front: the rest wait
+    /// to be looked at, or all of them loaded together and held the Mac (E2).
+    @Test(arguments: [false, true]) func pagesThatDieOutOfSightWaitToBeSeen(blank: Bool) async throws {
+        let id = UUID(), browser = Browser(windowID: id)
+        defer {
+            for page in browser.tabs { page.close() }
+            browser.letGo()
+            try? FileManager.default.removeItem(at: Store.file("session-window-\(id.uuidString).json"))
+        }
+        let behind = (0..<20).map { browser.open(URL(string: "about:blank#behind-\($0)")!, foreground: true) }
+        let front = blank ? browser.blankTab() : browser.open(URL(string: "about:blank#front")!, foreground: true)
+        if blank { browser.lay(browser.tabs + [front]); browser.activeID = front.id }
+        _ = try await Loaded.until(10) { !(behind + [front]).contains { $0.loading } }
+        try #require(browser.activeID == front.id && front.isBlank == blank)
+        var again = false
+        let watch = front.built?.observe(\.isLoading, options: [.new]) { _, change in if change.newValue == true { again = true } }
+        defer { watch?.invalidate() }
+        for tab in behind + (blank ? [] : [front]) { browser.page(try #require(tab.builtPage), ended: .crash) }
+        #expect(try await Loaded.until(10) { !browser.stuck.ends.gathering })
+        #expect(behind.allSatisfy { $0.stale && $0.staleReason == .crash && !$0.loading && $0.failure == nil })
+        #expect(!front.stale && front.failure == nil)
+        if !blank { #expect(try await Loaded.until(5) { again }, "The page in front loads again") }
+    }
 }

@@ -3,7 +3,7 @@ import Darwin
 import Testing
 @testable import Opal
 
-@Suite(.serialized)
+@Suite(.serialized, .enabled(if: TestSamples.here(TestSamples.agy), "the stand-in program is not in this repository"))
 @MainActor
 struct GeminiACPTests {
     @MainActor
@@ -15,9 +15,7 @@ struct GeminiACPTests {
         var page: URL { root.appendingPathComponent("page") }
         init(_ mode: String) throws {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-            let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-                .deletingLastPathComponent().appendingPathComponent("evals/gemini-acp/fake_agy.py")
-            try FileManager.default.copyItem(at: source, to: binary)
+            try FileManager.default.copyItem(at: TestSamples.agy, to: binary)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: binary.path)
             try mode.write(to: root.appendingPathComponent("mode"), atomically: true, encoding: .utf8)
             let browser = root.appendingPathComponent("browser")

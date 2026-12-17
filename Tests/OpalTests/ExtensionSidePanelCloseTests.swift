@@ -8,7 +8,7 @@ import WebKit
 /// width. These exercise actual panel methods and ChatRoom's native layout,
 /// with generated local extension pages and an unshown window.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .sideAlone)
 struct ExtensionSidePanelCloseTests {
     private struct Page: NSViewRepresentable {
         let view: NSView

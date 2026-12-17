@@ -1,3 +1,4 @@
+import struct SyncKit.Record
 import CryptoKit
 import Foundation
 import Testing

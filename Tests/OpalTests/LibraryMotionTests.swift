@@ -15,7 +15,7 @@ extension LibraryTests {
     /// Core Animation's, so their layers are asked as well as the picture, and
     /// asked whether the two edges are one line on the way).
     @MainActor
-    @Suite(.serialized)
+    @Suite(.serialized, .alone(.side, .agents))
     struct LibraryMotionTests {
         @MainActor
         private final class Fixture {
@@ -794,6 +794,16 @@ extension LibraryTests {
         @Test(.enabled("no test screen, or Reduce Motion is on and nothing slides") { await Self.slides },
               arguments: [Flank.left, .right])
         func aRoomMadeBeforeThePanelIsBuiltStillShowsThePanelWhole(flank: Flank) async throws {
+            // SwiftUI now and then builds the panel within the change itself,
+            // which leaves nothing to check: made again in a fresh window.
+            for _ in 0..<5 {
+                if try await Self.roomBeforePanel(flank: flank) { return }
+            }
+            Issue.record("SwiftUI built the panel first in every window")
+        }
+
+        /// False where SwiftUI built the panel before the room was made.
+        private static func roomBeforePanel(flank: Flank) async throws -> Bool {
             let fixture = try Fixture(flank: flank)
             defer { fixture.close() }
             let browser = fixture.browser
@@ -804,7 +814,7 @@ extension LibraryTests {
             #expect(browser.library.panel == nil, "no panel while the Library is away")
 
             withAnimation(LibraryMotion.animation) { browser.library.section = .settings }
-            #expect(browser.library.panel == nil, "SwiftUI has not had its turn")
+            guard browser.library.panel == nil else { return false }
             browser.makeLibraryRoom()
             _ = try await Loaded.until(3) {
                 browser.library.room > 0 && card.layer?.animation(forKey: "reshape.slide") == nil && browser.library.panel?.revealing == false
@@ -814,6 +824,7 @@ extension LibraryTests {
             let panel = try #require(browser.library.panel, "the panel in the window")
             let whole = browser.libraryWidth(for: .settings)
             #expect(abs(panel.drawnExtent - whole) < 1, "the panel shows whole: \(panel.drawnExtent) of \(whole)")
+            return true
         }
 
         /// A file just in stands by the foot's button, risen out of it and

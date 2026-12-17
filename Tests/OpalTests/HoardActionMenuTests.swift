@@ -22,6 +22,8 @@ struct HoardActionMenuTests {
 
     private func world(_ check: (HoardStack, NSWindow, Command, NSMenu, Count) async throws -> Void) async throws {
         _ = NSApplication.shared
+        // The button is the Mac's own: someone at it may be clicking.
+        for _ in 0..<200 where NSEvent.pressedMouseButtons != 0 { try await Task.sleep(for: .milliseconds(50)) }
         try #require(NSEvent.pressedMouseButtons == 0, "fixture requires no global mouse button held")
         ActionMenu.close()
         let id = UUID(), browser = Browser(windowID: UUID())

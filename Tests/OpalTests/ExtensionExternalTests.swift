@@ -84,6 +84,10 @@ struct ExtensionExternalTests {
         try controller.load(context)
         defer { try? controller.unload(context) }
 
+        // Made first by a page's message, Opal's own list of extensions
+        // would tell the hub a turn later that there are none.
+        _ = Extensions.shared
+        for _ in 0..<3 { await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } } }
         let hub = ExtensionExternal.shared
         hub.context = { $0 == Self.id ? context : nil }
         hub.wake = { _, then in then() }

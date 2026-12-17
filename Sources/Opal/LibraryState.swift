@@ -342,6 +342,11 @@ extension Browser {
         if libraryOpen { closeLibrary() } else { openLibrary() }
     }
 
+    /// As it stands if it is open already.
+    func showLibrary() {
+        if !libraryOpen { openLibrary() }
+    }
+
     /// Escape in the Library: the section's search cleared if anything is
     /// typed there, and only then the Library away.
     func escapeLibrary() {

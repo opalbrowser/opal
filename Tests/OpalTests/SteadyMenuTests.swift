@@ -98,6 +98,9 @@ struct SteadyMenuTests {
         }
     }
 
+    /// Last in the suite, and the suite in a process of its own
+    /// (`HEAVY`, Tests/run-ci-tests.py): once a real menu has opened, any
+    /// event the Mac sends ends the test process.
     @Test func aKeptTabsMenuKeepsItsLinesWhileItsRowRedraws() throws {
         guard let screen = TestScreen.screen else { return }
         try world { browser in

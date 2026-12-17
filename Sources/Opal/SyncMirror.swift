@@ -1,5 +1,6 @@
 import Foundation
 import SyncKit
+import struct SyncKit.Record
 
 // The extensions and plugins mirror (docs/sync.md, "Extensions and plugins"):
 // between the journal and the lists here, by the passes in SyncAddons. One

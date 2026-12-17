@@ -1537,7 +1537,7 @@ final class Keymap {
         // key monitor stands aside. So each menu is told now, once SwiftUI
         // has seen the change.
         DispatchQueue.main.async {
-            for item in NSApp.mainMenu?.items ?? [] {
+            for item in NSApp?.mainMenu?.items ?? [] {
                 guard let menu = item.submenu else { continue }
                 menu.delegate?.menuNeedsUpdate?(menu)
             }
@@ -1974,7 +1974,7 @@ final class Keymap {
             }
             return nil
         }
-        return NSApp.mainMenu.flatMap(search)
+        return NSApp?.mainMenu.flatMap(search)
     }
 
     /// A menu item whose key is held with fn (the globe), pressed: fn F,

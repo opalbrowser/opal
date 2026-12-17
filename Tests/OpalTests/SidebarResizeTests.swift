@@ -4,7 +4,7 @@ import Testing
 @testable import Opal
 
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .sideAlone)
 struct SidebarResizeTests {
     private func world(floating: Bool = false, _ body: @MainActor (Browser, ColumnPage, EdgeHandle.Handle) async throws -> Void) async throws {
         _ = NSApplication.shared

@@ -58,6 +58,20 @@ struct PictureWords: Sendable {
         func span(_ piece: [Word]) -> (top: CGFloat, bottom: CGFloat) {
             (piece.map(\.box.minY).min() ?? 0, piece.map(\.box.maxY).max() ?? 0)
         }
+        // A word of a line Vision gives again as a piece of its own, over the
+        // same letters, is that one word: ⌘F marked and counted it twice.
+        func again(_ word: Word, in piece: [Word]) -> Bool {
+            piece.contains { other in
+                let shared = other.box.intersection(word.box)
+                return other.text == word.text && !shared.isNull
+                    && shared.width * shared.height > word.box.width * word.box.height / 2
+            }
+        }
+        let pieces = pieces.enumerated().filter { at, piece in
+            !pieces.enumerated().contains { other, longer in
+                (longer.count, at) > (piece.count, other) && piece.allSatisfy { again($0, in: longer) }
+            }
+        }.map(\.element)
         var rows: [[[Word]]] = []
         for piece in pieces.sorted(by: { span($0).top < span($1).top }) {
             let (top, bottom) = span(piece)

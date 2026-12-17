@@ -779,6 +779,25 @@ struct HTTPSOnlyTests {
         #expect(site.requests.filter { $0.path == "/page" }.count == 1)
     }
 
+    /// The page still shown is the one that came, never one on its way: a
+    /// load just stopped is WebKit's address for a moment longer, and Go Back
+    /// pressed in it put the address that never loaded in the field.
+    @Test func thePageShownIsNeverOneStillOnItsWay() async throws {
+        let pages = Pages()
+        defer { pages.end() }
+        let home = try pages.local(["/a": "<!doctype html><title>a</title>A"])
+        let a = u(home.root + "/a")
+        let tab = pages.open(a)
+        #expect(await pages.shows(tab, a, title: "a"))
+        let web = try #require(tab.page.webKit)
+        web.load(URLRequest(url: u("https://127.0.0.1:9/next")))
+        try #require(web.url != a, "WebKit no longer names the page on its way: this test has nothing to show")
+        #expect(tab.settleOnShown())
+        #expect(tab.address == a)
+        #expect(tab.title == "a")
+        web.stopLoading()
+    }
+
     /// Go Back on the cover in a tab that shows no page but has pages
     /// behind it goes back to them. A tab with history is never closed by
     /// Go Back.

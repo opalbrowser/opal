@@ -6,7 +6,7 @@ import WebKit
 
 /// Real WebKit evaluation and native playback, without replacing either API.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["OPAL_FARM_WORKER"] == "1", "needs the AppKit host a test farm runs"))
 struct TuneWatchLifecycleTests {
     @Test func stoppingDuringAnActualPlayReplyDoesNotPauseTheRetainedPage() async throws {
         let env = ProcessInfo.processInfo.environment

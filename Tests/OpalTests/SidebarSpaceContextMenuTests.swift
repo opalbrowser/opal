@@ -6,7 +6,7 @@ import Testing
 /// Actual ColumnView -> SideBar -> native page/background hit testing and
 /// NSApp event dispatch. No HID events, live profile or added menu observer.
 /// This file uses only pre-existing APIs so the same checks can run on base.
-@MainActor @Suite(.serialized, .spacesListAlone)
+@MainActor @Suite(.serialized, .alone(.spacesList, .side))
 struct SidebarSpaceContextMenuTests {
     @Test(arguments: Density.allCases, [false, true])
     func expandedScrolledTailOpensTheExistingSpaceMenu(_ density: Density, _ control: Bool) async throws {
@@ -332,6 +332,8 @@ struct SidebarSpaceContextMenuTests {
                      "Isolated serial AppKit unit-test world required before any fixture mutation")
         let world = try #require(Store.world)
         _ = NSApplication.shared
+        // The button is the Mac's own: someone at it may be clicking.
+        for _ in 0..<200 where NSEvent.pressedMouseButtons != 0 { try await Task.sleep(for: .milliseconds(50)) }
         try #require(ColumnKit.on && !ActionMenu.isOpen && NSEvent.pressedMouseButtons == 0)
         Session.settle()
         let domain = world == "test" ? "app.opal.browser.test" : "app.opal.browser.test.\(world)"

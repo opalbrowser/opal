@@ -1,3 +1,4 @@
+import OpalUpdate
 import AppKit
 import Combine
 import CoreText

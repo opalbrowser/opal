@@ -3,7 +3,7 @@ import Testing
 @testable import Opal
 
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .sideAlone)
 struct CommandHotkeyTests {
     private func withKeys(_ body: (Keymap) throws -> Void) rethrows {
         _ = NSApplication.shared

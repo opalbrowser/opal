@@ -6,7 +6,7 @@ import Testing
 /// the one space and Mail beside it, with ⌃1 and ⌃2 on them, and two
 /// fingers go between them; the keys went nowhere, keyed on spaces being on.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .sideAlone)
 struct MailSpaceKeysTests {
     private func fixture(spaces: Bool, _ body: (Browser, ContentView, NSWindow) throws -> Void) rethrows {
         _ = NSApplication.shared

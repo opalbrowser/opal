@@ -4,14 +4,14 @@ import Testing
 @testable import Opal
 
 struct ChromiumExtensionPackagesTests {
-    private let id = "dbepggeogbaibhgnhhndojpepiihcmeb"
+    /// A package signed by Tests/Fixtures/crx-update/make.py.
     private var fixture: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("evals/extensions/frozen-vimium/dbepggeogbaibhgnhhndojpepiihcmeb-3198c26aa719be462dea585050fbed9b8b80628d57ea88a113babf5334c5517c.crx")
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/crx-update/before.crx")
     }
 
     @Test func signedPackageRetainsStoreIdentity() throws {
-        let crx = try Data(contentsOf: fixture)
+        let crx = try Data(contentsOf: fixture), id = try Crx.id(inPackage: crx)
         let package = try Crx.verifiedPackage(crx, id: id)
         #expect(Crx.letters(Array(SHA256.hash(data: package.publicKey).prefix(16))) == id)
         #expect(package.zip == (try Crx.verifiedZip(crx, id: id)))
@@ -20,12 +20,12 @@ struct ChromiumExtensionPackagesTests {
         let folder = try ChromiumExtensionPackages.prepare(crx, id: id, root: root)
         let manifest = try JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent("manifest.json"))) as! [String: Any]
         #expect(manifest["key"] as? String == package.publicKey.base64EncodedString())
-        #expect(manifest["name"] as? String == "Vimium")
+        #expect(manifest["name"] as? String == "Synthetic update")
         #expect(try ChromiumExtensionPackages.prepare(crx, id: id, root: root) == folder)
     }
 
     @Test func tamperingAndWrongIDNeverCreateAnInstallFolder() throws {
-        let original = try Data(contentsOf: fixture)
+        let original = try Data(contentsOf: fixture), id = try Crx.id(inPackage: original)
         var tampered = original
         tampered[tampered.count - 1] ^= 1
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("native-package-refused-" + UUID().uuidString)

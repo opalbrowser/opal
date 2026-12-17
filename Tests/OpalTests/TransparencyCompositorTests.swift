@@ -6,6 +6,7 @@ import Testing
 
 /// Opt in on an unlocked Mac with Screen Recording. Capturing the display
 /// crop is necessary: an individual-window image omits the real backdrop.
+@Suite(.sideAlone)
 struct TransparencyCompositorTests {
     @MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["OPAL_TRANSPARENCY_CAPTURE"] == "1"))
     func actualBrowserChromeBlursTheDesktopAndKeepsItsPageOpaque() async throws {

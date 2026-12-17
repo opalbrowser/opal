@@ -5,7 +5,7 @@ import Testing
 
 /// Controlled incoming model data reaches the real native card renderer.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["OPAL_FARM_WORKER"] == "1", "needs the AppKit host a test farm runs"))
 struct PlayerClockViewTests {
     @Test func anUnrepresentableDurationRendersAndTheSameCardRecovers() async throws {
         let env = ProcessInfo.processInfo.environment

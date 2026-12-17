@@ -8,9 +8,9 @@ import WebKit
 // up: Ann Host is you, Test Guest the other). A changed Zoom client shows
 // here first, by which state lost which control.
 @MainActor
+@Suite(.enabled(if: TestSamples.here(TestSamples.zoom), "the recorded pages are not in this repository"))
 struct CallStageZoomTests {
-    static let snapshots = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("evals/calls/zoom/snapshots")
+    static let snapshots = TestSamples.zoom
 
     final class Loaded: NSObject, WKNavigationDelegate {
         var done: CheckedContinuation<Void, Never>?

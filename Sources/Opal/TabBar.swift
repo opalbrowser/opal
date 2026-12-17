@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import SwiftUI
 
 /// Cheap counters in probe worlds, so strip animation checks can tell which

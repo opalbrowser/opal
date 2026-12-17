@@ -13,7 +13,7 @@ extension LibraryTests {
     /// the fingers have gone and is not laid out on the way, the panel's
     /// edge is on the same line, and it lands in or out by the release rule.
     @MainActor
-    @Suite(.serialized, .spacesListAlone)
+    @Suite(.serialized, .alone(.spacesList, .side))
     struct LibrarySwipeDriveTests {
         @MainActor
         private final class Fixture {

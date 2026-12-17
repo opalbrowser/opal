@@ -52,9 +52,14 @@ public enum Keychain {
         report("read", interaction.asking { SecItemCopyMatching(query, result) })
     }
 
+    /// The unit tests leave nothing in the login keychain of the Mac they
+    /// run on, unless told to (docs/TESTING.md).
+    static let keeps = !Store.unitTests || ProcessInfo.processInfo.environment["OPAL_LOGIN_KEYCHAIN"] != nil
+
     @discardableResult
     public static func add(_ attributes: CFDictionary, _ result: UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus {
-        perform("add") { SecItemAdd(noninteractive(attributes), result) }
+        guard keeps else { return errSecInteractionNotAllowed }
+        return perform("add") { SecItemAdd(noninteractive(attributes), result) }
     }
 
     @discardableResult

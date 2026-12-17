@@ -5,7 +5,7 @@ import WebKit
 
 @MainActor @Suite(.serialized)
 struct SuperhumanCompatibilityTests {
-    private func page(agent: String? = nil) async throws -> WKWebView {
+    private func page(agent: String? = nil, store: WKWebsiteDataStore = .nonPersistent()) async throws -> WKWebView {
         _ = NSApplication.shared
         let tab = Tab()
         defer { tab.close() }
@@ -17,7 +17,7 @@ struct SuperhumanCompatibilityTests {
         #expect(!ordinary.contains { sources.contains($0.source) })
         try #require(compatibility.count == 2, "Mail needs its browser identity and real FileSystem implementation")
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
+        configuration.websiteDataStore = store
         compatibility.forEach(configuration.userContentController.addUserScript)
         let web = WKWebView(frame: .zero, configuration: configuration)
         web.customUserAgent = agent ?? SiteAgent.agent(for: URL(string: "https://mail.superhuman.com/"))
@@ -64,7 +64,10 @@ struct SuperhumanCompatibilityTests {
     }
 
     @Test func fileSystemWritesReadsResolvesAndRefusesAnotherOrigin() async throws {
-        let web = try await page()
+        // A kept store of its own: WebKit has no file storage in a private one.
+        let storage = UUID()
+        defer { Task { @MainActor in try? await WKWebsiteDataStore.remove(forIdentifier: storage) } }
+        let web = try await page(store: WKWebsiteDataStore(forIdentifier: storage))
         let result = try await web.callAsyncJavaScript("""
         const call = f => new Promise((ok, no) => f(ok, no));
         const fs = await call((ok, no) => webkitRequestFileSystem(PERSISTENT, 1024, ok, no));

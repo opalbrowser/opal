@@ -512,7 +512,9 @@ final class Favicons {
                 let knownSource = self.sources[key]
                 Task { [weak self, weak tab] in
                     let disk = await Favicons.look(key, image: readImage, source: knownSource == nil)
-                    guard let self, let tab, self.latest(ticket, of: tab), tab.address.flatMap(Favicons.site) == host else { return }
+                    // A tab closed meanwhile wears nothing, and asking for its
+                    // page would build it a new one.
+                    guard let self, let tab, !tab.gone, self.latest(ticket, of: tab), tab.address.flatMap(Favicons.site) == host else { return }
                     var kept = self.memory[key] ?? inMemory
                     if kept == nil, readImage {
                         if let image = disk.image { self.memory[key] = image; kept = image } else { self.absentOnDisk.insert(key) }
@@ -574,7 +576,7 @@ final class Favicons {
             }
             guard Favicons.asks(missed: self.missed[host], names: names, changed: changed) else { return }
             self.busy.insert(host)
-            Task { [weak self, weak tab, weak web = tab.page] in
+            Task { [weak self, weak tab, weak web = tab.builtPage] in
                 guard let self else { return }
                 await self.download(candidates, host: host, key: key, source: names ?? "", refresh: true, page: web)
                 // The site's new icon is this page's: worn and kept as its
@@ -658,7 +660,7 @@ final class Favicons {
             return
         }
         let shy = tab.shy
-        Task { [weak self, weak tab, weak web = tab.page] in
+        Task { [weak self, weak tab, weak web = tab.builtPage] in
             let image = await Favicons.first(of: candidates, page: web, refresh: refresh)
             guard let self else { return }
             if !shy {

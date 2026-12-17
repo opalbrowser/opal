@@ -445,12 +445,16 @@ struct ChromiumSwipeTests {
     }
 
     /// Read as AppKit reads them: an unset trackpad switch is on, an unset
-    /// mouse switch is off.
+    /// mouse switch is off. A defaults domain of one's own still answers with
+    /// this Mac's own switches where they are set.
     @Test func switchesAreReadAsAppKitReadsThem() throws {
         let name = "opal.swipe-between-pages.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
-        #expect(SwipeBetweenPages(defaults: defaults) == SwipeBetweenPages(trackpad: true, mouse: false))
+        let global = UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain) ?? [:]
+        #expect(SwipeBetweenPages(defaults: defaults) == SwipeBetweenPages(
+            trackpad: global[SwipeBetweenPages.trackpadKey] as? Bool ?? true,
+            mouse: global[SwipeBetweenPages.mouseKey] as? Bool ?? false))
         for trackpad in [false, true] {
             for mouse in [false, true] {
                 defaults.set(trackpad, forKey: SwipeBetweenPages.trackpadKey)

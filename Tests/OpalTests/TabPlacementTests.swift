@@ -149,7 +149,7 @@ struct TabPlacementTests {
         browser.select(other)
         browser.select(page)
         let c3 = browser.openBeside(url("c3"), from: page, foreground: true)
-        #expect(browser.tabs.map(\.id) == [page.id, c1.id, c2.id, c3.id, other.id, below.id])
+        #expect(browser.tabs.map(\.id) == ([page.id, c1.id, c2.id, c3.id, other.id, below.id] as [UUID]))
         #expect(browser.active === c3)
         // A link from one of them goes right after that one.
         let g = browser.openBeside(url("g"), from: c1, foreground: false)
@@ -184,7 +184,7 @@ struct TabPlacementTests {
         let c1 = browser.openBeside(url("c1"), from: left, foreground: false)
         let c2 = browser.openBeside(url("c2"), from: left, foreground: false)
         let d1 = browser.openBeside(url("d1"), from: right, foreground: false)
-        #expect(browser.tabs.map(\.id) == [left.id, right.id, d1.id, c1.id, c2.id, x.id])
+        #expect(browser.tabs.map(\.id) == ([left.id, right.id, d1.id, c1.id, c2.id, x.id] as [UUID]))
     }
 
     @MainActor @Test func linksFromAboveTheLineStackAtTheTopOfToday() {
@@ -203,7 +203,7 @@ struct TabPlacementTests {
         #expect(!k1.kept && k1.pin == nil)
         // A pin's link goes to the top of today's, above the kept tab's.
         let p1 = browser.openBeside(url("p1"), from: pin, foreground: false)
-        #expect(browser.tabs.map(\.id) == [pin.id, kept.id, p1.id, k1.id, k2.id, today.id])
+        #expect(browser.tabs.map(\.id) == ([pin.id, kept.id, p1.id, k1.id, k2.id, today.id] as [UUID]))
     }
 
     @MainActor @Test func acrossTheTopATabYouAskForGoesToTheEnd() {
@@ -227,7 +227,7 @@ struct TabPlacementTests {
         // A page's links still go right after it, in order.
         let c1 = browser.openBeside(url("c1"), from: b, foreground: false)
         let c2 = browser.openBeside(url("c2"), from: b, foreground: false)
-        #expect(browser.tabs.map(\.id) == [a.id, b.id, c1.id, c2.id, typed.id, next.id])
+        #expect(browser.tabs.map(\.id) == ([a.id, b.id, c1.id, c2.id, typed.id, next.id] as [UUID]))
     }
 
     @MainActor @Test func acrossTheTopADuplicateStaysByItsPage() {

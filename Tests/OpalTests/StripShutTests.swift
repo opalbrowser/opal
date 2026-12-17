@@ -9,7 +9,7 @@ import Testing
 /// way it puts the column away with the tabs down the side, the page taking
 /// its room; the window's top edge brings it out over the page; and the
 /// strip stays put away from one launch to the next.
-@Suite(.serialized)
+@Suite(.serialized, .sideAlone)
 struct StripShutTests {
     /// The settings these tests change, put back as they were found.
     private static let keys = ["sidebar", "sidebar.shut", "strip.shut"]

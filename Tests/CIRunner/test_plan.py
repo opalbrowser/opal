@@ -272,6 +272,48 @@ class AdmissionTests(unittest.TestCase):
         self.assertTrue(half["blocked"])
         self.assertEqual(half["opted_out"], [])
 
+    def test_a_named_skip_is_recorded_with_its_reason_and_any_other_blocks(self):
+        named = "OpalTests.CallStageZoomTests/whoIsThere()"
+        single = "OpalTests.PasswordManagersTests/unlockPasswordKeychainRoundTrip()"
+        beside = "OpalTests.PasswordManagersTests/another()"
+        expected = [named, single, beside]
+        result = runner.assess(expected, xml([(named, SKIPPED), (single, SKIPPED), (beside, "")], skipped=2), 0)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["passed"], 1)
+        self.assertEqual([row["id"] for row in result["named_skips"]], [named, single])
+        self.assertTrue(all(row["needs"] for row in result["named_skips"]))
+        # A case beside a named one has no name of its own.
+        other = runner.assess(expected, xml([(named, SKIPPED), (single, ""), (beside, SKIPPED)], skipped=2), 0)
+        self.assertTrue(other["blocked"])
+        self.assertFalse(other["ok"])
+        # A name excuses a skip, never a failure or a missing case.
+        failed = runner.assess(expected, xml([(named, '<failure message="bad"/>'), (single, SKIPPED), (beside, "")], skipped=1, failures=1), 1)
+        self.assertFalse(failed["ok"] or failed["blocked"])
+        missing = runner.assess(expected, xml([(single, SKIPPED), (beside, "")], skipped=1), 0)
+        self.assertFalse(missing["ok"] or missing["blocked"])
+
+    def test_every_named_skip_is_a_suite_or_case_that_can_skip_itself(self):
+        root = Path(__file__).resolve().parents[2]
+        for name in runner.NAMED_SKIPS:
+            suite, _, case = name.partition("/")
+            target, short = suite.split(".", 1)
+            declared = [text for text in (path.read_text() for path in (root / "Tests" / target).rglob("*.swift"))
+                        if re.search(r"^\s*(?:@MainActor\s+)?(?:@Suite(?:\([^\n]*\))?\s+)?(?:final )?(?:struct|class) " + re.escape(short) + r"\b", text, re.M)]
+            self.assertEqual(len(declared), 1, name)
+            self.assertRegex(declared[0], r"\.enabled\(|XCTSkip", name)
+            if case:
+                self.assertRegex(declared[0], r"\bfunc " + re.escape(case.split("(")[0]) + r"\b", name)
+
+    def test_a_case_that_failed_in_several_places_keeps_the_others_results(self):
+        expected = cases("Alpha", 2, swift_testing=True)
+        twice = '<failure message="one"/><failure message="two"/>'
+        result = runner.assess(expected, xml([(expected[0], twice), (expected[1], "")], failures=2), 1)
+        self.assertNotIn("admission_error", result)
+        self.assertEqual((result["passed"], result["counts"]["failures"]), (1, 2))
+        self.assertFalse(result["ok"] or result["blocked"])
+        mixed = runner.assess(expected, xml([(expected[0], '<failure message="one"/><skipped/>'), (expected[1], "")], skipped=1, failures=1), 1)
+        self.assertIn("admission_error", mixed)
+
     def test_opt_in_suites_are_gated_by_their_own_variable_in_source(self):
         root = Path(__file__).resolve().parents[2]
         for suite, variable in runner.OPT_IN.items():

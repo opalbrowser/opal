@@ -5,11 +5,14 @@ import Testing
 /// #1046: a window opened with ⌘N and closed is let go, its browser with
 /// it, rather than staying in the window server, off screen, for as long
 /// as Opal runs.
-@MainActor @Suite(.serialized)
+@MainActor @Suite(.serialized, .sideAlone)
 struct ClosedWindowTests {
     @Test func aClosedWindowIsLetGoWithItsBrowser() async throws {
         try #require(Store.testing && Store.unitTests && Store.settings !== UserDefaults.standard)
         _ = NSApplication.shared
+        // With the display off nothing is drawn, and AppKit keeps a closed
+        // window until something is: a failure then is not a leak.
+        try #require(CGDisplayIsAsleep(CGMainDisplayID()) == 0, "Needs the display on (docs/TESTING.md)")
         // Startup watches the process's first window until it is seen on
         // screen, which an off-screen test window never is; and work done
         // once per process holds on to the first browser window it meets,

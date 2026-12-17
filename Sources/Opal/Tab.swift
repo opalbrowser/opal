@@ -3769,7 +3769,12 @@ final class Tab: ObservableObject, Identifiable, Relaying {
     /// shown, which `go(to:)` had already moved on from. False when the
     /// tab shows no page at all.
     func settleOnShown() -> Bool {
-        guard let shown = builtPage?.url, shown.absoluteString != "about:blank" else { return false }
+        // The page that came, not `url`: a load just stopped is still the
+        // engine's address for a moment. A page written into the tab is an
+        // entry without an address, and only `url` names it.
+        guard let page = builtPage, let url = page.url, url.absoluteString != "about:blank" else { return false }
+        let came = page.committedURL.flatMap { $0.absoluteString == "about:blank" ? nil : $0 }
+        let shown = came ?? url
         awaitingDocumentMetadata = false
         address = shown
         // go(to:) emptied the title kept for the page it left

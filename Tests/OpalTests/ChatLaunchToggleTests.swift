@@ -6,7 +6,7 @@ import Testing
 /// Start with an unmeasured room, as after relaunch. Check the native
 /// frames, not just chatOpen or a separately constructed layout value.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .alone(.side, .agents))
 struct ChatLaunchToggleTests {
     private struct Page: NSViewRepresentable {
         let view: NSView

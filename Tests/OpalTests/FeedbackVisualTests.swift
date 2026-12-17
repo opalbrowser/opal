@@ -6,6 +6,7 @@ import Testing
 
 /// Opt-in captures of the actual native views, without opening the ordinary app.
 @MainActor
+@Suite(.sideAlone)
 struct FeedbackVisualTests {
     @Test func captureFeedbackChanges() async throws {
         guard let folder = ProcessInfo.processInfo.environment["OPAL_FEEDBACK_SHOTS"] else { return }

@@ -1,6 +1,7 @@
 import Foundation
 import SQLite3
 import SyncKit
+import struct SyncKit.Record
 import Testing
 @testable import Opal
 

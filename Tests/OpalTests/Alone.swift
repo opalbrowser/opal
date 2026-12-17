@@ -6,7 +6,8 @@ import Testing
 /// a suite marked `.alone(thing)` runs while no other suite marked with the
 /// same thing does. A suite names everything it shares in its one trait,
 /// and takes them all at once: two suites can't each hold one thing and
-/// wait for the other's.
+/// wait for the other's. Never on a suite and on one inside it: the inner
+/// one would wait for the outer, which waits for it.
 ///
 /// - `spacesList`: the test world's spaces list (spaces.json:
 ///   `Spaces.write`, and every `switchSpace` through `keepPaint`). Each
@@ -29,10 +30,26 @@ import Testing
 ///   125 tabs were filed by FirstFiveScenarioTests' answer (tab 0 with
 ///   tab 1, not 61 and 124), and FirstFiveScenarioTests' six tabs were left
 ///   loose, their answer or switch changed by another suite meanwhile.
+/// - `side`: how the tabs' side stands ("sidebar", "sidebar.shut",
+///   "sidebar.flank", its width), kept in the settings every live Browser
+///   reads, and the room a whole window measured for the chat
+///   (`ChatLook.widest`). A suite that sets one and waits, or holds a whole
+///   window (ContentView) across a wait, carries it: ColumnAttachmentTests'
+///   column was turned over and ChatEmptyWindowTests' chat measured against
+///   another suite's window while they waited for their own.
+///   And which spaces are folded (`Folders.shutSpaces`): a space folded by
+///   ColumnDragArcHabitsTests hid CollapsedPairProjectionTests' pair.
+/// - `agents`: the window agents' work shows in
+///   (`Agents.shared.browser`, `AgentNotices.shared.browser`), set and put
+///   back around waits: a notice clicked in one suite opened its chat in
+///   another's window. And whether there is an agent at all
+///   (`Agents.assumedInTests`), for a suite that waits while it says so.
 struct Alone: SuiteTrait, TestScoping {
     enum Thing: Hashable, Sendable {
         case spacesList
         case tidy
+        case side
+        case agents
     }
 
     typealias TestScopeProvider = Alone
@@ -69,4 +86,5 @@ extension Trait where Self == Alone {
     /// Runs while no other suite with any of these things runs.
     static func alone(_ things: Alone.Thing...) -> Self { Self(things: Set(things)) }
     static var spacesListAlone: Self { Self(things: [.spacesList]) }
+    static var sideAlone: Self { Self(things: [.side]) }
 }

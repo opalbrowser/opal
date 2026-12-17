@@ -7,9 +7,9 @@ import WebKit
 // Leave, its own window has the switches. CallStage finds Leave in both;
 // CallRelay reads the window's microphone and camera by Slack's labels.
 @MainActor
+@Suite(.enabled(if: TestSamples.here(TestSamples.slack), "the recorded pages are not in this repository"))
 struct CallStageSlackTests {
-    static let snapshots = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("evals/calls/slack/snapshots")
+    static let snapshots = TestSamples.slack
     static let address = URL(string: "https://app.slack.com/client/T01/C02")!
 
     final class Loaded: NSObject, WKNavigationDelegate {

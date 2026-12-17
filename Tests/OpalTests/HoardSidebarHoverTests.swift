@@ -4,7 +4,7 @@ import Testing
 
 /// Request #595: a layer-hidden sidebar's Downloads tracking must not
 /// open files over the page. Exercise Hoard's real delayed hover path.
-@MainActor @Suite(.serialized)
+@MainActor @Suite(.serialized, .sideAlone)
 struct HoardSidebarHoverTests {
     private func world(shown: Bool, _ check: (Browser, ColumnView) async throws -> Void) async throws {
         let screen = try #require(TestScreen.screen)

@@ -257,13 +257,15 @@ struct FloatPiPTests {
         fixture.browser.activeID = b.id
 
         fixture.browser.float(a)
-        try await wait { fixture.browser.floating == a.id }
+        // Out, and WebKit told so: a second video asked for before that
+        // leaves the first one's entry unfinished.
+        try await wait { fixture.browser.floating == a.id && a.pictureInPicture }
         _ = try await enter(b)
         try await wait { b.pictureInPicture && fixture.browser.floating == b.id && fixture.browser.picturing != nil }
 
         fixture.house(a)
         fixture.browser.float(a)
-        try await wait { fixture.browser.floating == a.id && !b.pictureInPicture }
+        try await wait { fixture.browser.floating == a.id && a.pictureInPicture && !b.pictureInPicture }
         try await wait { try await gone(b) }
         #expect(!a.floating && !b.floating)
         #expect(requireNativeWebKitFixture(a, "FloatPiPTests").window === fixture.window)

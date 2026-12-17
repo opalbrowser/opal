@@ -36,6 +36,25 @@ struct WindowDragTests {
     static func ours() -> NSWindow { dressed(Plain(contentRect: frame, styleMask: style, backing: .buffered, defer: true)) }
     static func other() -> NSWindow { dressed(Other(contentRect: frame, styleMask: style, backing: .buffered, defer: true)) }
 
+    /// Every set is told to whoever observes the window, changed or not, and
+    /// a SwiftUI hosting view being taken down crashed on hearing it (E13).
+    @Test func keepingAWindowTwiceTellsNobodyTwice() {
+        let window = Self.ours()
+        var told = 0
+        let watching = [window.observe(\.isMovable) { _, _ in told += 1 },
+                        window.observe(\.isMovableByWindowBackground) { _, _ in told += 1 }]
+        defer { watching.forEach { $0.invalidate() } }
+        window.isMovable = false
+        window.isMovableByWindowBackground = true
+        told = 0
+        WindowDrag.keep(window)
+        #expect(window.isMovable && !window.isMovableByWindowBackground)
+        #expect(told >= 2, "a change is told")
+        told = 0
+        WindowDrag.keep(window)
+        #expect(told == 0)
+    }
+
     @Test func aStripPressIsAClickUntilItGoesThreePoints() {
         #expect(!StripPress.drags(0, 0))
         #expect(!StripPress.drags(2.9, -2.9))

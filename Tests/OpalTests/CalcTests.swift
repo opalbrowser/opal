@@ -57,9 +57,10 @@ struct CalcTests {
         #expect(value?.copy.isEmpty == true)
     }
 
-    @Test func answerArtworkDecodesAsTemplateImages() {
+    @Test func everyKindOfAnswerHasAnIcon() {
         for name in ["calculator.operations", "banknote", "ruler", "clock.circle", "calendar", "number"] {
-            let image = Glyphs.art(name)
+            // A drawing of Opal's own, else the system's symbol (`Icon`).
+            let image = Glyphs.art(name) ?? NSImage(systemSymbolName: name, accessibilityDescription: nil)
             #expect(image != nil, "\(name)")
             #expect(image?.isTemplate == true, "\(name)")
         }

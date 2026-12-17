@@ -3,7 +3,7 @@ import Testing
 @testable import Opal
 
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .alone(.side, .agents))
 struct ChatRestorationTests {
     private func makeWindow() -> NSWindow {
         _ = NSApplication.shared

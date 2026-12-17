@@ -8,7 +8,7 @@ import Testing
 /// rule 16). The commands are looked up by name, so this compiles on a
 /// tree without them and fails there.
 @MainActor
-@Suite(.serialized, .spacesListAlone)
+@Suite(.serialized, .alone(.spacesList, .side))
 struct QueryKeptFoldTests {
     private func withKept(_ body: (Browser, [Tab]) async throws -> Void) async throws {
         try #require(Store.testing)
@@ -36,6 +36,8 @@ struct QueryKeptFoldTests {
         }
         browser.lay(tabs)
         browser.activeID = tabs[3].id
+        // No space folded by a suite before this one.
+        Store.settings.removeObject(forKey: "spaces.folded")
         // Its own folders, not the first window's (Folders.shared).
         browser.takeOwnFolders()
         browser.folderBook.refresh()

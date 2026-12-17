@@ -59,6 +59,21 @@ final class PictureWordsTests: XCTestCase {
         XCTAssertEqual(rows.map { $0.map(\.text).joined(separator: " ") }, ["Added opal (user", "claude connected"])
     }
 
+    /// Vision can give one word of a line again as a piece of its own, over
+    /// the same letters: it is the one word, marked once by ⌘F.
+    func testAWordGivenTwiceIsOneWord() {
+        func word(_ text: String, _ x: CGFloat, _ width: CGFloat = 0.08) -> PictureWords.Word {
+            PictureWords.Word(text: text, box: CGRect(x: x, y: 0.42, width: width, height: 0.1))
+        }
+        let rows = PictureWords.rows([
+            [word("add", 0.296)],
+            [word("mcp", 0.22), word("add", 0.307), word("claude", 0.39, 0.13)],
+            // The same word further along is another one.
+            [word("add", 0.7)],
+        ])
+        XCTAssertEqual(rows.map { $0.map(\.text) }, [["mcp", "add", "claude", "add"]])
+    }
+
     func testAPictureWithoutWordsHasNone() async {
         let blank = NSImage(size: NSSize(width: 400, height: 200), flipped: false) { rect in
             NSColor.systemTeal.setFill()

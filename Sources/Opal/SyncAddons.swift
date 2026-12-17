@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import SyncKit
+import struct SyncKit.Record
 
 // Extensions and plugins in sync (docs/sync.md, "Extensions and plugins").
 // Pure, as SyncShapes is: what is installed here, what this Mac and the

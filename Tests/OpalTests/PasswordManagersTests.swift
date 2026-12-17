@@ -148,7 +148,8 @@ struct PasswordManagersTests {
 
     // An unlock password goes in and comes back out the same, and is gone
     // after Forget.
-    @Test func unlockPasswordKeychainRoundTrip() {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["OPAL_LOGIN_KEYCHAIN"] != nil, "writes to the login keychain"))
+    func unlockPasswordKeychainRoundTrip() {
         let id = "test-manager-\(UUID().uuidString.prefix(8))"
         defer { ManagerUnlock.forget(id) }
         #expect(!ManagerUnlock.has(id))

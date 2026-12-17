@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import SyncKit
+import struct SyncKit.Record
 @testable import Opal
 
 /// Agent memory between two Macs (register 3060, feedback 2243): a Mac that

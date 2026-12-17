@@ -82,7 +82,7 @@ struct PasskeyHintTests {
     @Test func sayItShort() {
         #expect(!PasskeyHint.words.contains("\u{2014}"))
         #expect(PasskeyHint.mark == "key")
-        #expect(Glyphs.art(PasskeyHint.mark) != nil)
+        #expect(NSImage(systemSymbolName: PasskeyHint.mark, accessibilityDescription: nil) != nil)
     }
 
     /// Whole in the corner, never cut in the middle, at every sidebar size.

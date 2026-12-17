@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import SyncKit
+import struct SyncKit.Record
 @testable import Opal
 
 /// Opal's files as sync records and back (SyncShapes.swift): what goes out

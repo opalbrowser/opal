@@ -723,7 +723,7 @@ final class AgentNotices: NSObject, UNUserNotificationCenterDelegate {
     private var chatPosts: [String: UUID] = [:]
 
     var testActive: Bool?
-    private var active: Bool { Store.testing ? (testActive ?? NSApp.isActive) : NSApp.isActive }
+    private var active: Bool { Store.testing ? (testActive ?? (NSApp?.isActive == true)) : NSApp.isActive }
     private(set) var handReceipts: [[String: String]] = []
     private func receipt(_ event: String, _ id: String) {
         if Store.testing { handReceipts.append(["event": event, "id": id]) }

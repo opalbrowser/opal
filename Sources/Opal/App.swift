@@ -205,7 +205,7 @@ private struct ViewItems: View {
         }
         // The Library in the column's place (LibraryState.swift), named
         // for what the key would do now.
-        Button(selected.libraryOpen ? "Hide Library" : "Show Library") { selected.toggleLibrary() }
+        Button(selected.libraryOpen ? "Hide Library" : "Show Library") { selected.pressLibrary() }
             .shortcut(.library)
         Menu("Split") {
             SplitMenuCommands(browser: selected)
@@ -2248,6 +2248,10 @@ struct ContentView: View {
             // A page's own full screen, a video's, is WebKit's window over
             // this one: its tab keys are this window's (register 939).
             if event.window !== window, Self.fromPageFullScreen(event, browser: browser, window: window) { return nil }
+            // Pressed again, or still held, while the video gives the screen
+            // back: the first press is on its way.
+            if event.window === window || event.window.map({ NSStringFromClass(type(of: $0)) }) == "WebCoreFullScreenWindow",
+               Self.waitsForFullScreen(event, browser: browser) { return nil }
             guard event.window === window else { return event }
             // A shortcut being recorded is given every key, ⌘T included.
             if Keymap.shared.recording { return event }
@@ -2270,16 +2274,26 @@ struct ContentView: View {
         }
     }
 
-    /// The keys that open the field or go to another tab, pressed while the
-    /// page in front has the screen in WebKit's own window (a video's full
-    /// screen button, YouTube's F). That window, not this one, has the keys,
-    /// so ⌃Tab went nowhere, and ⌘T's field opened here, under the video,
-    /// unseen (register 939). The page's full screen is left first, as
-    /// Chrome and Safari leave it, and the key is pressed again here.
-    private static let leavesPageFullScreen: Set<Shortcut.Action> = [
+    /// The keys that open the field or the Library, or go to another tab,
+    /// pressed while the page in front has the screen in WebKit's own window
+    /// (a video's full screen button, YouTube's F). That window, not this
+    /// one, has the keys, so ⌃Tab went nowhere, and ⌘T's field opened here,
+    /// under the video, unseen (register 939). The page's full screen is
+    /// left first, as Chrome and Safari leave it, and the key is pressed
+    /// again here.
+    static let leavesPageFullScreen: Set<Shortcut.Action> = [
         .newTab, .newTabInFolder, .openAddress, .recentTab, .recentTabReverse, .nextTab, .previousTab,
         .tab1, .tab2, .tab3, .tab4, .tab5, .tab6, .tab7, .tab8, .tab9,
+        .library,
     ]
+
+    /// One of those keys while the page is on its way out of full screen for
+    /// an earlier press.
+    static func waitsForFullScreen(_ event: NSEvent, browser: Browser) -> Bool {
+        guard event.type == .keyDown, browser.leavingPageFullScreen, !Keymap.shared.recording,
+              let action = Keymap.shared.action(for: event)?.action else { return false }
+        return leavesPageFullScreen.contains(action)
+    }
 
     private static func fromPageFullScreen(_ event: NSEvent, browser: Browser, window: NSWindow) -> Bool {
         guard event.type == .keyDown, let shown = event.window, let tab = browser.active, tab.immersed,
@@ -2290,6 +2304,8 @@ struct ContentView: View {
         browser.leavePageFullScreen { [weak window] in
             guard let window else { return }
             window.makeKeyAndOrderFront(nil)
+            // Not pressed again: that would shut one open under the video.
+            if action == .library { return browser.showLibrary() }
             guard let again = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
                                                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                                context: nil, characters: chars, charactersIgnoringModifiers: bare,

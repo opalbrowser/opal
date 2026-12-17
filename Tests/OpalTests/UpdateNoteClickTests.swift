@@ -119,6 +119,8 @@ final class UpdateNoteClickTests: XCTestCase {
                  "Isolated serial AppKit unit-test world required before any fixture mutation")
         let world = try XCTUnwrap(Store.world)
         _ = NSApplication.shared
+        // The button is the Mac's own: someone at it may be clicking.
+        for _ in 0..<200 where NSEvent.pressedMouseButtons != 0 { try await Task.sleep(for: .milliseconds(50)) }
         try need(ColumnKit.on && NSEvent.pressedMouseButtons == 0)
         let news = UpdateNews.shared
         try need(news.phase == .none, "The unit-test host must not have a live update notice")

@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import Testing
 import SyncKit
+import struct SyncKit.Record
 @testable import Opal
 
 /// Extensions and plugins between Macs, through the mirror SyncCenter runs

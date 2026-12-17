@@ -1,3 +1,4 @@
+import SyncKit
 import AppKit
 import Combine
 import SwiftUI

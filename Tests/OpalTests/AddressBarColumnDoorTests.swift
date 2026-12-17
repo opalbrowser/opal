@@ -8,7 +8,7 @@ import Testing
 /// stood at the band's start, the window's other side from where the column
 /// comes out.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .sideAlone)
 struct AddressBarColumnDoorTests {
     @Test(arguments: [false, true])
     func theHiddenColumnsDoorStandsOnTheColumnsSide(right: Bool) async throws {

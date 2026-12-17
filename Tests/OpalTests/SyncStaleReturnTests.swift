@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import WebKit
 import SyncKit
+import struct SyncKit.Record
 @testable import Opal
 
 /// Register 2589 (feedback #2032): a Mac away for two weeks comes back and

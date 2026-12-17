@@ -163,6 +163,8 @@ struct ExtensionNativeTests {
         var pipes: [HostPipe] = []
         for _ in 0..<16 {
             let input = Pipe(), output = Pipe()
+            // Holding the write end of its output looks like a child that still
+            // has it, which a connected host waits for: a one-shot host there.
             var witnesses: [Int32] = []
             defer { for fd in witnesses { close(fd) } }
             for channel in [input, output] {
@@ -174,7 +176,8 @@ struct ExtensionNativeTests {
                 _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
                 _ = fcntl(fd, F_SETNOSIGPIPE, 1)
             }
-            let pipe = HostPipe(program: URL(fileURLWithPath: "/usr/bin/true"), origin: "x", input: input, output: output)
+            let pipe = HostPipe(program: URL(fileURLWithPath: "/usr/bin/true"), origin: "x", input: input, output: output,
+                                wholeGroup: observeWriters)
             pipes.append(pipe)
             let completed = Count()
             pipe.onExit = { completed.add() }

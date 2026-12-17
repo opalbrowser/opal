@@ -29,7 +29,7 @@ struct ExtensionUpdateIntegrationTests {
         owner.checkForUpdates()
         // The old code overwrote success synchronously, before any network answer.
         #expect(Store.settings.object(forKey: "extensions.checked") as? Date == last)
-        try await Task.sleep(for: .milliseconds(250))
+        _ = try await Loaded.until(5) { Store.settings.object(forKey: "extensions.retry") != nil }
         #expect(Store.settings.object(forKey: "extensions.checked") as? Date == last)
         let retry = try #require(Store.settings.object(forKey: "extensions.retry") as? Date)
         #expect(retry.timeIntervalSinceNow > 3500 && retry.timeIntervalSinceNow < 3700)

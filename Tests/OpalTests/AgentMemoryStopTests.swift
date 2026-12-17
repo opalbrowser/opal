@@ -103,12 +103,10 @@ struct AgentMemoryStopTests {
     @Test func anUnrelatedPageErrorKeepsItsExistingToolPath() async {
         let world = World(); defer { world.close() }
         world.tab.failure = "A different page error"
-        // Another page error is not a memory stop: the call takes the
-        // ordinary path, the page guard and then fetch's own validation.
-        // That guard reads the page, so it makes it (AgentBench).
+        // Another page error is not a memory stop: the agent is told the
+        // page did not load, as for any page with an error on it.
         let response = await world.reply("agent-fetch", ["url": "https://other.example.test/"])
-        #expect(response["code"] == nil)
-        #expect((response["error"] as? String)?.contains("own site") == true)
+        #expect(response["code"] as? String == "PAGE_LOAD_FAILED")
     }
 
     @Test func aReloadNoticeIsIncludedWhenAToolFails() async {

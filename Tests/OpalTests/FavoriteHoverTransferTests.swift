@@ -2,7 +2,7 @@ import AppKit
 import Testing
 @testable import Opal
 
-@MainActor @Suite(.serialized)
+@MainActor @Suite(.serialized, .sideAlone)
 struct FavoriteHoverTransferTests {
     private typealias Reply = @MainActor ([PinItem]) -> Void
 

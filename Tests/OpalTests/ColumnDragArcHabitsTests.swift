@@ -9,7 +9,7 @@ import Testing
 /// is let go, the tab staying where it was (ARC_SPEC rule 13). Only API the
 /// tree had before is used, so these run, and fail, on it.
 @MainActor
-@Suite(.serialized, .spacesListAlone)
+@Suite(.serialized, .alone(.spacesList, .side))
 struct ColumnDragArcHabitsTests {
     private final class EventSurface: NSView {
         override func mouseDown(with event: NSEvent) {}

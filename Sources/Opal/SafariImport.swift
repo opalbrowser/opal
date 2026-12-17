@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import AppKit
 
 // Everything Safari will give: its own export, File › Export Browsing Data,

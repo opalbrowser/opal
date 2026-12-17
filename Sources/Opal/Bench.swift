@@ -1,3 +1,4 @@
+import AuthenticationServices
 import SwiftUI
 import AppKit
 import OSAKit
@@ -1852,6 +1853,18 @@ final class Bench {
             // Every page process WebKit runs, its memory and tabs, what
             // lingered after it was let go, and why pages ended (PageProcesses).
             answer(PageProcesses.report(browser))
+
+        case "wake":
+            // The Mac as if just woken: what listens for it, told. A --test
+            // run only. "end": every page's process ended first, together,
+            // as WebKit can after a sleep.
+            guard Store.testing else { answer(["error": "wake only works on a --test run"]); return }
+            var ended = 0
+            if request["end"] as? Bool == true {
+                for page in (browser.tabs + browser.parkedTabs).compactMap(\.builtPage) { page.killContent(); ended += 1 }
+            }
+            NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: NSWorkspace.shared)
+            answer(["ended": ended])
 
         case "pressure":
             // Memory short, as far as the relief can tell, at this level

@@ -128,28 +128,27 @@ struct ChromiumStoreInstallsTests {
     /// The signed file is kept beside the folder made from it, and found
     /// again only while it is the same bytes.
     @Test func theStoreFileIsKeptBesideItsPackage() throws {
-        let vimium = "dbepggeogbaibhgnhhndojpepiihcmeb"
-        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("evals/extensions/frozen-vimium/dbepggeogbaibhgnhhndojpepiihcmeb-3198c26aa719be462dea585050fbed9b8b80628d57ea88a113babf5334c5517c.crx")
-        let crx = try Data(contentsOf: fixture)
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/crx-update/before.crx")
+        let crx = try Data(contentsOf: fixture), store = try Crx.id(inPackage: crx)
         let packages = FileManager.default.temporaryDirectory.appendingPathComponent("store-installs-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: packages) }
-        let folder = try ChromiumExtensionPackages.prepare(crx, id: vimium, root: packages)
-        let original = try #require(ChromiumExtensionPackages.original(of: folder, id: vimium))
+        let folder = try ChromiumExtensionPackages.prepare(crx, id: store, root: packages)
+        let original = try #require(ChromiumExtensionPackages.original(of: folder, id: store))
         #expect(try Data(contentsOf: original) == crx)
         #expect(original.lastPathComponent == folder.lastPathComponent + ".crx")
         #expect(ChromiumExtensionPackages.original(of: folder, id: id("a")) == nil)
         // The newest kept package is still the folder, never the file.
-        #expect(ChromiumExtensionPackages.existing(vimium, root: packages)?.standardizedFileURL == folder.standardizedFileURL)
+        #expect(ChromiumExtensionPackages.existing(store, root: packages)?.standardizedFileURL == folder.standardizedFileURL)
         // A package kept before the file was: prepared again, it gets one.
         try FileManager.default.removeItem(at: original)
-        #expect(ChromiumExtensionPackages.original(of: folder, id: vimium) == nil)
-        #expect(try ChromiumExtensionPackages.prepare(crx, id: vimium, root: packages) == folder)
-        #expect(ChromiumExtensionPackages.original(of: folder, id: vimium) != nil)
+        #expect(ChromiumExtensionPackages.original(of: folder, id: store) == nil)
+        #expect(try ChromiumExtensionPackages.prepare(crx, id: store, root: packages) == folder)
+        #expect(ChromiumExtensionPackages.original(of: folder, id: store) != nil)
         // Changed bytes are not the store's.
         var changed = crx
         changed[changed.count - 1] ^= 1
         try changed.write(to: original)
-        #expect(ChromiumExtensionPackages.original(of: folder, id: vimium) == nil)
+        #expect(ChromiumExtensionPackages.original(of: folder, id: store) == nil)
     }
 }

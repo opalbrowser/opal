@@ -1,3 +1,4 @@
+import NativeTextInput
 import AppKit
 import OpalCoreClient
 

@@ -3,7 +3,7 @@ import SwiftUI
 import Testing
 @testable import Opal
 
-@MainActor @Suite(.serialized)
+@MainActor @Suite(.serialized, .alone(.agents))
 struct TaskLineDismissTests {
     private func fixture(_ body: (Browser, Opal.Tab) async throws -> Void) async throws {
         try #require(Store.testing)

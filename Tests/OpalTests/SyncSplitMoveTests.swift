@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import SyncKit
+import struct SyncKit.Record
 @testable import Opal
 
 /// A split view moved to another space by an iPhone comes one record at a

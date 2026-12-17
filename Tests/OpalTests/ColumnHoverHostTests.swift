@@ -3,7 +3,7 @@ import SwiftUI
 import Testing
 @testable import Opal
 
-@MainActor @Suite(.serialized)
+@MainActor @Suite(.serialized, .enabled("needs a running AppKit app: scripts/runs/appkit_gate_tests.py") { await NSApp?.isRunning == true })
 struct ColumnHoverHostTests {
     private final class RecordingHost<Content: View>: ColumnHoverHost<Content> {
         var native: [NSEvent.EventType] = []

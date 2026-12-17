@@ -1,5 +1,6 @@
 import Testing
 import SyncKit
+import struct SyncKit.Record
 @testable import Opal
 
 struct ChatMetadataCapabilityTests {

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import Opal
@@ -7,6 +8,10 @@ import Testing
 /// Folders.Folder.over).
 @MainActor
 struct AgentUnreadTests {
+    /// A finished task is said by the Mac where Opal is behind other apps:
+    /// there must be an app to ask (AgentNotices).
+    init() { _ = NSApplication.shared }
+
     @Test func agentsTabWearsTheFaceWhileItWorks() {
         let tab = Tab(bench: true)
         #expect(!tab.wearsFace)

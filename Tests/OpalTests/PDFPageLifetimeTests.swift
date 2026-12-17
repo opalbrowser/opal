@@ -31,8 +31,7 @@ struct PDFPageLifetimeTests {
         let folder: URL
         let input: URL
         let originalBytes: Data
-        private let suite: String
-        private let defaults: [String: Any]?
+        private let kept: [(String, Any?)]
         private let spacesBytes: Data?
         private let sharing: Set<UUID>
         private let pageCounts: [UUID: Int]
@@ -40,15 +39,13 @@ struct PDFPageLifetimeTests {
         private var made: [UUID] = []
 
         init() throws {
-            // PDFPaper.start reads Wallet in this namespace. The canonical
-            // appkit gate supplies a unique job world, never the user's one.
-            try #require(Store.testing)
+            // PDFPaper.start reads Wallet in this world's namespace: a world
+            // made for the run (Tests/run-ci-tests.py), never a shared one.
+            try #require(Store.testing && Store.unitTests)
             let world = try #require(Store.world)
-            let job = try #require(ProcessInfo.processInfo.environment["OPAL_FARM_JOB"])
-            try #require(!job.isEmpty && world.hasPrefix("appkit-gate-") && world.contains(job.lowercased()),
-                         "Run in the canonical gate's disposable per-job Store/Wallet namespace")
-            suite = "app.opal.browser.test.\(world)"
-            defaults = Store.settings.persistentDomain(forName: suite)
+            try #require(world != "1" && world != "test", "Run in a fresh named test world")
+            // Its own two only: suites beside this one change others.
+            kept = ["spaces", "downloads"].map { ($0, Store.settings.object(forKey: $0)) }
             spacesBytes = try? Data(contentsOf: Store.file("spaces.json"))
             sharing = Spaces.sharing
             pageCounts = Spaces.pageCounts
@@ -75,7 +72,7 @@ struct PDFPageLifetimeTests {
             browser.settleUnder()
             browser.letGo()
             window.close()
-            Store.settings.setPersistentDomain(defaults ?? [:], forName: suite)
+            for (key, value) in kept { Store.settings.set(value, forKey: key) }
             if let spacesBytes { try? spacesBytes.write(to: Store.file("spaces.json"), options: .atomic) }
             else { try? FileManager.default.removeItem(at: Store.file("spaces.json")) }
             Spaces.sharing = sharing

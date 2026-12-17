@@ -4,7 +4,7 @@ import WebKit
 @testable import Opal
 
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .alone(.spacesList, .side))
 struct ExtensionCommandRoutingTests {
     @MainActor
     private final class Answers: NSObject, WKWebExtensionControllerDelegate {

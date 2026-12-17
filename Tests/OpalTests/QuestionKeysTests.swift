@@ -3,7 +3,7 @@ import Testing
 @testable import Opal
 
 // Owns Questions.shared for every keyboard fixture, including nested QuitOmniboxKeysTests.
-@Suite(.serialized)
+@Suite(.serialized, .alone(.side, .agents))
 struct QuestionKeysTests {
     @MainActor private func withMail(_ run: (ContentView, NSWindow) async throws -> Void) async throws {
         _ = NSApplication.shared

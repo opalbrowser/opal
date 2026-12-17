@@ -8,7 +8,7 @@ import Testing
 /// there to read, and its question is answered in its field rather than
 /// held in the corner (#1008).
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .alone(.side, .agents))
 struct ChatEmptyWindowTests {
 
     // MARK: where a question is answered
@@ -182,7 +182,7 @@ struct ChatEmptyWindowTests {
         #expect(abs(rect.width - (fixture.fitted() + Backdrop.inset)) < 1,
                 "the column keeps its width beside the empty state")
         #expect(ChatLook.widest <= fixture.host.bounds.width - browser.sideShown - DevLook.pageBeside - DevRoom.Rim(card: true).gap + 1,
-                "the empty state keeps the page's own room beside the column")
+                "the empty state keeps the page's own room beside the column: widest \(ChatLook.widest) in \(fixture.host.bounds.width), side \(browser.sideShown)")
         // Beside the empty state, not over it: the column keeps its half.
         if browser.chatLeads {
             #expect(rect.maxX < fixture.host.bounds.width / 2)
@@ -269,6 +269,10 @@ struct ChatEmptyWindowTests {
         // Hidden column: the question waits in the corner.
         #expect(Agents.shared.corneredAll(in: browser).contains(.chat(session.id)))
         // The notification's click, with no tab in front (#1008).
+        // In the window in front, which is this one, not the window of a
+        // suite running beside it.
+        fixture.window.orderFront(nil)
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: fixture.window)
         AgentNotices.shared.show(chat: session.id)
         try await fixture.settle()
         #expect(browser.chatOpen && browser.chatShown == session.id)

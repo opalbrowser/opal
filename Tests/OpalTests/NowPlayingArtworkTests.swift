@@ -44,7 +44,8 @@ extension NowPlayingArtworkTests {
         #expect(artwork.bounds.size == NSSize(width: 1280, height: 720))
         let delivered = try #require(artwork.image(at: NSSize(width: 224, height: 224)))
         let rep = try #require(delivered.representations.first)
-        #expect(rep.pixelsWide == 1280 && rep.pixelsHigh == 720)
+        // Twice as many beside a 2x screen: never fewer, and the same shape.
+        #expect(rep.pixelsWide >= 1280 && rep.pixelsWide * 720 == rep.pixelsHigh * 1280)
         #expect(Accent.read(data)?.image.width == 112)
         #expect(NowPlayingArtwork.decode(Data("not an image".utf8)) == nil)
     }

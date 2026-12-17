@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import SyncKit
+import struct SyncKit.Record
 @testable import Opal
 
 /// Passwords and cards between Macs (SyncWallet.swift): when the keychain's
