@@ -414,6 +414,7 @@ enum Cli {
         if !Memory.remembering, !["path", "setup"].contains(verb) {
             fail("Memory is off in Settings › AI › Memory.")
         }
+        let mail = Store.settings.bool(forKey: MailConsent.agentsKey)
         switch verb {
         case "path":
             print(Memory.folder.path)
@@ -424,7 +425,7 @@ enum Cli {
                 AgentCLI.run(["--effort", "high", "--access", "browser", Agents.setUpMemoryPrompt] + args.dropFirst())
             }
         case "list":
-            let files = Memory.files()
+            let files = Memory.filesOutside(mail: mail)
             if json {
                 emit(files.map { path -> [String: Any] in
                     let url = Memory.folder.appendingPathComponent(path)
@@ -438,14 +439,14 @@ enum Cli {
             }
         case "show", "read":
             guard let name = words.first else { fail("usage: \(AgentSetup.command) memory show FILE", code: 2) }
-            guard let body = Memory.read(name) else {
-                fail("No \(name) in memory. There are: \(Memory.files().joined(separator: ", "))")
+            guard let body = Memory.readOutside(name, mail: mail) else {
+                fail("No \(name) in memory. There are: \(Memory.filesOutside(mail: mail).joined(separator: ", "))")
             }
             print(body)
         case "search":
             let query = words.joined(separator: " ")
             guard !query.isEmpty else { fail("usage: \(AgentSetup.command) memory search WORDS", code: 2) }
-            let hits = Memory.search([query], limit: 12)
+            let hits = Memory.search([query], limit: 12, mail: mail)
             if json {
                 emit(hits.map { ["file": $0.file, "line": $0.line, "text": $0.text] })
             } else if hits.isEmpty {

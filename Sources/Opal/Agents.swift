@@ -725,6 +725,14 @@ final class Agents: ObservableObject {
         return id == nil && MailCenter.shared.connected && MailCenter.agentsAllowed
     }
 
+    /// The project a task works in: its chat's, or that of the chat whose
+    /// helper it is.
+    func project(of id: String?) -> Project? {
+        guard var one = session(id) else { return nil }
+        while let up = session(one.parent) { one = up }
+        return Projects.shared.project(one.project)
+    }
+
     /// No mail tools for it: a task the phone started, whose chat goes back
     /// to the phone, or getting to know the user, which keeps what it finds
     /// in pages that sync.
@@ -2948,7 +2956,7 @@ final class Agents: ObservableObject {
         Be conservative. If nothing needs to change, say so and call no tools. At the end, say in one \
         or two sentences what you changed.
 
-        Pages there now: \(Memory.files().joined(separator: ", "))
+        Pages there now: \(Memory.files().filter { !Memory.projectPage($0) }.joined(separator: ", "))
 
         <recent_episodic_days>
         \(recent)</recent_episodic_days>

@@ -318,7 +318,7 @@ enum NativeActions {
                                  // HTTPS only, and forgetting the sites opened anyway: the person's.
                                  "https-only", "https-only-sites",
                                  // What leaves this Mac for iCloud, and deleting it there: the person's.
-                                 "sync-icloud", "sync-what", "sync-delete",
+                                 "sync-icloud", "sync-what", "sync-undo", "sync-delete",
                                  // Sync Now sends this Mac's changes and takes in iCloud's: the person presses it.
                                  "sync-now",
                                  // Erasing everything on this Mac: the person's, behind a word they type.

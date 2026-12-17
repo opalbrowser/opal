@@ -269,6 +269,23 @@ enum Memory {
     /// not in the shared brief or search, only in its chats' briefs.
     static func projectPage(_ path: String) -> Bool { path.hasPrefix("projects/" + Project.idPrefix) }
 
+    /// Whether a task may read and write this page, by any name it can be
+    /// asked for: a project's page is its own chats', while the project
+    /// remembers, and every other page is every task's.
+    static func open(_ name: String, to project: Project?) -> Bool {
+        guard let url = existing(name) ?? file(name) else { return true }
+        let path = relative(url).lowercased()
+        guard projectPage(path) else { return true }
+        guard let project, project.memoryOn else { return false }
+        return path == project.memoryPage.lowercased() + ".md"
+    }
+
+    /// What the command line lists and shows, which agents read with too:
+    /// no project's page, and nothing that came from mail unless agents may
+    /// read mail (`mail`).
+    static func filesOutside(mail: Bool) -> [String] { files(mail: mail).filter { !projectPage($0) } }
+    static func readOutside(_ name: String, mail: Bool) -> String? { open(name, to: nil) ? read(name, mail: mail) : nil }
+
     static func projectFile(_ id: String) -> URL? { file("projects/" + id) }
 
     /// What a project remembers, a fact a line, oldest first.

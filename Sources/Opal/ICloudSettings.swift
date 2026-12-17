@@ -82,6 +82,19 @@ struct ICloudSyncPage: View {
                 Text(SettingsWords.text("Passwords, two-factor codes, cards, addresses, history and chats stay on each Mac."))
             }
             .settingsAnchor("sync-what")
+        }
+        // For a week after turning it on, on or off since.
+        if sync.canUndoJoining {
+            Section {
+                SettingsRow("Undo Joining", detail: "Turn sync off here and go back to this Mac's spaces, tabs, bookmarks and routines from before it was turned on.") {
+                    Button(SettingsWords.text("Undo…")) { undo() }
+                        .settingsButton()
+                        .disabled(sync.erasing)
+                }
+                .settingsAnchor("sync-undo")
+            }
+        }
+        if running {
             Section {
                 SettingsRow("Delete from iCloud") {
                     Button(SettingsWords.text("Delete…")) { delete() }
@@ -90,6 +103,16 @@ struct ICloudSyncPage: View {
                 }
                 .settingsAnchor("sync-delete")
             }
+        }
+    }
+
+    private func undo() {
+        Task {
+            guard await Questions.shared.ask(Question(
+                title: "Go back to before sync was turned on?",
+                detail: "Sync turns off on this Mac. Spaces, tabs, bookmarks and routines added here since then go from this Mac. Other Macs and iCloud keep theirs.",
+                glyph: "arrow.uturn.backward", yes: "Go Back", danger: true, place: .settings)) else { return }
+            sync.undoJoining()
         }
     }
 

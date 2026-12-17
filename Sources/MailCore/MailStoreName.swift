@@ -55,16 +55,21 @@ extension MailStore {
         // Whose it is comes before anything that can fail: only its own
         // account ever goes on with the old file.
         let claims = claims(on: old, for: account)
+        // Two accounts' until what waited in it is dropped, said beside it:
+        // the list says so only while both are on it, and one disconnected
+        // before then left its mail to be sent by the other.
+        if claims.count > 1 { markShared(from) }
+        let shared = claims.count > 1 || isShared(from)
         func own() -> Bool {
             // A store started here while the old one couldn't be read gives
             // way to it as long as nothing was written in it, and only where
             // the old one says by name that it is this account's.
-            let owner = owner(of: from + ".sqlite", old: old, among: claims)
+            let owner = owner(of: from + ".sqlite", old: old, among: claims, shared: shared)
             return owner?.account == account.lowercased() && (!there(to) || owner?.said == true && untouched(to + ".sqlite"))
         }
         guard own() else { return true }
         // Whatever happens next, nothing another account asked for is done.
-        if claims.count > 1, !unshared(from) {
+        if shared, !unshared(from) {
             NSLog("Opal: what waited in a mail store two accounts shared could not be dropped; nothing in it is sent in this run")
             if there(from), !there(to) { held.withLock { _ = $0.insert(from + ".sqlite") } }
             return !there(from) || there(to)
@@ -113,7 +118,10 @@ extension MailStore {
     /// mail is a draft again. What waits in it from then on is the owner's.
     private static func unshared(_ path: String) -> Bool {
         guard let store = SQLiteConnection(path: path + ".sqlite", flags: SQLITE_OPEN_READWRITE) else { return false }
-        if store.string("SELECT v FROM meta WHERE k = 'unshared'") != nil { return true }
+        if store.string(unsharedQuery) != nil {
+            clearShared(path)
+            return true
+        }
         guard store.exec("""
         BEGIN IMMEDIATE; INSERT OR REPLACE INTO meta(k, v) VALUES('reset', 'shared'), ('unshared', '1'); DELETE FROM ops; COMMIT
         """) else {
@@ -123,7 +131,34 @@ extension MailStore {
         for suffix in [".memory.sqlite-wal", ".memory.sqlite-shm", ".memory.sqlite", ".sqlite.imap"] {
             try? FileManager.default.removeItem(atPath: path + suffix)
         }
+        clearShared(path)
         return true
+    }
+
+    private static let unsharedQuery = "SELECT v FROM meta WHERE k = 'unshared'"
+
+    /// Beside a store under an old name, for as long as what waits in it may
+    /// be another account's: a file, not a row in the store, which may be
+    /// locked, and not this run's memory, which the next launch and `opal
+    /// mail flush` don't have.
+    private static let sharedSuffix = ".sqlite.shared"
+
+    private static func isShared(_ path: String) -> Bool { FileManager.default.fileExists(atPath: path + sharedSuffix) }
+
+    /// Marked unless it says it was made its owner's alone: one that can't
+    /// be read is marked too.
+    private static func markShared(_ path: String) {
+        guard FileManager.default.fileExists(atPath: path + ".sqlite"), !isShared(path),
+              SQLiteConnection(path: path + ".sqlite", flags: SQLITE_OPEN_READWRITE)?.string(unsharedQuery) == nil else { return }
+        do { try Data().write(to: URL(fileURLWithPath: path + sharedSuffix)) } catch {
+            NSLog("Opal: a mail store two accounts shared could not be marked: %@", String(describing: error))
+            held.withLock { _ = $0.insert(path + ".sqlite") }
+        }
+    }
+
+    private static func clearShared(_ path: String) {
+        try? FileManager.default.removeItem(atPath: path + sharedSuffix)
+        held.withLock { _ = $0.remove(path + ".sqlite") }
     }
 
     /// Nothing of the person's in it: no draft, snooze or waiting thing.
@@ -133,21 +168,25 @@ extension MailStore {
     }
 
     private static func remove(_ path: String) {
-        for suffix in [".sqlite", ".sqlite-wal", ".sqlite-shm", ".sqlite.imap", ".memory.sqlite", ".memory.sqlite-wal", ".memory.sqlite-shm", ".noindex", ""] {
+        for suffix in [".sqlite", ".sqlite-wal", ".sqlite-shm", sharedSuffix, ".sqlite.imap", ".memory.sqlite", ".memory.sqlite-wal", ".memory.sqlite-shm", ".noindex", ""] {
             try? FileManager.default.removeItem(atPath: path + suffix)
         }
     }
 
     /// Whether what waits in the store may be another account's still.
-    static func isHeld(_ file: URL) -> Bool { held.withLock { $0.contains(file.path) } }
+    static func isHeld(_ file: URL) -> Bool {
+        held.withLock { $0.contains(file.path) } || isShared(String(file.path.dropLast(".sqlite".count)))
+    }
 
     /// The account was disconnected, and is off the list: what is still
     /// under its old name goes too, unless another account here could claim
     /// it.
     public static func forgetOld(_ account: String, in folder: URL = Store.folder.appendingPathComponent("mail", isDirectory: true)) {
         let old = oldName(of: account)
-        guard old != name(of: account), claimants(on: old).isEmpty else { return }
-        remove(folder.appendingPathComponent(old).path)
+        guard old != name(of: account) else { return }
+        let path = folder.appendingPathComponent(old).path
+        guard claimants(on: old).isEmpty else { return markShared(path) }
+        remove(path)
     }
 
     /// The accounts on the list whose files had this one old name.
@@ -164,16 +203,17 @@ extension MailStore {
     /// Whose a store under an old name is: the account it says it is. One
     /// that says nothing (a first sync that never came), says an address
     /// not here (a Workspace one renamed since) or can't be read is its
-    /// only claimant's; with two it is nobody's, and stays where it is.
+    /// only claimant's; with two, or with one left of two (`shared`), it is
+    /// nobody's, and stays where it is.
     /// `said`: by its own word.
-    private static func owner(of file: String, old: String, among claims: [String]) -> (account: String, said: Bool)? {
+    private static func owner(of file: String, old: String, among claims: [String], shared: Bool) -> (account: String, said: Bool)? {
         let me = SQLiteConnection(path: file, flags: SQLITE_OPEN_READWRITE)?
             .string("SELECT v FROM meta WHERE k = 'me'")?.lowercased() ?? ""
         if claims.contains(me) { return (me, true) }
         // Another account's all the same, gone from the list since.
         if !me.isEmpty, oldName(of: me) == old { return nil }
-        guard claims.count == 1 else {
-            NSLog("Opal: an old mail store could be any of %d accounts', and none is given it", claims.count)
+        guard claims.count == 1, !shared else {
+            NSLog("Opal: an old mail store could be any of several accounts', and none is given it")
             return nil
         }
         return claims.first.map { ($0, false) }

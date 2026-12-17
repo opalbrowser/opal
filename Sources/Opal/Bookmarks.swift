@@ -563,6 +563,9 @@ final class Bookmarks: ObservableObject {
         roots = list
     }
 
+    /// Until the last change is on disk: before a quit, or a copy of it.
+    nonisolated static func settle() { writes.sync {} }
+
     private func save() {
         let snapshot = roots
         let file = Bookmarks.file

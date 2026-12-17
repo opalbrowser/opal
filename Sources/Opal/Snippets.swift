@@ -291,6 +291,9 @@ final class SnippetOffers: ObservableObject {
     var written: String?
     var log: Log
     let file: URL?
+    /// The file doesn't say what `log` does: tried again at the next hour
+    /// or paste, so what is forgotten here goes from the disk too.
+    private var unwritten = false
 
     init(file: URL? = Store.file("snippet-pastes.json"), now: Date = Date()) {
         self.file = file
@@ -307,7 +310,7 @@ final class SnippetOffers: ObservableObject {
             return kept.isEmpty ? nil : kept
         }
         log.quiet = log.quiet.filter { now.timeIntervalSince($0.value) < Self.quietFor }
-        if log != was { write() }
+        if log != was || unwritten { write() }
     }
 
     nonisolated static func digest(_ text: String) -> String {
@@ -406,9 +409,12 @@ final class SnippetOffers: ObservableObject {
     }
 
     private func write() {
-        guard let file, let data = try? JSONEncoder().encode(log) else { return }
+        guard let file else { return }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: file, options: .atomic)
+        do {
+            try JSONEncoder().encode(log).write(to: file, options: .atomic)
+            unwritten = false
+        } catch { unwritten = true }
     }
 
     /// The card's keys, from the page: ↩ saves, esc is Not Now.

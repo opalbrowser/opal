@@ -199,6 +199,31 @@ struct ClearAllTests {
 
     /// The copy an update kept of the page history (`.pre-grdb`) is history
     /// too, all of it up to that day.
+    /// Opal's folder couldn't be listed, so the history of a profile not
+    /// opened in this run wasn't found: it isn't called cleared, and is
+    /// cleared the next time.
+    @Test func historyThatCouldNotBeLookedForIsNotCalledCleared() async throws {
+        try Self.ownWorld()
+        let (browser, done) = Self.world()
+        let was = History.listing
+        defer { History.listing = was; done() }
+        let file = Store.file("history-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let kept = History(file: file)
+        kept.record(Self.visit, title: "A visit")
+        try #require(await kept.flush())
+        func holds() -> Bool { (try? String(contentsOf: file, encoding: .utf8))?.contains("clear-all.test") == true }
+        try #require(holds())
+
+        History.listing = { nil }
+        browser.clearHistoryQuietly()
+        // Readable again by the time it is checked: still not cleared.
+        History.listing = was
+        #expect(!(await browser.historyCleared()))
+        #expect(await ClearAll.run([.history], browser: browser))
+        #expect(!holds())
+    }
+
     @Test func theCopyAnUpdateMadeGoesToo() async throws {
         try Self.ownWorld()
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("clear-copy-\(UUID().uuidString)", isDirectory: true)

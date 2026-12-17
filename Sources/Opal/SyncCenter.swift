@@ -158,7 +158,25 @@ final class SyncCenter: ObservableObject {
             // As below: local edits read against the journal first, then
             // what iCloud has for a kind turned back on, fetched whole.
             cloud.setExcluded(excludedCollections)
-            due.formUnion(category.collections.intersection(ICloudKinds.allowed))
+            let kinds = category.collections.intersection(ICloudKinds.allowed)
+            // Never read against iCloud's since sync was turned on: told
+            // first, what another Mac deleted meanwhile would go back to
+            // every Mac. This kind joins, iCloud's first (caughtUpCloud).
+            if enabled, let journal, !kinds.isEmpty, cloudJoining || kinds.allSatisfy({ journal.all($0).isEmpty }) {
+                let joining = cloudJoining
+                due.subtract(kinds)
+                flush(after: { [weak self, weak cloud] _ in
+                    guard let self, let cloud, self.cloud === cloud, self.categoryRevision == revision else { return }
+                    if !joining {
+                        Store.settings.removeObject(forKey: Self.cloudJoinedKey)
+                        self.cloudJoining = true
+                        self.merging = true
+                    }
+                    cloud.setExcluded(self.excludedCollections, refetch: true)
+                })
+                return
+            }
+            due.formUnion(kinds)
             flush(after: { [weak self, weak cloud] succeeded in
                 guard enabled, let self, let cloud, self.cloud === cloud, self.categoryRevision == revision, succeeded else { return }
                 cloud.setExcluded(self.excludedCollections, refetch: true)
@@ -207,6 +225,9 @@ final class SyncCenter: ObservableObject {
     /// first fetch is in, so what is there comes first (Search's SYNC.md,
     /// "Joining merges").
     private var cloudJoining = false
+    /// Joining again where a quit cut it short: the journal may hold what
+    /// was never drawn (caughtUpCloud).
+    private var resuming = false
     /// When each chat that went up had last moved: one that hasn't moved
     /// since isn't read again (SyncChats).
     var chatsSent: [String: Date] = [:]
@@ -939,7 +960,7 @@ final class SyncCenter: ObservableObject {
         return { [weak self] items in
             let contextEpoch = ContextPrivacy.shared.epoch
             syncFlushing.sync {
-                var asked: (journal: Journal, rows: [UUID]?, pinsShown: Bool, items: [(record: SyncKit.Record, version: Int64)])?
+                var asked: (journal: Journal, rows: [UUID]?, pinsShown: Bool, joining: Bool, items: [(record: SyncKit.Record, version: Int64)])?
                 DispatchQueue.main.sync {
                     let span = MainBudget.begin("sync.deliver"); defer { span?.end() }
                     guard let self, current(), let journal = self.journal else { return }
@@ -954,11 +975,11 @@ final class SyncCenter: ObservableObject {
                         self.primary?.writeRows()
                         rows = Spaces.read().map(\.id)
                     }
-                    asked = (journal, rows, rows != nil && SharedPins.sentAsFirst, items)
+                    asked = (journal, rows, rows != nil && SharedPins.sentAsFirst, self.merging, items)
                 }
                 guard let asked else { return }
                 let changed = MainBudget.chunk("sync.receive") {
-                    try? Self.receive(asked.items, into: asked.journal, localRows: asked.rows.map { Self.rows($0, pinsShown: asked.pinsShown) })
+                    try? Self.receive(asked.items, into: asked.journal, localRows: asked.rows.map { Self.rows($0, pinsShown: asked.pinsShown) }, joining: asked.joining)
                 }
                 var fetched = changed.map { Self.fetch(for: $0, from: asked.journal) } ?? Fetched()
                 fetched.contextEpoch = contextEpoch
@@ -988,6 +1009,7 @@ final class SyncCenter: ObservableObject {
     nonisolated static let cloudCollections: Set<String> = [SyncShapes.space, SyncShapes.tab, SyncShapes.bookmark,
                                                             SyncShapes.setting, SyncShapes.icon, SyncShapes.routine]
     static let deletedElsewhere = "Off: Opal’s data was deleted from iCloud on another Mac. Turn on to start again."
+    static let noCopy = "Off: Opal couldn’t first save a copy of this Mac’s spaces and bookmarks. Check that the disk has room, then turn on again."
     static let accountWent = "Off: the iCloud account on this Mac changed. Turn on to sync with it."
 
     /// A test world that keeps iCloud in memory (MemoryCloud.shared).
@@ -1042,6 +1064,16 @@ final class SyncCenter: ObservableObject {
     /// Settings › Sync's switch, on: as a Mac joining, iCloud's first.
     func turnOnCloud() {
         guard Self.cloudReady, cloud == nil, client == nil else { return }
+        // As it was before iCloud's things come in beside it. Here, not in
+        // beginCloud: a launch in the middle of joining would picture what
+        // came so far over it. Before the switch is kept, so that Opal
+        // quitting here leaves sync off, and without a copy it stays off:
+        // there would be nothing to go back to.
+        guard Self.snapshot() else {
+            Store.settings.set(Self.noCopy, forKey: Self.cloudOffKey)
+            objectWillChange.send()
+            return
+        }
         Store.settings.set(true, forKey: Self.cloudOnKey)
         Store.settings.removeObject(forKey: Self.cloudOffKey)
         beginCloud()
@@ -1067,6 +1099,9 @@ final class SyncCenter: ObservableObject {
         cloud = transport
         cloudJoining = !joined
         merging = !joined
+        // A journal with something in it and no join done: Opal quit in the
+        // middle of one.
+        resuming = !joined && Self.cloudCollections.contains { !journal.all($0).isEmpty }
         cloudProblem = nil
         transport.deliver = delivery(current: { [weak self, weak transport] in
             guard let self, let transport else { return false }
@@ -1113,8 +1148,22 @@ final class SyncCenter: ObservableObject {
 
     /// A transport made elsewhere stands as the line, for the tests: one of
     /// their Macs on a MemoryCloud. Heard as iCloud's own is; nothing of
-    /// this Mac's is read into its journal or merged from it.
-    func wear(_ transport: ICloudTransport) {
+    /// this Mac's is read into its journal or merged from it, unless it is
+    /// `joining` with the journal given.
+    func wear(_ transport: ICloudTransport, joining journal: Journal? = nil, resuming cutShort: Bool = true) {
+        if let journal {
+            SyncShapes.register()
+            self.journal = journal
+            cloudJoining = true
+            merging = true
+            resuming = cutShort
+            if !cutShort {
+                transport.deliver = delivery(current: { [weak self, weak transport] in
+                    guard let self, let transport else { return false }
+                    return self.cloud === transport
+                }, prepare: { $0 }, kick: { [weak transport] in transport?.kick() })
+            }
+        }
         cloud = transport
         hear(transport)
         on = true
@@ -1166,11 +1215,59 @@ final class SyncCenter: ObservableObject {
     /// came, and the same pin or bookmark on both sides is made one.
     private func caughtUpCloud() {
         guard cloudJoining else { return }
+        // Everything the journal holds is here before the two are compared:
+        // a space or a bookmark that came as Opal quit in the middle of
+        // joining, and was never drawn, would read as removed on this Mac
+        // and go from every other. Settings and icons taken back elsewhere
+        // stay, as in a join not cut short.
+        if let journal {
+            if resuming {
+                let kinds = [SyncShapes.space, SyncShapes.spaceProfile, SyncShapes.tab, SyncShapes.folder, SyncShapes.pair, SyncShapes.bookmark, SyncShapes.routine]
+                adopt(kinds.flatMap { journal.all($0) } + [SyncShapes.setting, SyncShapes.icon].flatMap { journal.living($0) }, from: journal)
+            } else {
+                dropDeleted(journal)
+            }
+        }
+        endJoining()
+        due.formUnion(Self.cloudCollections)
+        // Joined once this Mac's own are told and the two are one: quitting
+        // before that, the next launch goes on with it.
+        flush(after: { [weak self, weak cloud] told in
+            guard let self, let cloud, self.cloud === cloud else { return }
+            self.settleJoin()
+            guard told else { return }
+            self.spared = []
+            Store.settings.set(true, forKey: Self.cloudJoinedKey)
+        })
+    }
+
+    /// The spaces deleted elsewhere and kept here while joining, for a tab
+    /// only this Mac has (`hasOwn`), until the journal is told of them.
+    private var spared: Set<UUID> = []
+
+    /// A space deleted elsewhere is kept while the fetch is coming in, its
+    /// tabs perhaps still to come. All of them here, one with nothing of
+    /// this Mac's own goes.
+    private func dropDeleted(_ journal: Journal) {
+        let dead = Set(journal.all(SyncShapes.space).filter { !$0.alive() }.map(\.id))
+        let local = Spaces.read()
+        guard syncs(.spaces), local.contains(where: { dead.contains($0.id.uuidString) }) else { return }
+        applying = true
+        defer { applying = false }
+        for browser in BrowserWindows.shared.normalBrowsers { browser.writeRows() }
+        let held = Set(journal.all(SyncShapes.tab).map(\.id))
+        let gone = local.filter { dead.contains($0.id.uuidString) && !hasOwn($0.id, held: held) }.map(\.id)
+        guard !gone.isEmpty, gone.count < local.count else { return }
+        for id in gone { primary?.deleteSpace(id) }
+        Spaces.write(Spaces.read().filter { !gone.contains($0.id) })
+        spared.subtract(gone)
+    }
+
+    /// What iCloud has is in; what only this Mac has is still to be told.
+    func endJoining() {
+        resuming = false
         cloudJoining = false
         merging = false
-        Store.settings.set(true, forKey: Self.cloudJoinedKey)
-        due.formUnion(Self.cloudCollections)
-        flush(after: { [weak self] _ in self?.settleJoin() })
     }
 
     /// Off on this Mac: what is here stays, in iCloud and on this Mac;
@@ -1183,8 +1280,10 @@ final class SyncCenter: ObservableObject {
         bag.removeAll()
         dueWork?.cancel()
         due = []
+        spared = []
         cloudJoining = false
         merging = false
+        resuming = false
         for name in [Self.cloudJournal, Self.cloudJournal + "-wal", Self.cloudJournal + "-shm"] {
             try? FileManager.default.removeItem(at: Store.file(name))
         }
@@ -1482,6 +1581,8 @@ final class SyncCenter: ObservableObject {
                 defer { done?() }
                 guard let self, self.journal === journal, !self.leaving else { after?(false); return }
                 if !copies.isEmpty { self.drawMemory(copies.compactMap { journal.record($0) }, journal: journal, epoch: ContextPrivacy.shared.epoch) }
+                // Not told: told with the next flush.
+                if failed != nil, self.cloud != nil { self.due.formUnion(collections) }
                 self.flushed(collections, journal: journal, failed: failed != nil)
                 after?(failed == nil)
             }
@@ -1843,7 +1944,7 @@ final class SyncCenter: ObservableObject {
     /// turn. Joining passes nil, so the account arrives before local rows.
     /// `device`: this Mac's id; a test passes another to be a second Mac.
     nonisolated static func receive(_ items: [(record: SyncKit.Record, version: Int64)], into journal: Journal,
-                        localRows: [UUID: Session.Shape]?, device: String = deviceID) throws -> [SyncKit.Record] {
+                        localRows: [UUID: Session.Shape]?, joining: Bool = false, device: String = deviceID) throws -> [SyncKit.Record] {
         if let localRows { try reconcileRows(localRows, into: journal, device: device) }
         // Tabs another device opens without saying whose (an iPhone from
         // before Today was each device's) are that device's: marked before
@@ -1851,8 +1952,13 @@ final class SyncCenter: ObservableObject {
         let marked = SyncShapes.marked
         let now = SyncShapes.mark(items.map(\.record), in: journal, device: device, marked: marked)
         if now != marked { SyncShapes.marked = now }
-        return try journal.receive(items)
+        return try journal.receive(items, removals: joining ? joiningRemovals : [])
     }
+
+    /// What another Mac removed goes from a joining one too. Settings and
+    /// icons taken back elsewhere stay as this Mac has them.
+    private nonisolated static let joiningRemovals: Set<String> = [SyncShapes.space, SyncShapes.tab, SyncShapes.folder, SyncShapes.pair,
+                                                                   SyncShapes.bookmark, SyncShapes.routine]
 
     /// The keychain read off the main thread, and what it found told to
     /// the journal here, where records from elsewhere are taken in too.
@@ -2041,13 +2147,25 @@ final class SyncCenter: ObservableObject {
             if let pair = pair(twins) { gone.append(pair.gone.key) }
         }
         let marks = syncs(.bookmarks) ? journal.living(SyncShapes.bookmark) : []
-        let titles = Dictionary(marks.map { ($0.id, $0["title"]?.string ?? "") }, uniquingKeysWith: { a, _ in a })
-        for (_, twins) in Dictionary(grouping: marks, by: { record -> String in
-            // A folder by its name, a page by its address, each under its
-            // folder's name, so two bars of the same folders meet.
-            let parent = record["parent"]?.string ?? ""
-            let under = parent == SyncShapes.root ? parent : titles[parent] ?? parent
-            return "\(under)|\(record["url"]?.string ?? "folder:" + (record["title"]?.string ?? ""))"
+        let byID = Dictionary(marks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        // Every folder it is in, from the top down, each with the space and
+        // the profile it was brought in from: Links in Work is not Links in
+        // Personal, nor one profile's bar another's.
+        func place(_ record: SyncKit.Record) -> [String] {
+            var path: [String] = [], seen: Set<String> = [], up = record["parent"]?.string ?? SyncShapes.root
+            while up != SyncShapes.root, seen.insert(up).inserted {
+                guard let folder = byID[up] else { path.insert(up, at: 0); break }
+                path.insert(contentsOf: whose(folder), at: 0)
+                up = folder["parent"]?.string ?? SyncShapes.root
+            }
+            return path
+        }
+        func whose(_ record: SyncKit.Record) -> [String] {
+            [record["title"]?.string ?? "", record["space"]?.string ?? "", record["importKey"]?.string ?? ""]
+        }
+        for (_, twins) in Dictionary(grouping: marks, by: { record -> [String] in
+            // A folder by its name, a page by its address.
+            place(record) + (record["url"]?.string.map { ["page", $0] } ?? ["folder"] + whose(record))
         }) {
             guard let pair = pair(twins) else { continue }
             // A folder's children follow the one that stays.
@@ -2063,20 +2181,65 @@ final class SyncCenter: ObservableObject {
         cloud?.kick()
     }
 
-    /// Spaces, rows and bookmarks as they were before joining.
-    private static var snapshots: URL { Store.folder.appendingPathComponent("Sync Snapshot", isDirectory: true) }
+    /// Spaces, rows, bookmarks and routines as they were before joining.
+    static var snapshots: URL { Store.folder.appendingPathComponent("Sync Snapshot", isDirectory: true) }
 
-    private static func snapshot() {
+    /// One from before that, kept aside and offered nowhere: for putting
+    /// things back by hand.
+    static var earlier: URL { Store.folder.appendingPathComponent("Sync Snapshot.earlier", isDirectory: true) }
+
+    /// What a snapshot says beside the files: that it is whole, so a file
+    /// it lacks is one this Mac didn't have, and how the pins were.
+    private struct Before: Codable {
+        static let file = "before.json"
+        var pinsEverySpace: Bool?
+        var pinsDecided: Bool
+        var whole = true
+    }
+
+    /// Made whole beside the last one before it takes its place: one that
+    /// can't be leaves the last as it was, with its own date. False then.
+    @discardableResult
+    static func snapshot() -> Bool {
+        // The rows as the windows have them, not as last written.
+        BrowserWindows.shared.flushAll()
         Session.settle()
+        Bookmarks.settle()
         let manager = FileManager.default
-        try? manager.removeItem(at: snapshots)
-        try? manager.createDirectory(at: snapshots, withIntermediateDirectories: true)
-        let names = ((try? manager.contentsOfDirectory(atPath: Store.folder.path)) ?? [])
-            .filter { $0 == "spaces.json" || $0 == "bookmarks.json" || ($0.hasPrefix("session") && $0.hasSuffix(".json") && !$0.hasPrefix("session-window-")) }
-        for name in names {
-            try? manager.copyItem(at: Store.folder.appendingPathComponent(name), to: snapshots.appendingPathComponent(name))
+        let staging = Store.folder.appendingPathComponent("Sync Snapshot.making", isDirectory: true)
+        do {
+            try? manager.removeItem(at: staging)
+            try manager.createDirectory(at: staging, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            for name in try manager.contentsOfDirectory(atPath: Store.folder.path)
+                where ["spaces.json", "bookmarks.json", "routines.json"].contains(name) || (name.hasPrefix("session") && name.hasSuffix(".json") && !name.hasPrefix("session-window-")) {
+                try manager.copyItem(at: Store.folder.appendingPathComponent(name), to: staging.appendingPathComponent(name))
+            }
+            let before = Before(pinsEverySpace: Store.settings.object(forKey: SharedPins.key) as? Bool, pinsDecided: Store.settings.bool(forKey: SharedPins.decidedKey))
+            try JSONEncoder().encode(before).write(to: staging.appendingPathComponent(Before.file))
+            try putAside()
+            try manager.moveItem(at: staging, to: snapshots)
+        } catch {
+            NSLog("sync: no copy of this Mac as it was before joining: %@", String(describing: error))
+            try? manager.removeItem(at: staging)
+            return false
         }
         Store.settings.set(Date().timeIntervalSince1970, forKey: "sync.snapshot")
+        return true
+    }
+
+    /// The snapshot out of the way of the next one. Within a week the
+    /// oldest is the one kept: sync turned off and on again pictures this
+    /// Mac with iCloud's things already in it.
+    private static func putAside() throws {
+        let manager = FileManager.default
+        guard manager.fileExists(atPath: snapshots.path) else { return }
+        let made = (try? manager.attributesOfItem(atPath: earlier.path))?[.modificationDate] as? Date
+        if let made, Date().timeIntervalSince(made) < 7 * 86_400 {
+            try manager.removeItem(at: snapshots)
+        } else {
+            if made != nil { try manager.removeItem(at: earlier) }
+            try manager.moveItem(at: snapshots, to: earlier)
+        }
     }
 
     /// Undo Joining is offered for a week after.
@@ -2092,32 +2255,61 @@ final class SyncCenter: ObservableObject {
         // What sync put in since joining goes too, once sync is off here:
         // nothing of the account's left on, running here.
         let installed = mirror?.ledger.installed ?? []
-        turnOff(handOver: true) {
-            for key in installed {
-                let parts = key.split(separator: "/", maxSplits: 1).map(String.init)
-                guard parts.count == 2 else { continue }
-                if parts[0] == SyncAddons.ext { Extensions.shared.remove(parts[1]) }
-                if parts[0] == SyncAddons.plugin { Boosts.shared.removeSynced(parts[1]) }
+        // Off already, there is only what was here to put back.
+        if on || cloud != nil || client != nil {
+            turnOff(handOver: true) {
+                for key in installed {
+                    let parts = key.split(separator: "/", maxSplits: 1).map(String.init)
+                    guard parts.count == 2 else { continue }
+                    if parts[0] == SyncAddons.ext { Extensions.shared.remove(parts[1]) }
+                    if parts[0] == SyncAddons.plugin { Boosts.shared.removeSynced(parts[1]) }
+                }
             }
         }
         let folder = Self.snapshots
-        if let data = try? Data(contentsOf: folder.appendingPathComponent("spaces.json")),
-           let spaces = try? JSONDecoder().decode([Space].self, from: data) {
+        func had<T: Decodable>(_ name: String, _ type: T.Type) -> T? {
+            (try? Data(contentsOf: folder.appendingPathComponent(name))).flatMap { try? JSONDecoder().decode(type, from: $0) }
+        }
+        // One from before snapshots said so (1.0.0) may lack a file for any
+        // reason: what it lacks stays as it is.
+        let pinsFile = "session-\(Space.pinsID.uuidString).json"
+        let before = had(Before.file, Before.self)
+            // Pins in the shared row's file: they were shared.
+            ?? (had(pinsFile, Session.Shape.self)?.tabs.isEmpty == false ? Before(pinsEverySpace: true, pinsDecided: false, whole: false) : nil)
+        func lacked(_ name: String) -> Bool {
+            before?.whole == true && !FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path)
+        }
+        // Where the pins are first, shared or each space's: the rows below
+        // are written as they were with it so.
+        if let before {
+            let every = before.pinsEverySpace ?? false
+            for browser in BrowserWindows.shared.browsers where browser.prefs.pinsEverySpace != every { browser.prefs.pinsEverySpace = every }
+            if let was = before.pinsEverySpace { Store.settings.set(was, forKey: SharedPins.key) } else { Store.settings.removeObject(forKey: SharedPins.key) }
+            if before.pinsDecided { Store.settings.set(true, forKey: SharedPins.decidedKey) } else { Store.settings.removeObject(forKey: SharedPins.decidedKey) }
+        }
+        let personal = [Space(id: Space.firstID, name: "Personal", icon: "🏠", ownSignIns: false)]
+        if let spaces = had("spaces.json", [Space].self) ?? (lacked("spaces.json") ? personal : nil), !spaces.isEmpty {
             let now = Set(Spaces.read().map(\.id))
             for id in now where !spaces.contains(where: { $0.id == id }) { primary?.deleteSpace(id) }
             Spaces.write(spaces)
         }
-        if let data = try? Data(contentsOf: folder.appendingPathComponent("bookmarks.json")),
-           let tree = try? JSONDecoder().decode([Bookmark].self, from: data) {
-            Bookmarks.shared.adopt(tree)
-        }
+        if let tree = had("bookmarks.json", [Bookmark].self) ?? (lacked("bookmarks.json") ? [] : nil) { Bookmarks.shared.adopt(tree) }
+        if let list = had("routines.json", [Routine].self) ?? (lacked("routines.json") ? [] : nil) { Routines.shared.adopt(list) }
+        let none = Session.Shape(tabs: [], front: nil)
         for space in Spaces.read() {
             let name = space.isFirst ? "session.json" : "session-\(space.id.uuidString).json"
-            guard let data = try? Data(contentsOf: folder.appendingPathComponent(name)),
-                  let shape = try? JSONDecoder().decode(Session.Shape.self, from: data) else { continue }
+            guard let shape = had(name, Session.Shape.self) ?? (lacked(name) ? none : nil) else { continue }
             if let primary { primary.adopt(shape, in: space.id) } else { Session.write(now: true, space: space.id, shape) }
         }
-        try? FileManager.default.removeItem(at: folder)
+        // The shared pins have a file of their own, which every window
+        // showing them follows.
+        if before != nil, let pins = had(pinsFile, Session.Shape.self) ?? (lacked(pinsFile) ? none : nil) {
+            Session.write(now: true, space: Space.pinsID, pins)
+            if let primary {
+                for window in SharedPins.windows(with: primary) where window.pinsShared { window.followPins(pins.tabs, pairs: pins.pairs ?? []) }
+            }
+        }
+        try? Self.putAside()
         Store.settings.removeObject(forKey: "sync.snapshot")
     }
 
@@ -2170,6 +2362,19 @@ final class SyncCenter: ObservableObject {
         return Session.read(space: space).tabs.contains { $0.id.map(ids.contains) ?? false }
     }
 
+    /// Whether the space has a tab the journal never held (`held`, closed
+    /// ones too), one nobody else could have closed: in its row, or in a
+    /// second window's, whose tabs of today never sync. The rows as last
+    /// written, which `adopt` has asked of every window.
+    private func hasOwn(_ space: UUID, held: Set<String>) -> Bool {
+        var windows = Set(BrowserWindows.shared.normalBrowsers.compactMap(\.windowID))
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: Store.folder.path)) ?? [] where name.hasPrefix("session-window-") {
+            if let id = UUID(uuidString: String(name.dropFirst("session-window-".count).prefix(36))) { windows.insert(id) }
+        }
+        let rows = [Session.read(space: space)] + windows.map { Session.read(space: space, window: $0) }
+        return rows.contains { $0.tabs.contains { $0.id.map { !held.contains($0) } ?? true } }
+    }
+
     private func adopt(_ records: [SyncKit.Record], fetched: Fetched = Fetched()) {
         guard let journal else { return }
         adopt(records, from: journal, fetched: fetched)
@@ -2187,6 +2392,9 @@ final class SyncCenter: ObservableObject {
         }
         let by = Dictionary(grouping: records, by: \.collection)
         var addedSpaces = Set<UUID>()
+        // Joining, what is this Mac's own is read from the rows' files: as
+        // the windows have them now.
+        if merging { for browser in BrowserWindows.shared.normalBrowsers { browser.writeRows() } }
 
         // Browsing profiles first, merged into this Mac's file: a space
         // deleted in the same delivery then finds its profile kept, or not.
@@ -2237,7 +2445,19 @@ final class SyncCenter: ObservableObject {
             // In particular a renamed space may arrive after its pins. Keep
             // its local session until an explicit tombstone says it is gone.
             let known = Set(journal.all(SyncShapes.space).map(\.id))
-            fresh += Spaces.read().filter { !known.contains($0.id.uuidString) }
+            // Joining, one deleted elsewhere stays while there is a tab in it
+            // that only this Mac has: Personal is the same space on every
+            // Mac, and deleted on one it took the other's tabs with it.
+            // Kept then until the journal is told (`spared`).
+            if merging {
+                let held = Set(journal.all(SyncShapes.tab).map(\.id))
+                spared = Set(Spaces.read().map(\.id).filter { id in
+                    known.contains(id.uuidString) && !fresh.contains { $0.id == id } && hasOwn(id, held: held)
+                })
+            }
+            fresh += Spaces.read().filter { space in
+                !known.contains(space.id.uuidString) || spared.contains(space.id) && !fresh.contains { $0.id == space.id }
+            }
             // A remote deletion may remove Personal too. Keep one local
             // space only when the incoming list has none at all.
             if fresh.isEmpty {
@@ -2273,7 +2493,17 @@ final class SyncCenter: ObservableObject {
                 let pinsRow = Session.read(space: Space.pinsID)
                 let here = virtual ? SharedPins.folded(pinsRow.tabs, into: .init(tabs: [], front: nil), pinPairs: pinsRow.pairs)
                     : SharedPins.syncRow(id, pinsShown: SharedPins.on)
-                let shape = SyncShapes.row(id, tabs: tabs, folders: folders, pairs: pairs, here: here, device: Self.deviceID, marked: SyncShapes.marked, phones: phones)
+                var shape = SyncShapes.row(id, tabs: tabs, folders: folders, pairs: pairs, here: here, device: Self.deviceID, marked: SyncShapes.marked, phones: phones)
+                if merging { shape = SyncShapes.filing(here, in: shape, held: Set(folders.map(\.id))) }
+                // A row no window holds is its file, written over whole: the
+                // tabs only this Mac has go back in it. A live one keeps its
+                // own (Browser.adopt), all but the pins shared with it.
+                if primary?.holdsRow(of: id) != true || virtual {
+                    shape = SyncShapes.keeping(here, in: shape, held: held)
+                } else if id == Space.firstID, SharedPins.on {
+                    let pins = SharedPins.pinned(pinsRow)
+                    shape = SyncShapes.keeping(pins, in: shape, held: held)
+                }
                 // The first space's pins are the shared ones while pins are
                 // shared here: apart again, each to its own row.
                 if id == Space.firstID, SharedPins.on {
@@ -2301,7 +2531,11 @@ final class SyncCenter: ObservableObject {
         }
 
         if by[SyncShapes.bookmark] != nil {
-            Bookmarks.shared.adopt(SyncShapes.bookmarks(from: fetched.bookmarks ?? journal.all(SyncShapes.bookmark)))
+            // What the journal never held was never anywhere else: replaced
+            // whole, the first bookmark iCloud had took the place of all of
+            // a joining Mac's (1.0.0).
+            let records = fetched.bookmarks ?? journal.all(SyncShapes.bookmark)
+            Bookmarks.shared.adopt(SyncShapes.keeping(Bookmarks.shared.roots, in: SyncShapes.bookmarks(from: records), held: Set(records.map(\.id))))
         }
 
         if let settings = by[SyncShapes.setting] {
@@ -2388,7 +2622,8 @@ final class SyncCenter: ObservableObject {
         }
 
         if by[SyncShapes.routine] != nil {
-            Routines.shared.adopt(SyncShapes.routines(from: fetched.routines ?? journal.all(SyncShapes.routine)))
+            let records = fetched.routines ?? journal.all(SyncShapes.routine)
+            Routines.shared.adopt(SyncShapes.routines(from: records), held: Set(records.map(\.id)))
         }
 
         if by[SyncShapes.project] != nil {
@@ -2437,6 +2672,9 @@ final class SyncCenter: ObservableObject {
 // MARK: - A row from elsewhere, into a live window
 
 extension Browser {
+    /// Whether this window has the space's row, so its file is only a copy.
+    func holdsRow(of space: UUID) -> Bool { space == spaceID || parked[space] != nil }
+
     /// A space's row as sync says it is now: tabs opened elsewhere come in
     /// asleep, tabs closed elsewhere go, the rest take their new names,
     /// pins, folders and places. The page on screen keeps its address; an

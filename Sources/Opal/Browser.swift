@@ -2065,7 +2065,7 @@ final class Browser: NSObject, ObservableObject, Relaying {
     func clearHistoryQuietly() {
         // Every profile's: each finishes the address field from its own
         // (History.profile), and the question says all of it.
-        for record in History.every { record.forget() }
+        History.forgetEvery()
         if history !== History.shared { history.forget() }
         Diary.shared.forgetEverything()
         // The tabs that left, kept by the Library's Archive, are history too.
@@ -2083,7 +2083,7 @@ final class Browser: NSObject, ObservableObject, Relaying {
     func historyCleared() async -> Bool {
         var records = History.every
         if !records.contains(where: { $0 === history }) { records.append(history) }
-        var whole = true
+        var whole = History.foundEvery
         for record in records where !(await record.flush()) { whole = false }
         if !TabArchive.shared.written() { whole = false }
         if !(await Diary.shared.forgotten()) { whole = false }

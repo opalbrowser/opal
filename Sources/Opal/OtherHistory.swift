@@ -60,6 +60,25 @@ enum OtherHistory {
         return first
     }
 
+    /// What an agent is told of the places, read off the main thread: other
+    /// browsers' files are copied and read. Whether it may be told is asked
+    /// again once it is read: nil when the task may not, and read again
+    /// without a browser whose history was turned off meanwhile.
+    @MainActor
+    static func answering(while allowed: @escaping @MainActor () -> Bool, _ read: @escaping @Sendable () -> String,
+                          then done: @escaping @MainActor (String?) -> Void) {
+        guard allowed() else { return done(nil) }
+        let before = choices
+        DispatchQueue.global(qos: .userInitiated).async {
+            let text = read()
+            DispatchQueue.main.async {
+                guard allowed() else { return done(nil) }
+                guard choices == before else { return answering(while: allowed, read, then: done) }
+                done(text)
+            }
+        }
+    }
+
     // MARK: - the rule, without the settings, for tests
 
     /// Those of `installed` whose history is read under `choices`; none in
@@ -112,7 +131,7 @@ struct OtherHistoryRows: View {
                         }
                     ))
                 }
-                SettingsNote("Enable a browser's history for suggestions and agents. Importing a browser enables its history here.")
+                SettingsNote("While this is on, suggestions and agents read that browser's history, and what an agent reads goes to its AI provider. Importing a browser turns it on. Visits you imported are part of Opal's history and stay when you turn it off. Clear History in Privacy removes them.")
                     .settingsAnchor("other-history")
             }
         }

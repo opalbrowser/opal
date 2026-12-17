@@ -178,11 +178,31 @@ final class History: ObservableObject {
         return made
     }
 
+    /// The names in Opal's folder; nil when it can't be read, which isn't
+    /// the same as there being none. The tests say it can't.
+    static var listing: () -> [String]? = {
+        do { return try FileManager.default.contentsOfDirectory(atPath: Store.folder.path) }
+        catch CocoaError.fileReadNoSuchFile, CocoaError.fileNoSuchFile { return [] }
+        catch { return nil }
+    }
+
+    /// Whether the last `forgetEvery` found every profile's history.
+    private(set) static var foundEvery = true
+
+    /// Every profile's, forgotten. One whose file couldn't be looked for is
+    /// still there, and `foundEvery` says so.
+    static func forgetEvery() {
+        let names = listing()
+        foundEvery = names != nil
+        for record in every(in: names ?? []) { record.forget() }
+    }
+
     /// Every profile's, for what clears them all: the first's, those with a
     /// file here, one deleted since among them, and those written in this
     /// run, which are put back in their files at quit.
-    static var every: [History] {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: Store.folder.path)) ?? []
+    static var every: [History] { every(in: listing() ?? []) }
+
+    private static func every(in names: [String]) -> [History] {
         for name in names where name.hasPrefix("history-") && name.hasSuffix(".json") {
             if let id = UUID(uuidString: String(name.dropFirst(8).dropLast(5))) { _ = profile(id) }
         }

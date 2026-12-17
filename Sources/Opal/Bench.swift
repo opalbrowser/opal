@@ -1220,13 +1220,15 @@ final class Bench {
                 // Stands in for iCloud Keychain: `key` a Recovery Key, or none.
                 SyncKey.testShared((request["key"] as? String).flatMap { Seal(recovery: $0) })
                 answer(joinState())
-            case "cloud-on", "cloud-off", "cloud-delete", "cloud-status":
+            case "cloud-on", "cloud-off", "cloud-delete", "cloud-undo", "cloud-status":
                 // iCloud's switch, its way out and its line, in a test world
                 // keeping iCloud in memory (OPAL_ICLOUD=memory).
                 switch request["action"] as? String {
                 case "cloud-on": sync.turnOnCloud()
                 case "cloud-off": sync.turnOffCloud()
                 case "cloud-delete": sync.deleteFromCloud()
+                // Undo Joining, its question answered.
+                case "cloud-undo": sync.undoJoining()
                 default: break
                 }
                 answer(["on": sync.on, "ready": SyncCenter.cloudReady, "state": String(describing: sync.state),

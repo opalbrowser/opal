@@ -895,7 +895,10 @@ public final class Journal: @unchecked Sendable {
     /// fields or life changed here, for the mirrors to write into Opal's
     /// own files. A record still dirty here stays dirty: the merge holds
     /// this device's change, and it still has to reach the server.
-    public func receive(_ incoming: [(record: Record, version: Int64)]) throws -> [Record] {
+    /// `removals`: the collections where one never held that comes removed
+    /// is returned too. A device joining may have it from when it synced
+    /// before, and would tell it as new.
+    public func receive(_ incoming: [(record: Record, version: Int64)], removals: Set<String> = []) throws -> [Record] {
         try queue.sync {
             var changed: [Record] = []
             let was = clock.latest
@@ -919,7 +922,7 @@ public final class Journal: @unchecked Sendable {
                         if had.record.visible != merged.visible || had.record.alive(kind) != merged.alive(kind) || said {
                             changed.append(merged)
                         }
-                    } else if merged.alive(kind) {
+                    } else if merged.alive(kind) || removals.contains(theirs.collection) {
                         changed.append(merged)
                     }
                 }

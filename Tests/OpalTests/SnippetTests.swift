@@ -127,4 +127,28 @@ struct SnippetTests {
         offers.forget(now: day.addingTimeInterval(6 * 86_400))
         #expect(offers.log.pastes.isEmpty)
     }
+
+    /// A paste past its week whose file couldn't be written then goes from
+    /// the disk at the next hour, not at the next launch.
+    @MainActor @Test func whatCouldNotBeForgottenOnDiskIsTriedAgain() throws {
+        let folder = MailSnippetTests.folder()
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("pastes.json")
+        let day = Date(timeIntervalSince1970: 1_790_000_000)
+        func disk() throws -> SnippetOffers.Log { try JSONDecoder().decode(SnippetOffers.Log.self, from: Data(contentsOf: file)) }
+        let offers = SnippetOffers(file: file, now: day)
+        _ = offers.count("words pasted now and then", now: day)
+        #expect(try disk().pastes.count == 1)
+        let later = day.addingTimeInterval(8 * 86_400)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+        offers.forget(now: later)
+        #expect(try offers.log.pastes.isEmpty && disk().pastes.count == 1, "a folder that can't be written")
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        offers.forget(now: later.addingTimeInterval(3600))
+        #expect(try disk().pastes.isEmpty)
+    }
 }

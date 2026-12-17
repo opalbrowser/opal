@@ -309,6 +309,14 @@ struct LocalNetworkPageTests {
         let web = await Self.view(); defer { web.stopLoading() }
         _ = web.load(URLRequest(url: URL(string: origin + "/tool?allowed")!))
         #expect(await Self.reached(app, "/allowed"))
+        // The list is one for every page, and what it lets through is only
+        // the allowed site's: another site's page still can't.
+        let other = try LocalNetworkFixture(); defer { other.stop() }
+        let elsewhere = try await Self.site(other)
+        other.route("/tool", .init("<script>fetch('\(app.root)/'+location.search.slice(1)).catch(()=>0)</script>"))
+        _ = web.load(URLRequest(url: URL(string: elsewhere + "/tool?other")!))
+        #expect(await Self.reached(other, "/tool?other"))
+        #expect(!(await Self.reached(app, "/other", seconds: 3)))
         LocalNetwork.forget(granted, .loopback)
         await withCheckedContinuation { c in LocalNetwork.whenSettled { c.resume() } }
         #expect(LocalNetwork.said(granted, .loopback) == nil)

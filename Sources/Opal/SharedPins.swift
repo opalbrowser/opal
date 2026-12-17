@@ -198,6 +198,18 @@ enum SharedPins {
         return Session.Shape(tabs: pins + first.tabs, front: front, pairs: pairs.isEmpty ? nil : pairs)
     }
 
+    /// The shared pins' file as a row of pins alone, none in front: one from
+    /// before tabs had ids is left out, a window having it under its own.
+    nonisolated static func pinned(_ row: Session.Shape) -> Session.Shape {
+        let at = row.tabs.indices.filter { row.tabs[$0].id != nil }
+        let to = Dictionary(uniqueKeysWithValues: at.enumerated().map { ($1, $0) })
+        let pairs = (row.pairs ?? []).compactMap { pair -> Session.Pair? in
+            guard let a = to[pair.first], let b = to[pair.second] else { return nil }
+            return Session.Pair(first: a, second: b, share: pair.share)
+        }
+        return Session.Shape(tabs: at.map { row.tabs[$0] }, front: nil, pairs: pairs)
+    }
+
     /// The pairs pinned as one in a row sync brought, by where each half
     /// stands among its pins (`unfolded`'s pins), for the shared pins' file.
     nonisolated static func pinPairs(_ shape: Session.Shape) -> [Session.Pair] {

@@ -21,7 +21,7 @@ struct UpstreamServicesTests {
         #expect(!SettingsPage.assistants.available)
         #expect(SettingsPage.general.available)
         let rows = Set(SettingsItem.all.filter { $0.page == .sync }.map(\.id))
-        #expect(rows == ["sync-icloud", "sync-now", "sync-what", "sync-delete"])
+        #expect(rows == ["sync-icloud", "sync-now", "sync-what", "sync-undo", "sync-delete"])
         #expect(!SyncCenter.shared.on || SyncCenter.shared.client == nil, "no line to upstream's server")
     }
 

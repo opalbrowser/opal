@@ -51,22 +51,21 @@ extension Bench {
         AgentDevices.named {
             guard allowed() else { answer(["error": "This context was cleared."]); return }
             let source = AgentDevices.source()
-            DispatchQueue.global(qos: .userInitiated).async {
-                guard allowed() else { DispatchQueue.main.async { answer(["error": "This context was cleared."]) }; return }
-                let elsewhere = AgentDevices.visits(source)
-                let text = (words?.isEmpty == false || site?.isEmpty == false || device?.isEmpty == false)
-                    ? AgentHistory.pages(matching: words, host: site, device: device, days: days ?? 365, elsewhere: elsewhere)
-                    : AgentHistory.sites(days: days ?? AgentHistory.window, elsewhere: elsewhere)
-                DispatchQueue.main.async {
-                    // Words: the threads they match lead, the pages after.
-                    guard words?.isEmpty == false, site?.isEmpty != false, device?.isEmpty != false else { return answer(["text": text]) }
-                    Task { @MainActor in
-                        guard allowed() else { answer(["error": "This task's permission expired."]); return }
-                        let threads = await AgentHistory.threads(when: nil, query: words, days: days ?? 30)
-                        guard allowed() else { answer(["error": "This task's permission expired."]); return }
-                        answer(["text": threads.hasSuffix("Nothing for that.") ? text : threads + "\n# Pages that match\n\n" + text])
-                    }
-                }
+            Task { @MainActor in
+                // Words: the threads they match lead, the pages after. The
+                // pages are read last, since what may be read of other
+                // browsers is asked again as they are told.
+                let lead = words?.isEmpty == false && site?.isEmpty != false && device?.isEmpty != false
+                let threads = lead ? await AgentHistory.threads(when: nil, query: words, days: days ?? 30) : "Nothing for that."
+                OtherHistory.answering(while: allowed, {
+                    let elsewhere = AgentDevices.visits(source)
+                    return (words?.isEmpty == false || site?.isEmpty == false || device?.isEmpty == false)
+                        ? AgentHistory.pages(matching: words, host: site, device: device, days: days ?? 365, elsewhere: elsewhere)
+                        : AgentHistory.sites(days: days ?? AgentHistory.window, elsewhere: elsewhere)
+                }, then: { text in
+                    guard let text else { return answer(["error": "This task's permission expired."]) }
+                    answer(["text": threads.hasSuffix("Nothing for that.") ? text : threads + "\n# Pages that match\n\n" + text])
+                })
             }
         }
     }

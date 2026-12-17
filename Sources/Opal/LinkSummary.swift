@@ -112,22 +112,26 @@ enum LinkSummary {
     @MainActor static var lastError = ""
 
     /// Snapshots, rather than token deltas: completed facts arrive one by
-    /// one. Without the Mac's model, or when it says nothing, the AI you
-    /// connected writes it (`cloud`, never for a private page). Failure
-    /// everywhere leaves the page's own words.
+    /// one. Without the Mac's model the AI you connected writes it (`cloud`,
+    /// never for a private page). A Mac with one sends the page nowhere,
+    /// even when its model says nothing of it: that is what
+    /// docs/privacy.md says. Failure leaves the page's own words.
     @MainActor
-    static func preview(_ page: Page, cloud: Bool, update: @escaping (Preview) -> Void) async {
+    static func preview(_ page: Page, cloud: Bool, onMac: Bool = FormModel.ready,
+                        mac: @MainActor (Page, @escaping (Preview) -> Void) async -> Void = LinkSummary.mac,
+                        ask: @MainActor (Page) async -> Preview? = LinkSummary.cloud,
+                        update: @escaping (Preview) -> Void) async {
         var said = false
         await mac(page) { preview in
             said = said || !preview.summary.isEmpty
             update(preview)
         }
-        guard !said, cloud, !Task.isCancelled, let preview = await Self.cloud(page), !Task.isCancelled else { return }
+        guard !onMac, !said, cloud, !Task.isCancelled, let preview = await ask(page), !Task.isCancelled else { return }
         update(preview)
     }
 
     @MainActor
-    private static func mac(_ page: Page, update: @escaping (Preview) -> Void) async {
+    static func mac(_ page: Page, update: @escaping (Preview) -> Void) async {
         #if canImport(FoundationModels)
         lastError = ""; lastWriter = ""
         if #available(macOS 26, *), FormModel.ready, !Task.isCancelled {

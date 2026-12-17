@@ -27,6 +27,8 @@ extension Bench {
         answer(["hits": hits.map { ["file": $0.file, "line": $0.line, "text": $0.text] }, "folder": Memory.folder.path])
     }
 
+    private static let otherProject = "that page is a project's memory: only the project's own chats use it, while its memory is on"
+
     func handleAgentMemoryRead(_ c: AgentCall) {
         guard c.browser.prefs.agentsRemember else { c.answer(["error": "the user has asked agents not to remember"]); return }
         let request = c.request
@@ -34,8 +36,10 @@ extension Bench {
         let agents = c.agents
         let session = c.session
         let name = request["file"] as? String ?? "MEMORY"
+        let project = agents.project(of: session)
+        guard Memory.open(name, to: project) else { answer(["error": Self.otherProject]); return }
         if let body = Memory.read(name, mail: agents.mailed(session)) { answer(["text": body]) }
-        else { answer(["text": "", "files": Memory.files(mail: agents.mailed(session))]) }
+        else { answer(["text": "", "files": Memory.files(mail: agents.mailed(session)).filter { Memory.open($0, to: project) }]) }
     }
 
     func handleAgentProfile(_ c: AgentCall) {
@@ -205,13 +209,22 @@ extension Bench {
         guard browser.prefs.agentsRemember else { answer(["error": "the user has asked agents not to remember"]); return }
         guard let known = agents.session(session), (known.state.live || known.remembering), ContextPrivacy.shared.current(known.memoryEpoch) else { answer(["error": "This task can no longer keep context."]); return }
         let admission = known.admission
-        if known.remembering, !(request["file"] as? String ?? "").hasPrefix("episodic/") {
-            answer(["error": "This extraction may only add to the episodic log."]); return
+        let file = request["file"] as? String ?? "memory"
+        let project = agents.project(of: session)
+        guard Memory.open(file, to: project) else { answer(["error": Self.otherProject]); return }
+        // A project's last turn is asked for the project's page
+        // (Agents.projectExtraction), any other for the day's.
+        if known.remembering {
+            if let project, project.memoryOn {
+                guard Memory.file(file) == Memory.projectFile(project.id) else { answer(["error": "This extraction may only add to \(project.memoryPage)."]); return }
+            } else if !file.hasPrefix("episodic/") {
+                answer(["error": "This extraction may only add to the episodic log."]); return
+            }
         }
         agents.touch(session, "remember")
         let trouble = ContextPrivacy.shared.transaction { () -> String? in
             guard admission.valid else { return "This context was cleared." }
-            return Memory.write(request["file"] as? String ?? "memory", text: request["text"] as? String ?? "", replacing: request["replacing"] as? String,
+            return Memory.write(file, text: request["text"] as? String ?? "", replacing: request["replacing"] as? String,
                                    mail: agents.mailed(session))
         }
         answer(trouble.map { ["error": $0] } ?? ["ok": true])

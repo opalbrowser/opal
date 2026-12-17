@@ -529,6 +529,8 @@ struct SettingsItem: Identifiable, Hashable {
                      words: "sync icloud now refresh update fetch send force manual round"),
         SettingsItem(id: "sync-what", page: .sync, title: "What Syncs",
                      words: "sync spaces tabs pins folders bookmarks settings custom icons routines", shown: { _ in SyncCenter.shared.on }),
+        SettingsItem(id: "sync-undo", page: .sync, title: "Undo Joining",
+                     words: "sync icloud undo joining go back before restore spaces tabs bookmarks", shown: { _ in SyncCenter.shared.canUndoJoining }),
         SettingsItem(id: "sync-delete", page: .sync, title: "Delete from iCloud",
                      words: "sync icloud delete erase remove data every mac", shown: { _ in SyncCenter.shared.on }),
 

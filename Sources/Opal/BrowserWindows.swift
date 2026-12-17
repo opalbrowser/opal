@@ -591,6 +591,7 @@ final class BrowserWindows: ObservableObject {
         quitting = true
         for state in fullscreen.values { state.prepareToQuit() }
         flushAll()
+        Bookmarks.settle()
         for browser in browsers { browser.suspendDownloadsForQuit() }
     }
 

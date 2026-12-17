@@ -736,6 +736,72 @@ enum SyncShapes {
         return Session.Shape(tabs: entries, front: placed, pairs: kept2.isEmpty ? nil : kept2)
     }
 
+    /// `shape`, a row from the records, with the tabs it has in no folder
+    /// back in the one this Mac filed them in, when the journal never held
+    /// that folder (`held`, removed ones too): made here while sync was
+    /// off. They go to the end of their part of the row, together.
+    static func filing(_ here: Session.Shape, in shape: Session.Shape, held: Set<String>) -> Session.Shape {
+        let order = Dictionary(here.tabs.enumerated().compactMap { at, tab in tab.id.map { ($0, at) } }, uniquingKeysWith: { a, _ in a })
+        var filed: [Int: Session.Entry] = [:]
+        for (at, entry) in shape.tabs.enumerated() where entry.pin == nil && entry.folder == nil {
+            guard let mine = entry.id.flatMap({ order[$0] }).map({ here.tabs[$0] }), mine.pin == nil, let folder = mine.folder, !held.contains(folder) else { continue }
+            var out = entry
+            out.kept = mine.kept
+            out.folder = folder
+            out.folderName = mine.folderName
+            out.folderOpen = mine.folderOpen
+            out.folderPath = mine.folderPath
+            out.folderSearch = mine.folderSearch
+            out.folderToday = mine.folderToday
+            out.folderOrdinaryToday = mine.folderOrdinaryToday
+            out.folderLinked = mine.folderLinked
+            out.folderLive = mine.folderLive
+            out.folderMark = mine.folderMark
+            out.folderColor = mine.folderColor
+            filed[at] = out
+        }
+        guard !filed.isEmpty else { return shape }
+        func part(_ entry: Session.Entry) -> Int { entry.pin != nil ? 0 : entry.kept == true ? 1 : 2 }
+        let last = filed.keys.sorted { order[filed[$0]!.id!]! < order[filed[$1]!.id!]! }
+        let sequence = (0...2).flatMap { one in
+            shape.tabs.indices.filter { filed[$0] == nil && part(shape.tabs[$0]) == one } + last.filter { part(filed[$0]!) == one }
+        }
+        let to = Dictionary(uniqueKeysWithValues: sequence.enumerated().map { ($1, $0) })
+        let pairs = (shape.pairs ?? []).compactMap { pair -> Session.Pair? in
+            guard let a = to[pair.first], let b = to[pair.second] else { return nil }
+            return Session.Pair(first: a, second: b, share: pair.share)
+        }
+        return Session.Shape(tabs: sequence.map { filed[$0] ?? shape.tabs[$0] }, front: shape.front.flatMap { $0 < 0 ? $0 : to[$0] }, pairs: pairs.isEmpty ? nil : pairs)
+    }
+
+    /// `shape`, a row from the records, with the tabs only this Mac has put
+    /// back: those of `here`, the row as its file has it, whose records the
+    /// journal never held (`held`), and those from before tabs had ids. No
+    /// other device could have closed them. Each goes to the end of its
+    /// part of the row, pins, kept or today's, and two that were a pair
+    /// stay one.
+    static func keeping(_ here: Session.Shape, in shape: Session.Shape, held: Set<String>) -> Session.Shape {
+        let shown = Set(shape.tabs.compactMap(\.id))
+        let own = here.tabs.indices.filter { at in here.tabs[at].id.map { !held.contains($0) && !shown.contains($0) } ?? true }
+        guard !own.isEmpty else { return shape }
+        func part(_ entry: Session.Entry) -> Int { entry.pin != nil ? 0 : entry.kept == true ? 1 : 2 }
+        var tabs: [Session.Entry] = [], came: [Int: Int] = [:], kept: [Int: Int] = [:]
+        for one in 0...2 {
+            for at in shape.tabs.indices where part(shape.tabs[at]) == one { came[at] = tabs.count; tabs.append(shape.tabs[at]) }
+            for at in own where part(here.tabs[at]) == one { kept[at] = tabs.count; tabs.append(here.tabs[at]) }
+        }
+        func moved(_ pairs: [Session.Pair]?, _ to: [Int: Int]) -> [Session.Pair] {
+            (pairs ?? []).compactMap { pair in
+                guard let a = to[pair.first], let b = to[pair.second] else { return nil }
+                return Session.Pair(first: a, second: b, share: pair.share)
+            }
+        }
+        let pairs = moved(shape.pairs, came) + moved(here.pairs, kept)
+        // In front here, and only here: it stays so.
+        let front = shape.front.flatMap { $0 < 0 ? $0 : came[$0] } ?? here.front.flatMap { kept[$0] }
+        return Session.Shape(tabs: tabs, front: front, pairs: pairs.isEmpty ? nil : pairs)
+    }
+
     // MARK: Bookmarks
 
     static func bookmarks(_ tree: [Bookmark], orders previous: [String: String]) -> Collection {
@@ -762,6 +828,67 @@ enum SyncShapes {
                             added: value.added.map(Date.init(timeIntervalSince1970:)), space: value.space.flatMap(UUID.init(uuidString:)), importKey: value.importKey)
         }
         return RecordShapes.bookmarks(from: records).compactMap(mark)
+    }
+
+    /// `tree`, the bookmarks from the records, with those only this Mac has
+    /// put back: the ones of `here` whose records the journal never held
+    /// (`held`, removed ones too). Nobody else could have removed them, and
+    /// the next flush tells the journal of them. Each stays in its folder,
+    /// after the one it stood after, or at the top level when the folder
+    /// was removed elsewhere.
+    static func keeping(_ here: [Bookmark], in tree: [Bookmark], held: Set<String>) -> [Bookmark] {
+        func ids(_ marks: [Bookmark]) -> Set<UUID> { marks.reduce(into: []) { $0.formUnion([$1.id]); $0.formUnion(ids($1.children ?? [])) } }
+        let there = ids(tree)
+        /// What of these is this Mac's alone, a folder with its own in it.
+        func own(_ mark: Bookmark) -> Bookmark? {
+            guard !there.contains(mark.id), !held.contains(mark.id.uuidString) else { return nil }
+            var mark = mark
+            mark.children = mark.children.map { $0.compactMap(own) }
+            return mark
+        }
+        var out = tree
+        func put(_ mark: Bookmark, after: UUID?, in level: inout [Bookmark]) {
+            let at = after.flatMap { id in level.firstIndex { $0.id == id } }.map { $0 + 1 } ?? level.count
+            level.insert(mark, at: at)
+        }
+        func put(_ mark: Bookmark, after: UUID?, under parent: UUID, in level: inout [Bookmark]) -> Bool {
+            for at in level.indices {
+                if level[at].id == parent {
+                    guard level[at].isFolder else { return false }
+                    var inside = level[at].children ?? []
+                    put(mark, after: after, in: &inside)
+                    level[at].children = inside
+                    return true
+                }
+                if var inside = level[at].children, put(mark, after: after, under: parent, in: &inside) {
+                    level[at].children = inside
+                    return true
+                }
+            }
+            return false
+        }
+        func walk(_ level: [Bookmark], under parent: UUID?) {
+            var before: UUID?
+            for mark in level {
+                if let mine = own(mark) {
+                    if parent == nil || !put(mine, after: before, under: parent!, in: &out) { put(mine, after: parent == nil ? before : nil, in: &out) }
+                    stray(mark.children ?? [])
+                } else {
+                    walk(mark.children ?? [], under: there.contains(mark.id) ? mark.id : nil)
+                }
+                before = mark.id
+            }
+        }
+        /// One the records hold standing in a folder only this Mac has, at
+        /// any depth, is where the records say, and what is this Mac's
+        /// under it goes there.
+        func stray(_ level: [Bookmark]) {
+            for mark in level {
+                if own(mark) != nil { stray(mark.children ?? []) } else { walk(mark.children ?? [], under: there.contains(mark.id) ? mark.id : nil) }
+            }
+        }
+        walk(here, under: nil)
+        return out
     }
 
     // MARK: Settings

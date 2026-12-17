@@ -120,11 +120,16 @@ final class Routines: ObservableObject {
     /// The routines as sync says they are now (SyncShapes.routines): what
     /// each is and which Mac runs it from there, how its runs went from
     /// here. One new here waits a full period before its first run, as one
-    /// made here does.
-    func adopt(_ list: [Routine]) {
+    /// made here does. `held`: every routine sync's journal has, removed
+    /// ones too. One here it never had was never anywhere else, and stays.
+    /// Nil: the list is all there is (a snapshot put back).
+    func adopt(_ list: [Routine], held: Set<String>? = nil) {
         let mine = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         // A plugin's routines are this Mac's own (SyncShapes.routines).
         let plugins = all.filter { $0.id.hasPrefix(SyncShapes.pluginRoutines) }
+        let own = held.map { held in
+            all.filter { one in !one.id.hasPrefix(SyncShapes.pluginRoutines) && !held.contains(one.id) && !list.contains { $0.id == one.id } }
+        } ?? []
         let fresh = list.filter { !$0.id.hasPrefix(SyncShapes.pluginRoutines) }.map { routine -> Routine in
             var routine = routine
             if let here = mine[routine.id] {
@@ -144,7 +149,7 @@ final class Routines: ObservableObject {
                 routine.last = Date()
             }
             return routine
-        } + plugins
+        } + own + plugins
         guard fresh != all else { return }
         all = fresh
         save()

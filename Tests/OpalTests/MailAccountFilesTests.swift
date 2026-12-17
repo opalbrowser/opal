@@ -175,6 +175,94 @@ struct MailAccountFilesTests {
         #expect(store.allOps().allSatisfy { !store.take($0.seq) })
     }
 
+    /// The accounts whose server was asked for when `opal mail flush` ran
+    /// over these: one with nothing it may do never gets that far.
+    private func flushed(_ accounts: [String]) async -> [String] {
+        let asked = Asked()
+        await MailLater.flush(accounts.map { ($0, MailStore(file: MailStore.file(for: $0))) }, waking: false, provider: { asked.add($0); return nil })
+        return asked.names
+    }
+
+    private final class Asked: @unchecked Sendable {
+        private let lock = NSLock()
+        private var list: [String] = []
+        var names: [String] { lock.withLock { list } }
+        func add(_ name: String) { lock.withLock { list.append(name) } }
+    }
+
+    /// The other account disconnected before what waited could be dropped:
+    /// its mail is not sent by the one left, at the next launch or any
+    /// later one, in Opal or in the flush that runs with Opal closed.
+    @Test(arguments: ["still busy", "free"]) func anotherAccountsMailWaitsForGoodOnceItIsGone(then: String) async throws {
+        let was = Store.settings.stringArray(forKey: "mail.accounts"), waited = MailStore.wait
+        defer { tidy(was); MailStore.wait = waited; MailStore.launchAgainForTesting() }
+        MailStore.wait = 0.2
+        let owner = "\(mark)-i@mail.test", other = "\(mark)_i@mail.test", name = "\(mark)_i@mail.test"
+        Store.settings.set([owner, other], forKey: "mail.accounts")
+        try old(name, me: owner)
+        var busy = SQLiteConnection(path: mail.appendingPathComponent(name + ".sqlite").path)
+        try #require(busy?.exec("BEGIN IMMEDIATE") == true)
+        _ = MailStore.file(for: owner)
+        _ = MailStore.file(for: other)
+        // Disconnected, as MailCenter does it, and Opal opened again.
+        Store.settings.set([owner], forKey: "mail.accounts")
+        MailStore.forgetOld(other)
+        MailStore.launchAgainForTesting()
+        if then == "free" { busy?.exec("ROLLBACK") }
+        #expect(await flushed([owner]).isEmpty, "nothing reaches a server")
+        do {
+            let store = MailStore(file: MailStore.file(for: owner))
+            #expect(store.draft("new:kept")?.body == "The words", "what was written stays")
+            #expect(store.dueOps().isEmpty && store.allOps().allSatisfy { !store.take($0.seq) })
+        }
+        busy?.exec("ROLLBACK")
+        busy = nil
+        // Free at last: dropped, moved, and the owner's own go out again.
+        MailStore.launchAgainForTesting()
+        let moved = MailStore.file(for: owner)
+        #expect(moved.lastPathComponent == MailStore.name(of: owner) + ".sqlite")
+        let store = MailStore(file: moved)
+        #expect(store.allOps().isEmpty && store.draft("new:kept")?.body == "The words")
+        store.queueOp(.trash, thread: "t2")
+        #expect(store.dueOps().map(\.thread) == ["t2"])
+        #expect(await flushed([owner]) == [owner])
+        let left = try FileManager.default.contentsOfDirectory(atPath: mail.path).filter { $0.hasPrefix(name) }
+        #expect(left.isEmpty, "\(left)")
+    }
+
+    /// Only the one being disconnected ever asked for its files, and the
+    /// owner opens them at the next launch, alone on the list.
+    @Test func theOwnerOpeningLaterStillSendsNothing() async throws {
+        let was = Store.settings.stringArray(forKey: "mail.accounts")
+        defer { tidy(was); MailStore.launchAgainForTesting() }
+        let owner = "\(mark)-j@mail.test", other = "\(mark)_j@mail.test", name = "\(mark)_j@mail.test"
+        Store.settings.set([owner, other], forKey: "mail.accounts")
+        try old(name, me: owner)
+        _ = MailStore.file(for: other)
+        Store.settings.set([owner], forKey: "mail.accounts")
+        MailStore.forgetOld(other)
+        MailStore.launchAgainForTesting()
+        #expect(await flushed([owner]).isEmpty)
+        let store = MailStore(file: MailStore.file(for: owner))
+        #expect(store.allOps().isEmpty && store.draft("new:kept")?.body == "The words")
+    }
+
+    /// Two had it and it doesn't say whose it is: the one left alone on the
+    /// list is not given it for that.
+    @Test func aSharedFileOfNobodysIsNotTheLastOnesEither() throws {
+        let was = Store.settings.stringArray(forKey: "mail.accounts")
+        defer { tidy(was); MailStore.launchAgainForTesting() }
+        let one = "\(mark)-k@mail.test", other = "\(mark)_k@mail.test", name = "\(mark)_k@mail.test"
+        Store.settings.set([one, other], forKey: "mail.accounts")
+        try old(name, me: nil)
+        _ = MailStore.file(for: other)
+        Store.settings.set([one], forKey: "mail.accounts")
+        MailStore.forgetOld(other)
+        MailStore.launchAgainForTesting()
+        #expect(MailStore(file: MailStore.file(for: one)).draft("new:kept") == nil)
+        #expect(there(mail.appendingPathComponent(name + ".sqlite").path), "never thrown away")
+    }
+
     /// The old file couldn't be read once, and its owner started with an
     /// empty one: the next launch gives it its own, unless it wrote in the
     /// new one since.
