@@ -345,7 +345,7 @@ struct ExtensionNativeTests {
 
     @MainActor @Test func theRowSaysWhyForICloudPasswords() {
         let icloud = "pejdijmoenmkgeppbflobdenhhabjlaj", other = "nngceckbapebfimnlniiiahkandclblb"
-        #expect(ExtensionDetail.stoppedLine(icloud, waitsOnApple: true).contains("Apple's approval"))
+        #expect(ExtensionDetail.stoppedLine(icloud, waitsOnApple: true).contains("Apple's helper won't run here"))
         #expect(ExtensionDetail.stoppedNote(icloud, waitsOnApple: true).contains("Passwords app"))
         // Signed with the entitlement, or another extension: only what happened.
         #expect(ExtensionDetail.stoppedLine(icloud, waitsOnApple: false) == "macOS stopped the app it talks to.")

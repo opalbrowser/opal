@@ -3,7 +3,8 @@ import Foundation
 // A site asks for a passkey in a build that can't do them.
 //
 // Without Apple's browser entitlement (com.apple.developer.web-browser.
-// public-key-credential, asked for and not yet granted) a WKWebView gets no
+// public-key-credential, which Apple grants only to an organization's
+// developer account, and Opal's is a person's) a WKWebView gets no
 // passkeys at all, and sites say so in their own words, words about some
 // other browser or device: GitHub's "Webauthn isn't supported", Google's
 // "Bluetooth is not on". The corner says once what is going on, and what to
@@ -15,14 +16,16 @@ import Foundation
 // message. Looking happens on pages of every kind, so that one counts only on
 // the few sign-in pages where a passkey is the step being asked for.
 struct PasskeyHint {
-    /// Within the corner's one line (Notice.longest): the longer "Passkeys
-    /// come to Opal once Apple approves it" was cut in the middle.
-    static let words = "Passkeys await Apple. Sign in another way"
+    /// Within the corner's one line: the longer "Passkeys come to Opal once
+    /// Apple approves it" was cut in the middle. No promise of Apple's
+    /// approval: none is coming (docs/opal-roadmap.md, F6). With a password
+    /// manager's extension on, the notice isn't said at all.
+    static let words = "No passkeys here. Sign in another way"
 
     /// A password is X's alternative, not a second factor already past it.
     static func words(at url: URL?) -> String {
         guard let url, url.host()?.lowercased() == "x.com", signsIn(url) else { return words }
-        return "Passkeys await Apple. Use your password"
+        return "No passkeys here. Use your password"
     }
     static let mark = "key"
     /// Two sentences: read before it goes.

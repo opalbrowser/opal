@@ -1906,7 +1906,7 @@ final class Extensions: NSObject, ObservableObject {
     /// confirms the app link, not its vault state or a successful fill.
     @Published private(set) var onePasswordAnswered: Set<String> = []
     /// Extensions whose app on this Mac macOS killed as Opal started it:
-    /// iCloud Passwords' helper, until Apple approves Opal. Their row in
+    /// iCloud Passwords' helper, which runs only in browsers Apple approved. Their row in
     /// Settings says so (ExtensionDetail.stoppedLine).
     @Published private(set) var stoppedByMacOS: Set<String> = []
 

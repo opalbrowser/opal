@@ -643,9 +643,10 @@ struct ExtensionDetail: View {
 
     /// Apple's helper for iCloud Passwords runs only for a browser with
     /// Apple's web browser entitlement, or one on Apple's list; Opal has
-    /// neither until Apple grants the entitlement passkeys wait on too
-    /// (docs/evidence/icloud-passwords-2026-10-08.md). Signed with it, the
-    /// reason is something else, and only what happened is said.
+    /// neither, and Apple grants the entitlement only to an organization's
+    /// developer account (docs/evidence/icloud-passwords-2026-10-08.md,
+    /// docs/opal-roadmap.md F6). Signed with it, the reason is something
+    /// else, and only what happened is said.
     static let waitsOnApple = !Preferences.entitledToPasskeys
 
     static func iCloudWaiting(_ id: String, waitsOnApple: Bool = waitsOnApple) -> Bool {
@@ -663,18 +664,18 @@ struct ExtensionDetail: View {
 
     /// Under its name in the popover its button opens instead of its popup
     /// while it waits on Apple (ExtensionWithheld); the note follows.
-    static let waitingTitle = "Can't connect in Opal yet"
+    static let waitingTitle = "Can't connect in Opal"
 
     /// Two lines, each whole in the name's column.
     static func stoppedLine(_ id: String, waitsOnApple: Bool = waitsOnApple) -> String {
         iCloudWaiting(id, waitsOnApple: waitsOnApple)
-            ? "Can't connect in Opal yet.\nIts helper needs Apple's approval."
+            ? "Can't connect in Opal.\nApple's helper won't run here."
             : "macOS stopped the app it talks to."
     }
 
     static func stoppedNote(_ id: String, waitsOnApple: Bool = waitsOnApple) -> String {
         iCloudWaiting(id, waitsOnApple: waitsOnApple)
-            ? "macOS stops Apple's iCloud Passwords helper as soon as Opal starts it: it runs only in browsers Apple has approved. Opal has applied, as for passkeys, and an update turns it on. Until then your iCloud passwords are in Safari and the Passwords app."
+            ? "macOS stops Apple's iCloud Passwords helper as soon as Opal starts it: it runs only in browsers Apple has approved, and Opal isn't one. Your iCloud passwords are in Safari and the Passwords app. In Opal, use its own passwords or another password manager's extension."
             : "macOS stopped the app on this Mac that this extension talks to as Opal started it. Opal tries again after a restart."
     }
 

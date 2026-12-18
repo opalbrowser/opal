@@ -65,7 +65,7 @@ struct PasskeyHintTests {
             #expect(hint.say(.look, at: url, entitled: false))
             #expect(!hint.say(.request, at: url, entitled: false))
             #expect(hint.state.told == ["x.com"])
-            #expect(PasskeyHint.words(at: url) == "Passkeys await Apple. Use your password")
+            #expect(PasskeyHint.words(at: url) == "No passkeys here. Use your password")
         }
     }
 
@@ -86,7 +86,7 @@ struct PasskeyHintTests {
                         "https://x.com.example.test/i/flow/login"] {
             #expect(PasskeyHint.words(at: URL(string: address)) == PasskeyHint.words)
         }
-        #expect(PasskeyHint.words(at: nil) == "Passkeys await Apple. Sign in another way")
+        #expect(PasskeyHint.words(at: nil) == "No passkeys here. Sign in another way")
     }
 
     @Test func sayItShort() {

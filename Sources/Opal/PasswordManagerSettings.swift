@@ -362,7 +362,7 @@ struct ConnectManagersPage: View {
         let selectable = PasswordManagers.selectable(id)
         let added = PasswordManagers.installed(id) != nil
         let trouble = addTrouble(id)
-        let detail = !selectable ? "Needs Apple's approval for Opal"
+        let detail = !selectable ? "Not available in Opal"
             : managers.adding == id ? "Adding its extension…"
             : trouble ?? (added ? "Extension in Opal" : "Adds its extension to Opal")
         return HStack(spacing: 10) {

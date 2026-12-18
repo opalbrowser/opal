@@ -765,7 +765,7 @@ struct PasswordsPage: View {
                     .disabled(!offer.enabled).settingsAnchor("save-passwords")
                 SettingsSwitch("Fill in passwords", isOn: $prefs.fillsPasswords).settingsAnchor("fill")
                 SettingsSwitch("Ask for \(Vault.proof) before filling", isOn: $prefs.provesToFill).settingsAnchor("prove")
-                // Off and still until Apple grants the browser passkeys entitlement:
+                // Off and still without Apple's browser passkeys entitlement:
                 // a switch that reads on but can't work looks broken.
                 SettingsSwitch("Offer passkeys", isOn: prefs.passkeysPossible ? $prefs.passkeys : .constant(false))
                     .disabled(!prefs.passkeysPossible)
@@ -804,7 +804,7 @@ struct PasswordsPage: View {
             saving = "\(owner.name) fills and saves passwords on pages while its extension is on."
         }
         let passkeys = !prefs.passkeysPossible
-            ? "Passkeys are not yet available in Opal."
+            ? "Passkeys work through a password manager's extension."
             : Passkeys.access == .denied
             ? "Allow passkeys in System Settings › Privacy & Security › Passkeys Access for Web Browsers."
             : "Passkeys use Touch ID, iCloud, a phone nearby or a security key."
