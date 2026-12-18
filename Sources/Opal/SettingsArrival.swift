@@ -5,8 +5,23 @@ import SwiftUI
 /// It scrolls only when the window is too short for it.
 struct ArrivalFrame<Content: View>: View {
     @ViewBuilder let content: Content
+    @Environment(\.settingsPlace) private var place
 
     var body: some View {
+        // Leading a tab's page, over its sections: as tall as it is, in the
+        // tab's own scroll.
+        if case .tab = place {
+            content
+                .multilineTextAlignment(.center)
+                .padding(24)
+                .frame(maxWidth: .infinity)
+                .font(.system(size: 13))
+        } else {
+            framed
+        }
+    }
+
+    private var framed: some View {
         GeometryReader { proxy in
             ThreadScrollView {
                 content

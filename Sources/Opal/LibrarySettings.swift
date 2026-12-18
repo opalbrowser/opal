@@ -91,24 +91,27 @@ enum LibrarySettings {
 
     // MARK: - what the header shows
 
-    /// The page's one switch, or nil where it has none to show: Agents'
+    /// A page's one switch, or nil where it has none to show: Agents'
     /// only once there is one to pause, Mail's once there is mail.
-    static func master(_ model: SettingsModel, _ prefs: Preferences?) -> (title: String, key: ReferenceWritableKeyPath<Preferences, Bool>)? {
-        guard prefs != nil, !ownTools(model), let about = model.page.master else { return nil }
-        if model.page == .spaces, model.opened == SpacePlace.new { return nil }
-        if model.page.top == .ai, AgentSetupModel.shared.arriving { return nil }
-        if model.page == .mail, MailArrival.shows { return nil }
+    static func master(_ page: SettingsPage, _ model: SettingsModel, _ prefs: Preferences?) -> (title: String, key: ReferenceWritableKeyPath<Preferences, Bool>)? {
+        guard prefs != nil, let about = page.master else { return nil }
+        if page == .spaces, model.sheet == .spaces, model.opened == SpacePlace.new { return nil }
+        if page.top == .ai, AgentSetupModel.shared.arriving { return nil }
+        if page == .mail, MailArrival.shows { return nil }
         return about
     }
 
-    /// The pages with tools of their own in the header, and no hero.
+    /// The tab with tools of its own in the header.
     static func ownTools(_ model: SettingsModel) -> Bool {
-        model.page == .shortcuts || model.page == .engine || (model.page == .extensions && PageEngineFactory.chromiumEnabled)
+        model.tab == .shortcuts
     }
+
+    /// The tabs the narrow window's menu offers, as the list does.
+    static func menuTabs() -> [SettingsTab] { SettingsTab.shown }
 
     /// Extensions' Import and Add, over its list.
     static func extensionTools(_ model: SettingsModel, _ browser: Browser?) -> (shown: Bool, canImport: Bool, busy: Bool) {
-        guard model.page == .extensions, model.opened == nil, PageEngineFactory.chromiumEnabled, let browser,
+        guard model.sheet == .extensions, model.opened == nil, PageEngineFactory.chromiumEnabled, let browser,
               #available(macOS 15.4, *) else { return (false, false, false) }
         let native = ChromiumExtensions.of(browser)
         return (true, native.canImportWebKitList(browser), native.busy)
@@ -154,7 +157,7 @@ enum LibrarySettings {
             "searching": field != nil, "focused": field?.currentEditor() != nil,
             "noFocusRing": field?.focusRingType == NSFocusRingType.none, "fieldAttached": field?.window != nil,
         ]
-        if model.page == .engine {
+        if model.sheet == .engine {
             state["adding"] = EngineSiteEditing.shared.draft != nil
         } else {
             state["title"] = LibrarySettingsFilters.title(model.shortcutFilters)
@@ -225,9 +228,9 @@ private struct LibrarySettingsPicker: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Picker("Page", selection: Binding(get: { model.page.top }, set: { model.pick(.page($0)) })) {
-                ForEach(SettingsPage.sidebar, id: \.self) { page in
-                    Text(page.title).tag(page)
+            Picker("Page", selection: Binding(get: { model.tab }, set: { model.go($0.first) })) {
+                ForEach(LibrarySettings.menuTabs()) { tab in
+                    Text(tab.title).tag(tab)
                 }
             }
             .pickerStyle(.menu)
@@ -247,8 +250,7 @@ private struct LibrarySettingsPicker: View {
 
 // MARK: - the header
 
-/// Over the page: back and forward, the page's name once its hero has gone
-/// under, the page's own tools, and its switch at the page's edge.
+/// Over the page: back and forward, the tab's name, and the tab's own tools.
 private struct LibrarySettingsHeader: View {
     let browser: Browser
     @ObservedObject var prefs: Preferences
@@ -263,23 +265,13 @@ private struct LibrarySettingsHeader: View {
                 step("chevron.left", "Back", -1, model.canGoBack)
                 step("chevron.right", "Forward", 1, model.canGoForward)
             }
-            let said = model.page == .extensions && LibrarySettings.ownTools(model) ? model.page.title : head.title
-            Text(said ?? "")
+            Text(model.tab.title)
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Palette.ink)
                 .lineLimit(1)
-                .opacity(said == nil ? 0 : 1)
-                .animation(Motion.quick, value: said == nil)
-                .accessibilityHidden(said == nil)
+                .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
-            tools
-            if let about = LibrarySettings.master(model, prefs) {
-                Toggle(SettingsWords.text(about.title), isOn: Binding(get: { prefs[keyPath: about.key] }, set: { prefs[keyPath: about.key] = $0 }))
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .labelsHidden()
-                    .keyTip(SettingsWords.text(about.title))
-            }
+            if LibrarySettings.ownTools(model) { SettingsPageTools(page: .shortcuts, browser: browser, model: model) }
         }
         .padding(.leading, 12)
         .padding(.trailing, LibrarySettings.edge)
@@ -294,9 +286,17 @@ private struct LibrarySettingsHeader: View {
             .accessibilityLabel(title)
             .keyTip(title)
     }
+}
 
-    @ViewBuilder private var tools: some View {
-        switch model.page {
+/// A page's own tools: Shortcuts' in the header over its tab, Engines' and
+/// Extensions' in the bar of their sheet.
+struct SettingsPageTools: View {
+    let page: SettingsPage
+    let browser: Browser
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        switch page {
         case .shortcuts:
             LibrarySettingsToolSearch(text: Binding(get: { model.shortcutFilters.search }, set: { model.shortcutFilters.search = $0 }),
                                       prompt: "Search by name or alias")

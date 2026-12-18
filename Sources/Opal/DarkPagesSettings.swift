@@ -19,7 +19,7 @@ struct DarkPagesSettings: View {
                 Button("Customize\u{2026}") { sheet = true }.settingsButton()
             }
         }
-        .settingsAnchor("dark-pages")
+        .settingsPicture(.darkPages).settingsAnchor("dark-pages")
         .sheet(isPresented: $sheet) { DarkPagesSheet(prefs: prefs) { sheet = false } }
         // The bench's way in, for a picture of the sheet where it shows.
         .onReceive(NotificationCenter.default.publisher(for: DarkPagesSettings.open)) { _ in sheet = true }

@@ -13,7 +13,7 @@ struct WhileYouBrowsePage: View {
         PageHero(page: .whileYouBrowse)
         Section {
             row("Tidy tabs", "Requires Apple Intelligence or a connected model (Claude or Codex).", $prefs.tidyTabs)
-                .settingsAnchor("tidy-tabs")
+                .settingsPicture(.tidyTabs).settingsAnchor("tidy-tabs")
             if prefs.tidyTabs {
                 TidySendsRow()
                     .settingsAnchor("tidy-sends")
@@ -25,9 +25,9 @@ struct WhileYouBrowsePage: View {
             row("Tidy downloads", "Rename downloads based on their content.", $prefs.tidyDownloads)
                 .settingsAnchor("tidy-downloads")
             keyed("Instant links", before: "", keys: "⇧↩", after: "opens the top search result.", $prefs.instantLinks)
-                .settingsAnchor("ai-instant-links")
+                .settingsPicture(.instantLinks).settingsAnchor("ai-instant-links")
             keyed("Link previews", before: "Hold", keys: "⇧", after: "while hovering over a link to preview it.", $prefs.linkPreviews)
-                .settingsAnchor("ai-link-previews")
+                .settingsPicture(.linkPreviews).settingsAnchor("ai-link-previews")
         } footer: {
             if !FormModel.ready {
                 SettingsNote("Requires Apple Intelligence on this Mac.")

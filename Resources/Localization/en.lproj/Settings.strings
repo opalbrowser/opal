@@ -1,6 +1,15 @@
 /* Native Settings table. Missing entries keep the English text. */
+"%@ account" = "%@ account";
+"%@ accounts" = "%@ accounts";
 "%@ bookmarks" = "%@ bookmarks";
+"%@ boost" = "%@ boost";
+"%@ boosts" = "%@ boosts";
+"%@ installed" = "%@ installed";
 "%@ passwords" = "%@ passwords";
+"%@ site" = "%@ site";
+"%@ sites" = "%@ sites";
+"%@ space" = "%@ space";
+"%@ spaces" = "%@ spaces";
 "%ld cards" = "%ld cards";
 ", " = ", ";
 ", its tabs and sign-ins" = ", its tabs and sign-ins";
@@ -42,6 +51,7 @@
 "Autofill" = "Autofill";
 "Automatic" = "Automatic";
 "Automatically send crash reports" = "Automatically send crash reports";
+"Back" = "Back";
 "Best Friend" = "Best Friend";
 "Block ads and trackers" = "Block ads and trackers";
 "Block tracking pixels" = "Block tracking pixels";
@@ -62,6 +72,7 @@
 "Bring passwords in" = "Bring passwords in";
 "Bring tabs in" = "Bring tabs in";
 "Bringing in from %@…" = "Bringing in from %@…";
+"Browsing" = "Browsing";
 "Built-in skills" = "Built-in skills";
 "Buttons on Sites" = "Buttons on Sites";
 "Cache" = "Cache";
@@ -84,6 +95,9 @@
 "Clear history" = "Clear history";
 "Close" = "Close";
 "Keyboard shortcut" = "Keyboard shortcut";
+"Mail Accounts" = "Mail Accounts";
+"Open %@" = "Open %@";
+"Open…" = "Open…";
 "Overwrite" = "Overwrite";
 "Close agent tabs" = "Close agent tabs";
 "Archive tabs you haven't opened in" = "Archive tabs you haven't opened in";

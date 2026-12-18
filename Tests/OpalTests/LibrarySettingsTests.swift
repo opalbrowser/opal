@@ -180,13 +180,16 @@ extension LibraryTests {
                 let browser = browsers[0]
                 browser.openSettings(.spaces)
                 let model = try #require(SettingsWindow.shared.model)
-                #expect(LibrarySettings.master(model, browser.prefs)?.title == "Spaces")
+                #expect(model.sheet == .spaces)
+                #expect(LibrarySettings.master(.spaces, model, browser.prefs)?.title == "Spaces")
+                model.open(space: SpacePlace.new)
+                #expect(LibrarySettings.master(.spaces, model, browser.prefs) == nil)
                 model.go(.general)
-                #expect(LibrarySettings.master(model, browser.prefs) == nil)
+                #expect(LibrarySettings.master(.general, model, browser.prefs) == nil)
+                #expect(!LibrarySettings.ownTools(model))
                 model.go(.shortcuts)
                 #expect(LibrarySettings.ownTools(model))
-                #expect(LibrarySettings.master(model, browser.prefs) == nil)
-                #expect(LibrarySettings.master(model, nil) == nil)
+                #expect(LibrarySettings.master(.spaces, model, nil) == nil)
             }
         }
     }

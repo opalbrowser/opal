@@ -17,7 +17,7 @@ struct UpstreamServicesTests {
     /// account on it; the Assistants host stays out.
     @Test func settingsLeavesOutTheAssistantsHostAndSyncIsICloudsOwn() {
         #expect(SettingsPage.sync.available)
-        #expect(SettingsPage.sidebar.contains(.sync))
+        #expect(SettingsPage.sync.tab.available && SettingsTab.shown.contains(.sync))
         #expect(!SettingsPage.assistants.available)
         #expect(SettingsPage.general.available)
         let rows = Set(SettingsItem.all.filter { $0.page == .sync }.map(\.id))

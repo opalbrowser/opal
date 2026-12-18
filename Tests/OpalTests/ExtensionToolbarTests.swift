@@ -30,7 +30,7 @@ struct ExtensionToolbarTests {
         #expect(imported == 1)
         let add = try #require(items.last)
         #expect(NSApp.sendAction(try #require(add.action), to: add.target, from: add))
-        #expect(model.page == .extensions)
+        #expect(model.sheet == .extensions)
         #expect(model.opened == "+add")
     }
 
@@ -57,14 +57,13 @@ struct ExtensionToolbarTests {
             await adding.land(ids, model)
             #expect(adding.phase == .idle)
             #expect(adding.landedNames.isEmpty)
-            #expect(model.page == .extensions)
+            #expect(model.sheet == .extensions)
             #expect(model.opened == (ids.count == 1 ? ids[0] : nil))
             if ids.count == 1 {
-                model.travel(-1)
+                // Back in the sheet is the list: the adding steps are gone.
+                model.sheetBack()
                 #expect(model.opened == nil)
-                #expect(!model.canGoBack)
-                model.travel(1)
-                #expect(model.opened == ids[0])
+                #expect(!model.canSheetBack)
             }
         }
     }

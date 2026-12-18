@@ -12,10 +12,13 @@ import UniformTypeIdentifiers
 struct SyncPage: View {
     @ObservedObject var model: SettingsModel
     @ObservedObject var sync = SyncCenter.shared
+    @Environment(\.settingsPlace) private var place
+    /// The step open in the sheet; on the tab the page is only its rows.
+    private var opened: String? { if case .tab = place { nil } else { model.opened } }
 
     var body: some View {
         Group {
-            switch model.opened {
+            switch opened {
             case SyncPlace.what: SyncWhatPage()
             case SyncPlace.off: SyncOffPage(model: model)
             default: home

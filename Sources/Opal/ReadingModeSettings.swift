@@ -220,6 +220,6 @@ struct ReadingModeRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint("Opens Reading Mode")
-        .settingsAnchor("reading-mode")
+        .settingsPicture(.readingMode).settingsAnchor("reading-mode")
     }
 }

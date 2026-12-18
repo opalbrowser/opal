@@ -389,7 +389,7 @@ final class NativeControl {
             return ("setting:" + setting.id, setting.read(browser.prefs))
         }
         switch action {
-        case "settings.open": return ("settings-page", .object(["visible": .bool(SettingsWindow.shared.window?.isVisible == true), "page": .string(SettingsWindow.shared.page.rawValue)]))
+        case "settings.open": return ("settings-page", .object(["visible": .bool(SettingsWindow.shared.window?.isVisible == true), "page": .string(SettingsWindow.shared.front.rawValue)]))
         case "space.create": return ("spaces", .object(["enabled": .bool(browser.prefs.usesSpaces), "spaces": .array(browser.spaces.map { versionedSpaceState($0, browser: browser) }), "layout": .string(changes.version("layout:" + windowID(browser), .null))]))
         case "space.switch": return ("active-space", .string(browser.spaceID.uuidString))
         case "space.rename", "space.set_appearance": return ("space:" + target, spaceState(try space(target, browser: browser), browser: browser))
@@ -532,7 +532,7 @@ final class NativeControl {
                               },
                               "note": "Folders update with their space's sign-ins while that space is open. Change one of another space after space.switch."] as [String: Any]
         out["surface"] = SettingsWindow.shared.window?.isVisible == true ? "settings" : browser.inMail ? "mail" : "website"
-        if SettingsWindow.shared.window?.isVisible == true { out["settingsPage"] = SettingsWindow.shared.page.rawValue }
+        if SettingsWindow.shared.window?.isVisible == true { out["settingsPage"] = SettingsWindow.shared.front.rawValue }
         out["taskTargets"] = ["tabId": session.nativeOriginTab?.uuidString ?? "", "spaceId": session.nativeOriginSpace?.uuidString ?? "", "undoChangeId": session.nativeUndoChange ?? ""]
         out["activeSpaceVersion"] = changes.version("active-space", .string(browser.spaceID.uuidString))
         out["spacesVersion"] = changes.version("spaces", try snapshot(action: "space.create", target: "app", arguments: [:], browser: browser).1)

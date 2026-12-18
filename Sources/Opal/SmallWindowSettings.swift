@@ -13,7 +13,7 @@ struct SmallWindowPage: View {
         PageHero(page: .smallWindow)
         Section {
             SettingsSwitch("Give links from other apps a small window", isOn: $prefs.smallLinks)
-                .settingsAnchor("small-links")
+                .settingsPicture(.smallLinks).settingsAnchor("small-links")
             SettingsSwitch("Open a link in a small window with ⌥⌘-click", isOn: $prefs.smallClick)
                 .settingsAnchor("small-click")
             SettingsRow("Archive small windows you haven't used in") {

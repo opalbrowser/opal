@@ -5,25 +5,8 @@ import SwiftUI
 /// keyword typed straight into its row and a box to turn it off.
 struct SearchPage: View {
     @ObservedObject var prefs: Preferences
-    /// Bumped on every change to the sites, so the table reads them again.
-    @State private var tick = 0
-    @State private var filter = ""
-    /// The card over the page, adding or changing a site (see SiteCard).
-    @ObservedObject private var card = SiteEditing.shared
-    /// The site whose alias has the keys. Each row's alias is its words
-    /// alone until it is wanted (SiteRow), so the field is found by the
-    /// site's id rather than by AppKit's key view loop, which has only the
-    /// fields there are.
-    @FocusState private var typing: String?
-    /// The site whose alias is to have the keys next, Tab's or the
-    /// bench's: its row puts its field in and hands it the keys.
-    @State private var wanted: String?
-    /// Chrome's Keyboard shortcut for site search: Space or Tab, or Tab.
-    @AppStorage(Scopes.spaceKey, store: Store.settings) private var spaceStarts = true
 
     var body: some View {
-        let _ = tick
-        let _ = card.closed
         PageHero(page: .search)
         Section {
             // The row's shape is Vane's Results shown (MIT): the number on a
@@ -74,6 +57,31 @@ struct SearchPage: View {
         FieldUnderSettings(prefs: prefs)
         FieldPageSettings()
         QuickActionSettings()
+    }
+}
+
+/// The sites Tab can search, in their sheet from Settings › Browsing: each
+/// site's keyword typed straight into its row, and a box to turn it off.
+struct SearchSitesList: View {
+    /// Bumped on every change to the sites, so the table reads them again.
+    @State private var tick = 0
+    @State private var filter = ""
+    /// The card over the page, adding or changing a site (see SiteCard).
+    @ObservedObject private var card = SiteEditing.shared
+    /// The site whose alias has the keys. Each row's alias is its words
+    /// alone until it is wanted (SiteRow), so the field is found by the
+    /// site's id rather than by AppKit's key view loop, which has only the
+    /// fields there are.
+    @FocusState private var typing: String?
+    /// The site whose alias is to have the keys next, Tab's or the
+    /// bench's: its row puts its field in and hands it the keys.
+    @State private var wanted: String?
+    /// Chrome's Keyboard shortcut for site search: Space or Tab, or Tab.
+    @AppStorage(Scopes.spaceKey, store: Store.settings) private var spaceStarts = true
+
+    var body: some View {
+        let _ = tick
+        let _ = card.closed
         Section {
             // Chrome's, above its list of sites: what starts a site's
             // search after its alias, Space or Tab (its default) or Tab.

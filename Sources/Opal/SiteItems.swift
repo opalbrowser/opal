@@ -536,9 +536,12 @@ struct SiteButtonsCommand: View {
 struct SiteButtonsSettings: View {
     @ObservedObject var model: SettingsModel
     @ObservedObject private var items = SiteItems.shared
+    @Environment(\.settingsPlace) private var place
+    /// The step open in the sheet; on the tab the page is only its rows.
+    private var opened: String? { if case .tab = place { nil } else { model.opened } }
 
     var body: some View {
-        if let opened = model.opened, let skill = Skills.named(opened) {
+        if let opened, let skill = Skills.named(opened) {
             SiteButtonsSitePage(skill: skill)
                 .id(opened)
         } else {

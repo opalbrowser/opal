@@ -67,7 +67,7 @@ struct SnippetTests {
         #expect(Shortcut.context(.snippets) == .browser)
         #expect(FieldPlace.snippets.shortcut == .snippets)
         #expect(FieldPlace.named("snipp") == .snippets)
-        #expect(SettingsPage.snippets.parent == nil && SettingsPage.sidebar.contains(.snippets))
+        #expect(SettingsPage.snippets.parent == nil && SettingsTab.browsing.shownPages.contains(.snippets))
     }
 
     @Test func onlyWordsAreCountedNeverCodesOrKeys() {

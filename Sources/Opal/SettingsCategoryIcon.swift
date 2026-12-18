@@ -45,9 +45,10 @@ final class SettingsCategoryIcon: NSView {
     }
 
     /// A page's tile: its symbol, its tint (none for the neutral gray of
-    /// General's group and About), and the symbol's ink.
+    /// the basics and About), and the symbol's ink.
     nonisolated static func tile(for page: SettingsPage) -> (symbol: String, tint: NSColor?, ink: NSColor) {
-        let tint: NSColor? = page.group == 0 || page == .about ? nil : page.tint ?? NSColor(white: 0.40, alpha: 1)
+        let plain: Set<SettingsPage> = [.general, .search, .appearance, .websites, .tabs, .sync, .shortcuts]
+        let tint: NSColor? = plain.contains(page.top) || page == .about ? nil : page.tint ?? NSColor(white: 0.40, alpha: 1)
         let ink = page == .snippets ? NSColor(white: 0.08, alpha: 1) : .white
         return (symbol(for: page), tint, ink)
     }

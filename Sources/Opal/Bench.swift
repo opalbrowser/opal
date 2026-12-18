@@ -5109,7 +5109,7 @@ final class Bench {
                         "now": gist.now.map { [$0.word, $0.text].compactMap { $0 }.joined(separator: " ") } ?? "",
                         "button": gist.action?.label ?? "", "holds": browser.glance.holds,
                         // Where a pressed Connect went.
-                        "settings": SettingsWindow.shared.window?.isVisible == true ? SettingsWindow.shared.page.rawValue : ""])
+                        "settings": SettingsWindow.shared.window?.isVisible == true ? SettingsWindow.shared.front.rawValue : ""])
             }
 
         case "know":

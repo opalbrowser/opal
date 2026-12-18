@@ -127,7 +127,7 @@ struct BoostSettingsTests {
     }
 
     @Test func theSettingsPageIsInTheSidebarAndFound() {
-        #expect(SettingsPage.sidebar.contains(.boosts))
+        #expect(SettingsPage.boosts.tab.available && SettingsPage.boosts.inSheet)
         #expect(SettingsPage.boosts.title == "Boosts" && SettingsPage.boosts.tint == .systemPurple)
         #expect(SettingsPage.boosts.score("boosts") != nil)
         #expect(SettingsPage.boosts.found("userscripts") != nil)

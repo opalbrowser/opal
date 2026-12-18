@@ -1,6 +1,31 @@
 import AppKit
 import SwiftUI
 
+/// Mail's accounts, in their sheet from the Mail tab. They stay in reach
+/// while Mail is off: disconnecting is always yours.
+struct MailAccountsList: View {
+    let browser: Browser
+    @ObservedObject var prefs: Preferences
+    @ObservedObject private var center = MailCenter.shared
+    @ObservedObject private var outlook = OutlookCalendars.shared
+
+    var body: some View {
+        Section {
+            ForEach(center.accounts, id: \.self) { account in
+                MailAccountRow(browser: browser, account: account)
+            }
+            ForEach(outlook.accounts, id: \.self) { account in
+                OutlookAccountRow(browser: browser, account: account)
+            }
+            MailAddAccount(browser: browser)
+                .disabled(!prefs.usesMail)
+        } footer: {
+            SettingsNote("Right-click an account to disconnect it.")
+        }
+        .settingsAnchor("mail-accounts")
+    }
+}
+
 /// Settings › Mail (docs/mail.md) once an account is in; before that the
 /// pane is the way in (MailArrival). As AI is: the accounts and the mail
 /// pin here, and a row for each page further in, saying how it is set.
@@ -33,20 +58,6 @@ struct MailSettings: View {
                 SettingsNote("When off, Mail is hidden and stops syncing. Local mail is kept until you disconnect.")
             }
         }
-        // The accounts stay in reach while it is off: disconnecting is always yours.
-        Section {
-            ForEach(center.accounts, id: \.self) { account in
-                MailAccountRow(browser: browser, account: account)
-            }
-            ForEach(outlook.accounts, id: \.self) { account in
-                OutlookAccountRow(browser: browser, account: account)
-            }
-            MailAddAccount(browser: browser)
-                .disabled(!prefs.usesMail)
-        } footer: {
-            SettingsNote("Right-click an account to disconnect it.")
-        }
-        .settingsAnchor("mail-accounts")
         // Show in All Accounts, an account each, once there are several.
         if center.accounts.count > 1 {
             MailAllAccountsSettings()

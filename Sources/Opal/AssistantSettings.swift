@@ -21,10 +21,13 @@ struct AssistantsPage: View {
     @ObservedObject private var sync = SyncCenter.shared
     @ObservedObject private var connect = AssistantConnect.shared
     @State private var codeGeneration = 0
+    @Environment(\.settingsPlace) private var place
+    /// The step open in the sheet; on the tab the page is only its rows.
+    private var opened: String? { if case .tab = place { nil } else { model.opened } }
 
     var body: some View {
         Group {
-            switch model.opened {
+            switch opened {
             case AssistantPlace.code:
                 AssistantCodePage(browser: browser, model: model).id("\(codeGeneration)-\(AssistantCodeHandoff.revision)")
             case AssistantPlace.add:
@@ -94,7 +97,7 @@ struct AssistantsPage: View {
     }
 
     private func intro(adding: Bool) -> some View {
-        AssistantsIntro(browser: browser, initial: model.opened == AssistantPlace.add ? AssistantConnectIntent.selection : .dots, adding: adding,
+        AssistantsIntro(browser: browser, initial: opened == AssistantPlace.add ? AssistantConnectIntent.selection : .dots, adding: adding,
                         back: { connect.clear(); model.leave(AssistantPlace.add, to: .assistants) },
                         enterCode: { code, client in openCode(code, client: client) })
     }

@@ -82,9 +82,9 @@ struct SettingsItem: Identifiable, Hashable {
         SettingsItem(id: "search-suggest", page: .search, title: "Suggest searches from your search engine",
                      words: "autocomplete suggestions google duckduckgo bing ecosia startpage kagi brave qwant",
                      within: "search-engine", shown: { $0.engine != .custom }),
-        SettingsItem(id: "site-search", page: .search, title: "Sites",
+        SettingsItem(id: "site-search", page: .searchSites, title: "Sites",
                      words: "tab site search youtube github wikipedia chatgpt keyword alias shortcut opensearch arc scope add"),
-        SettingsItem(id: "site-search-space", page: .search, title: "Keyboard shortcut",
+        SettingsItem(id: "site-search-space", page: .searchSites, title: "Keyboard shortcut",
                      words: "space or tab site search alias keyword shortcut start activate trigger chrome search engines"),
         SettingsItem(id: "quick-action:new-document", page: .search, title: "New document",
                      words: "quick action alias doc notion google docs create page shortcut"),
@@ -288,7 +288,7 @@ struct SettingsItem: Identifiable, Hashable {
                      words: "dark night theme reader invert black dark reader mode websites brightness contrast warmth kept light"),
         SettingsItem(id: "reading-mode", page: .websites, title: "Reading mode",
                      words: "reading reader article themes"),
-        SettingsItem(id: "site-notifications", page: .websites, title: "Notifications",
+        SettingsItem(id: "site-notifications", page: .notificationSites, title: "Notifications",
                      words: "site website notifications permission permissions allow deny block push remove reset"),
         SettingsItem(id: "reader-theme", page: .reading, title: "Reading mode theme",
                      words: "reading appearance reader themes original quiet paper bold calm focus colors sepia article"),
@@ -406,7 +406,7 @@ struct SettingsItem: Identifiable, Hashable {
         // Mail
         SettingsItem(id: "mail", page: .mail, title: "Mail",
                      words: "email gmail inbox google"),
-        SettingsItem(id: "mail-accounts", page: .mail, title: "Mail accounts",
+        SettingsItem(id: "mail-accounts", page: .mailAccounts, title: "Mail accounts",
                      words: "gmail connect disconnect sign in google account add", shown: { _ in !MailArrival.shows }),
         SettingsItem(id: "mail-all-accounts", page: .mail, title: "Show in All Accounts",
                      words: "unified inbox all inboxes combined accounts include exclude separate count badge spark",
@@ -611,16 +611,32 @@ struct SettingsItem: Identifiable, Hashable {
     ]
 }
 
-/// One line of the sidebar while it is searched: a page, or a row on one.
+/// One line of the sidebar: a tab, or while it is searched a page that
+/// answered or a row on one.
 enum SettingsResult: Hashable {
+    case tab(SettingsTab)
     case page(SettingsPage)
     case item(SettingsItem)
 
     var page: SettingsPage {
         switch self {
+        case .tab(let tab): return tab.first
         case .page(let page): return page
         case .item(let item): return item.page
         }
+    }
+
+    /// Where a search's answer is: its tab, then its page where that is
+    /// not the tab's own, "AI ▸ While You Browse". Nil for a tab, and for a
+    /// page its tab is named for.
+    @MainActor var place: String? {
+        if case .tab = self { return nil }
+        let tab = page.tab
+        if page.englishTitle == tab.englishTitle {
+            if case .item = self { return tab.title }
+            return nil
+        }
+        return "\(tab.title) ▸ \(page.title)"
     }
 
     /// The pages that answered, best first, each followed by its rows that
@@ -628,7 +644,7 @@ enum SettingsResult: Hashable {
     @MainActor
     static func search(_ query: String, bundle: Bundle = .main) -> (rows: [SettingsResult], best: SettingsResult?) {
         let query = query.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return (SettingsPage.sidebar.map(SettingsResult.page), nil) }
+        guard !query.isEmpty else { return (SettingsTab.shown.map(SettingsResult.tab), nil) }
 
         var groups: [(page: SettingsPage, score: Double, own: Double?, items: [(SettingsItem, Double)])] = []
         let all = SettingsItem.all
@@ -649,6 +665,13 @@ enum SettingsResult: Hashable {
 
         var rows: [SettingsResult] = []
         var best: (SettingsResult, Double)?
+        // A tab no page is named for (Browsing) answers to its own name.
+        for tab in SettingsTab.shown where !tab.pages.contains(where: { $0.englishTitle == tab.englishTitle }) {
+            let title = SettingsWords.text(tab.englishTitle, bundle: bundle)
+            guard let score = SettingsMatch.score(query, title: title, words: tab.englishTitle) else { continue }
+            rows.append(.tab(tab))
+            if best == nil || score > best!.1 { best = (.tab(tab), score) }
+        }
         for group in groups {
             rows.append(.page(group.page))
             if let own = group.own, best == nil || own > best!.1 { best = (.page(group.page), own) }

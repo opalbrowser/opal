@@ -25,12 +25,12 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case mailInbox, mailNotify, mailReading, mailWriting, mailCalendar, mailAgents, mailBlocked
     /// General › Backups: the dated copies of the sidebar (BackupSettings.swift).
     case backups
+    /// Lists that open in a sheet from a row on their tab (SettingsTab):
+    /// the Field's sites, the sites that may send notifications, and
+    /// Mail's accounts.
+    case searchSites, notificationSites, mailAccounts
 
     var id: String { rawValue }
-
-    /// The pages down the sidebar, in their groups: the basics, the
-    /// features, and About on its own at the foot.
-    static var sidebar: [SettingsPage] { allCases.filter { $0.parent == nil && $0.available } }
 
     var available: Bool {
         if self == .engine { return EngineRules.available }
@@ -48,28 +48,20 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .history: return .privacy
         case .credits: return .about
         case .appIcon: return .appearance
-        case .reading: return .websites
+        case .reading, .notificationSites: return .websites
+        case .searchSites: return .search
         case .bestFriend: return .inviteFriends
         // AI is Raycast's: the models underneath, the two ways opal uses
         // them (commands on text, agents on tasks), and what agents keep.
         case .models, .commands, .agents, .assistants, .siteButtons, .whileYouBrowse, .agentRoutines, .agentMemory, .agentSkills: return .ai
         // Mail as AI is: the accounts on its page, the rest a page each.
-        case .mailInbox, .mailNotify, .mailReading, .mailWriting, .mailCalendar, .mailAgents, .mailBlocked: return .mail
+        case .mailAccounts, .mailInbox, .mailNotify, .mailReading, .mailWriting, .mailCalendar, .mailAgents, .mailBlocked: return .mail
         default: return nil
         }
     }
 
     /// The page the sidebar lights while this one is showing.
     var top: SettingsPage { parent ?? self }
-
-    /// 0 the basics, 1 the features, 2 About.
-    var group: Int {
-        switch top {
-        case .general, .search, .appearance, .websites, .tabs, .sync, .shortcuts: return 0
-        case .about, .inviteFriends: return 2
-        default: return 1
-        }
-    }
 
     var title: String { SettingsWords.text(englishTitle) }
 
@@ -123,6 +115,9 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .mailCalendar: return "Calendar"
         case .mailAgents: return "Agents"
         case .mailBlocked: return "Blocked"
+        case .searchSites: return "Sites"
+        case .notificationSites: return "Notifications"
+        case .mailAccounts: return "Mail Accounts"
         }
     }
 
@@ -175,6 +170,9 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .mailCalendar: return "calendar"
         case .mailAgents: return "agent.face"
         case .mailBlocked: return "hand.raised"
+        case .searchSites: return SettingsPage.search.icon
+        case .notificationSites: return SettingsPage.websites.icon
+        case .mailAccounts: return SettingsPage.mail.icon
         }
     }
 
@@ -219,6 +217,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .mailCalendar: return .systemRed
         case .mailAgents: return .systemBlue
         case .mailBlocked: return .systemGray
+        case .mailAccounts: return .systemBlue
         default: return nil
         }
     }
@@ -378,6 +377,12 @@ enum SettingsPage: String, CaseIterable, Identifiable {
             return "mail agents claude codex tasks drafts search memory people"
         case .mailBlocked:
             return "mail blocked block sender unblock trash"
+        case .searchSites:
+            return "sites site search keyword alias tab shortcut youtube wikipedia amazon github add site"
+        case .notificationSites:
+            return "site website notifications permission allow deny block push remove"
+        case .mailAccounts:
+            return "mail accounts account gmail icloud outlook add disconnect"
         }
     }
 
@@ -447,11 +452,23 @@ final class SettingsModel: ObservableObject {
     /// washed gray while it is picked, and for a moment after it is taken.
     @Published var spot: SettingsItem?
     private var letGo: DispatchWorkItem?
+    /// The line of a search's answers last picked, lit in the list while
+    /// the search stands.
+    @Published private(set) var chosen: SettingsResult?
     /// Whether the window is the key one, only then do the browser's
     /// notices show up here as well as over the page.
     @Published var key = false
-    /// One extension's own page, over Extensions: its id while it is open.
+    /// The page open in a sheet over the tab: a list or an editor
+    /// (`SettingsPage.inSheet`), or a section's own step further in, as
+    /// Sync's Add a Mac is.
+    @Published private(set) var sheet: SettingsPage?
+    /// The section of the tab to bring into view, until it has been.
+    @Published private(set) var section: SettingsPage?
+    /// One thing's own page inside the sheet: an extension's id, a
+    /// space's, a note's path, while it is open.
     @Published private(set) var opened: String?
+    /// What was open in the sheet before, oldest first: where its Back goes.
+    private var trail: [String?] = []
     /// A space just made from Settings: its row in the list is washed for
     /// a moment, so the eye finds where it went.
     @Published var madeSpace: UUID?
@@ -462,10 +479,16 @@ final class SettingsModel: ObservableObject {
     /// picked there; nil for the window's space's (BoostsSignIn).
     @Published var boostsSpace: UUID?
 
-    /// Where back and forward go: a page, or an extension's page on it.
+    /// The tab showing: the one `page` is a section of.
+    var tab: SettingsTab { page.tab }
+
+    /// The page in front: the sheet's while one is up, else the tab's section.
+    var front: SettingsPage { sheet ?? page }
+
+    /// Where back and forward go: a tab, at the section it was left on.
+    /// A sheet is never one of them, so Back cannot open one again.
     private struct Place: Equatable {
-        let page: SettingsPage
-        var opened: String? = nil
+        var page: SettingsPage
     }
     private var history: [Place]
     private var place = 0
@@ -507,27 +530,47 @@ final class SettingsModel: ObservableObject {
 
     private static let rowKey = "settings.row"
 
-    /// The window opening again: on one page, nothing behind or ahead of it.
+    /// The page Settings falls back to when one asked for is gone.
+    private static var fallback: SettingsPage { (SettingsTab.shown.first ?? .general).first }
+
+    /// Where a page lands: the section of its tab, and the sheet over it
+    /// when the page is one that opens in a sheet.
+    private static func landing(_ next: SettingsPage) -> (page: SettingsPage, sheet: SettingsPage?) {
+        guard next.available else { return (fallback, nil) }
+        return next.inSheet ? (next.tab.first, next) : (next, nil)
+    }
+
+    /// The window opening again: on one tab, nothing behind or ahead of it.
     func start(at next: SettingsPage) {
         shortcutFilters.clear()
         engineSearch.words = ""
-        let next: SettingsPage = next.available ? next : .experimental
+        let to = Self.landing(next)
         search = ""
         spot = nil
-        history = [Place(page: next)]
+        chosen = nil
+        history = [Place(page: to.page)]
         place = 0
         scrolled = [:]
-        page = next
-        opened = nil
+        page = to.page
+        closeSheet()
+        section = to.page == to.page.tab.first && to.sheet == nil ? nil : (to.sheet ?? to.page)
+        if let over = to.sheet { openSheet(over) }
     }
 
-    var canGoBack: Bool { place > 0 }
+    /// Back steps out of an item open in a sheet before it leaves the tab.
+    var canGoBack: Bool { place > 0 || canSheetBack }
     var canGoForward: Bool { place < history.count - 1 }
 
     /// `keepingSearch` follows the sidebar to its first match while the
     /// query is still being typed, rather than wiping it.
     func go(_ next: SettingsPage, keepingSearch: Bool = false) {
-        let next: SettingsPage = next.available ? next : .experimental
+        land(next, keepingSearch: keepingSearch, opening: true)
+    }
+
+    /// To a page's tab and section. `opening` puts a page that lives in a
+    /// sheet up over its tab; without it the tab only comes to its row.
+    private func land(_ next: SettingsPage, keepingSearch: Bool, opening: Bool) {
+        let to = Self.landing(next)
         // A shortcut opened from Settings search, an extension, or the
         // browser must not be hidden by the table's previous filters.
         if next == .shortcuts { shortcutFilters.clear() }
@@ -535,93 +578,148 @@ final class SettingsModel: ObservableObject {
         if !keepingSearch {
             if !search.isEmpty { search = "" }
             if spot != nil { spot = nil }
+            if chosen != nil { chosen = nil }
         }
-        guard next != page || opened != nil else { return }
-        push(Place(page: next))
+        if to.page.tab != tab {
+            push(Place(page: to.page))
+        } else {
+            closeSheet()
+            if page != to.page {
+                page = to.page
+                history[place].page = to.page
+            }
+        }
+        section = to.sheet ?? to.page
+        if opening, let over = to.sheet { openSheet(over) }
+    }
+
+    /// The tab has brought its section into view.
+    func sectionShown() {
+        if section != nil { section = nil }
+    }
+
+    // MARK: The sheet
+
+    /// A page up in the sheet over its tab, on its list or on one thing
+    /// of it. A thing opened straight on a list page has the list behind it.
+    func openSheet(_ page: SettingsPage, item: String? = nil) {
+        guard page.available else { return }
+        if page.tab != tab { push(Place(page: page.tab.first)) }
+        if sheet == page {
+            guard opened != item else { return }
+            trail.append(opened)
+        } else {
+            sheet = page
+            trail = page.inSheet && item != nil ? [nil] : []
+        }
+        opened = item
+    }
+
+    var canSheetBack: Bool { !trail.isEmpty }
+
+    /// One step back inside the sheet.
+    func sheetBack() {
+        guard let before = trail.popLast() else { return }
+        opened = before
+    }
+
+    /// Done: the sheet comes down and its steps are forgotten.
+    func closeSheet() {
+        if sheet != nil { sheet = nil }
+        if opened != nil { opened = nil }
+        trail = []
     }
 
     /// An extension's own page, from its row in Extensions.
     func open(extension id: String) {
-        search = ""
-        spot = nil
-        push(Place(page: .extensions, opened: id))
+        open(.extensions, item: id)
     }
 
     /// One boost's or userscript's own page, from its row in Boosts.
     func open(boost id: String) {
-        search = ""
-        spot = nil
-        push(Place(page: .boosts, opened: id))
+        open(.boosts, item: id)
     }
 
     /// A space's own page, or a new one's, from the list in Spaces.
     func open(space id: String) {
-        search = ""
-        spot = nil
-        push(Place(page: .spaces, opened: id))
+        open(.spaces, item: id)
     }
 
     /// A profile's own page, from its row in Profiles.
     func open(profile id: String) {
-        search = ""
-        spot = nil
-        push(Place(page: .profiles, opened: id))
+        open(.profiles, item: id)
     }
 
-    /// One thing's own page on a list page: a memory note by its path,
-    /// a skill by its name.
+    /// One thing's own page: a memory note by its path, a skill by its
+    /// name, a step of Sync's.
     func open(_ page: SettingsPage, item: String) {
         search = ""
         spot = nil
-        push(Place(page: page, opened: item))
+        openSheet(page, item: item)
     }
 
     /// Back to the list of spaces, a space just made or deleted dropped
-    /// out of back and forward.
+    /// out of the sheet's way back.
     func leaveSpace(_ id: String) {
         leave(id, to: .spaces)
     }
 
-    /// Back to a list page, a thing just forgotten or deleted dropped out
-    /// of back and forward.
+    /// Back to where a thing was opened from, the thing just forgotten or
+    /// deleted dropped out of the way back: its list, in the sheet, or the
+    /// tab itself when it was a section's own step.
     func leave(_ id: String, to list: SettingsPage) {
-        var kept: [Place] = []
-        for place in history.prefix(place + 1) where !(place.page == list && place.opened == id) && kept.last != place { kept.append(place) }
-        if kept.last != Place(page: list) { kept.append(Place(page: list)) }
-        history = kept
-        place = kept.count - 1
-        scrolled = [:]
-        page = list
+        guard list.inSheet else {
+            if sheet == list { closeSheet() }
+            return
+        }
+        if list.tab != tab { push(Place(page: list.tab.first)) }
+        sheet = list
         opened = nil
+        trail = []
     }
 
-    /// Adding is done: its steps drop out of back and forward, and the
-    /// window goes to what was added, one extension's page, or the list.
+    /// Adding is done: its steps drop out of the sheet's way back, and it
+    /// shows what was added, one extension's page, or the list.
     func leaveAdding(to id: String? = nil) {
-        while place > 0, history[place].opened?.hasPrefix("+add") == true { place -= 1 }
-        history = Array(history.prefix(place + 1))
-        scrolled = [:]
-        if history[place] != Place(page: .extensions) { history.append(Place(page: .extensions)) }
-        place = history.count - 1
-        page = .extensions
-        opened = nil
-        if let id { push(Place(page: .extensions, opened: id)) }
+        leave(opened ?? "", to: .extensions)
+        if let id { openSheet(.extensions, item: id) }
+    }
+
+    /// The row to light and bring into view for the search's pick: its own,
+    /// or, while it is inside a list not yet open, the row that opens the list.
+    func shownSpot(_ prefs: Preferences) -> String? {
+        guard let spot else { return nil }
+        if spot.page.inSheet, sheet != spot.page {
+            return (spot.page.rowOnParent ? spot.page.rowAnchor : nil) ?? spot.page.sectionAnchor
+        }
+        return spot.anchor(prefs)
+    }
+
+    /// Add Account's key form is Models' own: it goes when AI is left, so
+    /// coming back to AI later finds the tab, not the form.
+    private func leaveAI(for next: SettingsPage) {
+        if tab == .ai, next.tab != .ai, APIKeys.shared.page != nil { APIKeys.shared.page = nil }
     }
 
     private func push(_ next: Place) {
+        leaveAI(for: next.page)
         keepScroll()
         scrolled = scrolled.filter { $0.key <= place }
         history = Array(history.prefix(place + 1)) + [next]
         place = history.count - 1
         page = next.page
-        opened = next.opened
+        closeSheet()
+        section = nil
     }
 
     /// A line of the sidebar picked while searching, by typing, the arrows
-    /// or a click. The page follows it; the search stays.
+    /// or a click. The tab follows it; the search stays, and nothing opens
+    /// over the field being typed in: a row in a sheet shows as its list's
+    /// row on the tab until Return takes it.
     func pick(_ result: SettingsResult) {
         letGo?.cancel()
-        go(result.page, keepingSearch: true)
+        land(result.page, keepingSearch: true, opening: false)
+        chosen = result
         if case .item(let item) = result { spot = item } else { spot = nil }
     }
 
@@ -640,15 +738,21 @@ final class SettingsModel: ObservableObject {
     }
 
     func travel(_ step: Int) {
+        // Back from an item open in a sheet is back to its list: ⌘[, the
+        // header's arrow, and the pages that step back after Remove… or Cancel.
+        if step < 0, sheet != nil, canSheetBack { sheetBack(); return }
         let to = place + step
         guard history.indices.contains(to) else { return }
+        leaveAI(for: history[to].page)
         keepScroll()
         let before = SettingsWindow.shared.pageScrollNow
         place = to
-        page = history[to].page.available ? history[to].page : .experimental
-        opened = history[to].opened
+        page = history[to].page.available ? history[to].page : Self.fallback
+        closeSheet()
+        section = nil
         search = ""
         spot = nil
+        chosen = nil
         SettingsWindow.shared.scrollPage(to: scrolled[to] ?? 0, leaving: before)
     }
 
@@ -778,6 +882,8 @@ final class SettingsWindow: NSObject {
 
     /// The page showing, or General while the window has never opened.
     var page: SettingsPage { model?.page ?? .general }
+    /// What is in front: the page in the sheet, or the tab's page.
+    var front: SettingsPage { model?.front ?? .general }
 
     func show(for browser: Browser) {
         show(nil, for: browser)
@@ -871,8 +977,9 @@ final class SettingsWindow: NSObject {
     /// Where Settings is, for the bench: shown or not, the page, the thing
     /// opened on it, the row washed, and how far down the page is.
     var benchWhere: [String: Any] {
-        ["shown": window?.isVisible == true, "page": page.rawValue, "opened": model?.opened ?? "",
-         "spot": model?.spot?.id ?? "", "commands": commandsShown ?? "", "scrolled": Double(pageScrolled ?? 0), "masterHidden": model.map { LibrarySettings.master($0, browser?.prefs) == nil } ?? true]
+        ["shown": window?.isVisible == true, "page": front.rawValue, "tab": front.tab.rawValue, "sheet": model?.sheet?.rawValue ?? "",
+         "section": page.rawValue, "opened": model?.opened ?? "",
+         "spot": model?.spot?.id ?? "", "commands": commandsShown ?? "", "scrolled": Double(pageScrolled ?? 0), "masterHidden": model.map { LibrarySettings.master($0.front, $0, browser?.prefs) == nil } ?? true]
     }
 
     func showLiveFolder(_ nest: Nest, for browser: Browser) {
@@ -918,10 +1025,13 @@ final class SettingsWindow: NSObject {
         if !model.search.isEmpty {
             model.search = ""
             model.spot = nil
-        } else if model.page == .shortcuts, !model.shortcutFilters.search.isEmpty {
+        } else if model.page == .shortcuts, model.sheet == nil, !model.shortcutFilters.search.isEmpty {
             model.shortcutFilters.search = ""
-        } else if model.page == .engine, !model.engineSearch.words.isEmpty {
+        } else if model.sheet == .engine, !model.engineSearch.words.isEmpty {
             model.engineSearch.words = ""
+        } else if model.sheet != nil {
+            // The sheet goes before the Library does.
+            model.closeSheet()
         } else {
             return false
         }
@@ -1121,7 +1231,7 @@ final class SettingsWindow: NSObject {
     func bench(pick key: String) -> [String: Any] {
         guard let model else { return [:] }
         let found = SettingsResult.search(model.search)
-        let chosen: SettingsResult = model.spot.map { .item($0) } ?? .page(model.page)
+        let chosen = model.sidebarChosen
         switch key {
         case "return": if found.rows.contains(chosen) { model.take(chosen) }
         default:
@@ -1137,7 +1247,8 @@ final class SettingsWindow: NSObject {
         return [
             "rows": SettingsResult.search(model.search).rows.map { row -> String in
                 switch row {
-                case .page(let page): return page.title
+                case .tab(let tab): return tab.title
+                case .page(let page): return row.place ?? page.title
                 case .item(let item): return "  " + item.title
                 }
             },
@@ -1172,7 +1283,8 @@ final class SettingsWindow: NSObject {
 
     private func updateNavigation() {
         guard let model else { return }
-        if !model.page.available { model.go(.experimental) }
+        // A tab that is gone (Mail, switched off) gives way to the first.
+        if !model.page.available { model.go(model.page) }
         // The header over the page draws the rest from the model itself
         // (LibrarySettingsHeader): back and forward, the page's switch and
         // the page's own tools.
@@ -1254,7 +1366,10 @@ struct SettingsSidebar: View {
                     selection: Binding(
                         get: { model.sidebarChosen },
                         set: { model.pick($0) }
-                    )
+                    ),
+                    // A click opens what it is on, as Return does: a row in a
+                    // list opens the list at it. On a tab it is the tab's top.
+                    pressed: { model.search.isEmpty ? model.go($0.page) : model.take($0) }
                 )
                 .mask { ColumnFade(ends: ends, top: under, foot: false) }
                 .overlay { ColumnBlur(ends: ends, top: under, foot: false, grain: 0) }
@@ -1358,10 +1473,10 @@ struct GlassSearch: View {
 }
 
 extension SettingsModel {
-    /// The line lit in the sidebar: a row a search picked out, or the page.
+    /// The line lit in the sidebar: what a search picked out, or the tab.
     var sidebarChosen: SettingsResult {
-        if !search.isEmpty, let spot { return .item(spot) }
-        return .page(search.isEmpty ? page.top : page)
+        if !search.isEmpty, let chosen { return chosen }
+        return .tab(tab)
     }
 }
 
@@ -1445,6 +1560,8 @@ private struct PageList: NSViewRepresentable {
     /// share, in tenths).
     var ends: ColumnEnds? = nil
     @Binding var selection: SettingsResult
+    /// A row clicked, the one already picked included.
+    var pressed: ((SettingsResult) -> Void)? = nil
 
     /// How far below the row before it a group starts: a little way, with
     /// no name over it, the gap alone says where one ends.
@@ -1499,12 +1616,7 @@ private struct PageList: NSViewRepresentable {
         /// The room above a row that begins a group of the sidebar.
         func lead(_ row: Int) -> CGFloat {
             if isFeedback(row) { return parent.grouped && !isCommunity(row) ? PageList.gap : 0 }
-            guard parent.grouped, row > 0, parent.rows.indices.contains(row),
-                  case .page(let page) = parent.rows[row],
-                  case .page(let before) = parent.rows[row - 1],
-                  page.group != before.group
-            else { return 0 }
-            return PageList.gap
+            return 0
         }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
@@ -1522,6 +1634,10 @@ private struct PageList: NSViewRepresentable {
                 return fill(cell, well: SymbolTile(symbol: "feedback", tint: nil), icon: nil, tint: .labelColor, title: "Send Feedback", row: row)
             }
             cell.setSelected(parent.selection == parent.rows[row])
+            if case .tab(let tab) = parent.rows[row] {
+                return fill(cell, well: SettingsCategoryIcon(page: tab.lead, side: 20), icon: nil,
+                            tint: .labelColor, title: tab.englishTitle, row: row)
+            }
             guard case .page(let page) = parent.rows[row] else {
                 guard case .item(let item) = parent.rows[row] else { return cell }
                 cell.title.stringValue = SettingsWords.text(item.title)
@@ -1535,8 +1651,9 @@ private struct PageList: NSViewRepresentable {
                 ])
                 return cell
             }
+            // A page that answered a search says which tab it is on.
             return fill(cell, well: SettingsCategoryIcon(page: page, side: 20), icon: nil,
-                        tint: .labelColor, title: page.title, row: row)
+                        tint: .labelColor, title: parent.rows[row].place ?? page.title, row: row)
         }
 
         /// A glyph in its well and a name beside it, the way every page and
@@ -1568,6 +1685,11 @@ private struct PageList: NSViewRepresentable {
                 label.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor, constant: -12),
             ])
             return cell
+        }
+
+        @objc func clicked(_ table: NSTableView) {
+            guard !updating, parent.rows.indices.contains(table.clickedRow) else { return }
+            parent.pressed?(parent.rows[table.clickedRow])
         }
 
         func tableViewSelectionDidChange(_ notification: Notification) {
@@ -1621,6 +1743,8 @@ private struct PageList: NSViewRepresentable {
         table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         table.dataSource = context.coordinator
         table.delegate = context.coordinator
+        table.target = context.coordinator
+        table.action = #selector(Coordinator.clicked(_:))
         table.setAccessibilityLabel(SettingsWords.text("Settings pages"))
         let scroll = PageScroll()
         // Put at its top as soon as it is in a window, not at SwiftUI's
@@ -2072,8 +2196,17 @@ struct FeatureRow<Trailing: View>: View {
 
     /// The category of the page this row opens.
     var pen: SettingsPage?
+    /// Whether the row does nothing but lead to its page.
+    var leads = false
+    @Environment(\.settingsSections) private var sections
 
     var body: some View {
+        // The page is a section of this same tab, right here; or it is
+        // not in this build at all (Assistants, without upstream's host).
+        if leads, let pen, sections.contains(pen) || !pen.available { EmptyView() } else { shown }
+    }
+
+    @ViewBuilder private var shown: some View {
         let row = HStack(alignment: .center, spacing: 10) {
             if let pen {
                 SettingsCategoryIconView(page: pen, side: 28).frame(width: 28, height: 28)
@@ -2106,6 +2239,7 @@ extension FeatureRow where Trailing == SettingsChevron {
         self.init(title ?? page.title, icon: page.icon, tint: page.tint ?? .systemGray, detail: detail,
                   open: { model.go(page) }) { SettingsChevron() }
         pen = page
+        leads = true
     }
 }
 
@@ -2192,6 +2326,9 @@ struct PageHero: View {
     /// Whether the icon is a tile's size; a picture of the page's own
     /// (Reading Mode's page) keeps its own.
     var tile = true
+    /// A head of a step's own, not the page's: drawn whole in a sheet too.
+    private var own = false
+    @Environment(\.settingsPlace) private var place
 
     init(page: SettingsPage) {
         title = page.title
@@ -2205,6 +2342,7 @@ struct PageHero: View {
         self.title = title
         blurb = detail
         self.icon = AnyView(icon())
+        own = true
     }
 
     /// A page whose head is a picture of what it sets, in the tile's place,
@@ -2217,25 +2355,38 @@ struct PageHero: View {
     }
 
     var body: some View {
+        // On a tab the section's name stands over it (SettingsSectionTitle);
+        // in a sheet the bar says the name, and only what the page is for
+        // and a picture of its own are left to say here.
+        if case .tab = place {
+            EmptyView()
+        } else if place == .sheet, !own {
+            if !tile || blurb != nil { head(named: false) }
+        } else {
+            head(named: true)
+        }
+    }
+
+    private func head(named: Bool) -> some View {
         // A section's header, with nothing under it: the grouped form draws
         // a header on the page itself, where a row would get a card.
         Section {} header: {
             VStack(spacing: 0) {
-                icon.frame(width: tile ? 56 : nil, height: tile ? 56 : nil)
-                    .padding(.bottom, tile ? 12 : 16)
-                Text(SettingsWords.text(title))
-                    .font(.system(size: 22, weight: .bold))
-                    // Once it is up under the toolbar, the toolbar says it.
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { bottom in
-                        SettingsWindow.shared.heroTitle(title, bottom: bottom)
-                    }
+                if named || !tile {
+                    icon.frame(width: tile ? 56 : nil, height: tile ? 56 : nil)
+                        .padding(.bottom, tile ? 12 : 16)
+                }
+                if named {
+                    Text(SettingsWords.text(title))
+                        .font(.system(size: 22, weight: .bold))
+                }
                 if let blurb {
                     SettingsText(SettingsWords.text(blurb), size: 13)
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 5)
+                        .padding(.top, named ? 5 : 0)
                         .padding(.horizontal, 24)
                 }
             }
@@ -2818,6 +2969,10 @@ struct SettingsDetail: View {
     @State private var bringing = Bringing()
     @State private var bringsOpenTabs = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
+
+    /// A mark at the head of a tab's page, for a section that is its first.
+    static let top = "settings-tab-top"
 
     var body: some View {
         ScrollViewReader { scroller in
@@ -2825,16 +2980,37 @@ struct SettingsDetail: View {
                 .onChange(of: model.spot) { _, spot in
                     guard let spot else { return }
                     // After the page it is on has been laid out, when that
-                    // page has only just been switched to.
-                    let anchor = spot.anchor(prefs)
+                    // page has only just been switched to. A row inside a
+                    // list not yet opened is its list's row on the tab.
+                    guard let anchor = model.shownSpot(prefs) else { return }
+                    _ = spot
                     DispatchQueue.main.async { scroller.scrollTo(anchor, anchor: .center) }
+                }
+                .onChange(of: model.section, initial: true) { _, section in
+                    guard let section else { return }
+                    // After the tab it is on has been laid out.
+                    DispatchQueue.main.async {
+                        // A row to show wins: its own scroll brings it in.
+                        if model.spot == nil {
+                            let first = section == model.tab.first && !section.inSheet
+                            scroller.scrollTo(first ? Self.top : section.sectionAnchor, anchor: .top)
+                        }
+                        model.sectionShown()
+                    }
                 }
         }
     }
 
     private var form: some View {
-        SettingsWayIn(browser: browser, prefs: prefs, model: model, rows: rows)
-        .environment(\.settingsSpot, model.spot?.anchor(prefs))
+        SettingsTabPage(browser: browser, prefs: prefs, model: model, rows: { rows($0) })
+        // A tab opens at its top; back and forward put it where it was.
+        .id(model.tab)
+        // Under a sheet the tab is out of reach of the keyboard and VoiceOver too.
+        .disabled(model.sheet != nil)
+        .accessibilityHidden(model.sheet != nil)
+        .overlay { sheet }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: model.sheet)
+        .environment(\.settingsSpot, model.shownSpot(prefs))
         .font(.system(size: 13))
         .controlSize(.regular)
         .textFieldStyle(.roundedBorder)
@@ -2848,72 +3024,29 @@ struct SettingsDetail: View {
         }
     }
 
-    private var rows: some View {
-        pageRows
-        .formStyle(.grouped)
-        // Every page starts at its top: a sub-page such as Best Friend, an
-        // extension's page, and the list after it. Keyed by both, or the
-        // form kept the page before's scroll.
-        .id("\(model.page)/\(model.opened ?? "")")
-    }
-
-    @ViewBuilder private var pageRows: some View {
-        // Hundreds of rows: a Form keeps them all alive, this list only
-        // those in view.
-        if model.page == .shortcuts {
-            ShortcutsPage(selection: model.shortcutFilters)
-        } else {
-            formRows
-        }
-    }
-
-    private var formRows: some View {
-        ThreadForm {
-            switch model.page {
-            case .general: GeneralPage(browser: browser, prefs: prefs, model: model, bringing: bringing, isDefault: $isDefault)
-            case .search: SearchPage(prefs: prefs)
-            case .appearance: AppearancePage(browser: browser, prefs: prefs, model: model)
-            case .websites: WebsitesPage(prefs: prefs, model: model)
-            case .tabs: TabsPage(prefs: prefs)
-            case .extensions: ExtensionsPage(browser: browser, model: model)
-            case .engine: EnginePage(search: model.engineSearch)
-            case .boosts: EmptyView() // Own arrival, list and detail (BoostsSettings).
-            case .spaces: SpacesPage(browser: browser, prefs: prefs, model: model)
-            case .profiles: ProfilesPage(browser: browser, prefs: prefs, model: model)
-            case .liveFolders: EmptyView() // Own arrival, list and detail above.
-            case .sync: ICloudSyncPage()
-            case .mail: MailSettings(browser: browser, prefs: prefs, model: model)
-            case .snippets: SnippetsPage()
-            case .mailInbox, .mailNotify, .mailReading, .mailWriting, .mailCalendar, .mailAgents, .mailBlocked:
-                MailSettingsPage(page: model.page, prefs: prefs, model: model)
-            case .ai: AIPage(browser: browser, prefs: prefs, model: model)
-            case .models: ModelsPage(browser: browser)
-            case .agents: AgentsPage(browser: browser, prefs: prefs, model: model)
-            case .assistants: AssistantsPage(browser: browser, model: model)
-            case .siteButtons: SiteButtonsSettings(model: model)
-            case .whileYouBrowse: WhileYouBrowsePage(prefs: prefs)
-            case .commands: CommandSettingsPage(commands: browser.selectionCommands)
-            case .smallWindow: SmallWindowPage(prefs: prefs)
-            case .reading: ReadingModePage()
-            case .passwords: PasswordsPage(browser: browser, prefs: prefs, model: model)
-            case .autofill: AutofillPage(browser: browser, prefs: prefs)
-            case .privacy: PrivacyPage(browser: browser, prefs: prefs, model: model)
-            case .shortcuts: EmptyView() // Own lazy list (pageRows).
-            case .about: AboutPage(browser: browser, model: model)
-            case .bringIn: BringInPage(browser: browser, model: model, bringsOpenTabs: $bringsOpenTabs)
-            case .backups: BackupsPage()
-            case .history: HistoryPage(browser: browser, prefs: prefs)
-            case .credits: CreditsPage(model: model)
-            case .appIcon: AppIconPage()
-            case .inviteFriends: InviteFriendsPage(model: model)
-            case .bestFriend: BestFriendPage()
-            case .agentRoutines: AgentRoutinesPage(browser: browser)
-            case .agentMemory: AgentMemoryPage(browser: browser, prefs: prefs, model: model)
-            case .agentSkills: AgentSkillsPage(model: model)
-            case .developers: DevelopersPage(browser: browser, prefs: prefs)
-            case .experimental: ExperimentalPage(prefs: prefs, model: model)
+    /// The sheet over the tab, the tab dimmed and held still behind it. A
+    /// click outside it is Done, as it is for a card.
+    @ViewBuilder private var sheet: some View {
+        if let page = model.sheet {
+            ZStack {
+                // Dark needs more of it to read as behind.
+                Color.black.opacity(scheme == .dark ? 0.4 : 0.16)
+                    .contentShape(Rectangle())
+                    .onTapGesture { model.closeSheet() }
+                    .accessibilityHidden(true)
+                SettingsSheetView(page: page, browser: browser, model: model, prefs: prefs) {
+                    SettingsSheetBody(page: page, browser: browser, prefs: prefs, model: model, rows: { rows($0) })
+                }
+                .frame(maxWidth: SettingsSheetView<EmptyView>.width, maxHeight: SettingsSheetView<EmptyView>.height)
+                .padding(16)
             }
+            .transition(.opacity)
         }
+    }
+
+    private func rows(_ page: SettingsPage) -> SettingsPageBody {
+        SettingsPageBody(page: page, browser: browser, prefs: prefs, model: model, bringing: bringing,
+                         isDefault: $isDefault, bringsOpenTabs: $bringsOpenTabs)
     }
 
     /// What was just done here, said here, in the same plate the page's
@@ -2923,74 +3056,261 @@ struct SettingsDetail: View {
     }
 }
 
-/// Which way the page opens: a feature's way in while it is off or empty,
-/// or its rows. Its own view, so a mail or a sync coming in asks this again
-/// and not the whole pane.
-private struct SettingsWayIn<Rows: View>: View {
+/// One page's rows, wherever they are drawn: a section of its tab, or the
+/// sheet over it.
+struct SettingsPageBody: View {
+    let page: SettingsPage
     @ObservedObject var browser: Browser
     @ObservedObject var prefs: Preferences
     @ObservedObject var model: SettingsModel
-    let rows: Rows
+    let bringing: Bringing
+    @Binding var isDefault: Bool
+    @Binding var bringsOpenTabs: Bool
+
+    var body: some View {
+        switch page {
+        case .general: GeneralPage(browser: browser, prefs: prefs, model: model, bringing: bringing, isDefault: $isDefault)
+        case .search: SearchPage(prefs: prefs)
+        case .appearance: AppearancePage(browser: browser, prefs: prefs, model: model)
+        case .websites: WebsitesPage(prefs: prefs, model: model)
+        case .tabs: TabsPage(prefs: prefs)
+        case .extensions: ExtensionsPage(browser: browser, model: model)
+        case .engine: EnginePage(search: model.engineSearch)
+        case .boosts: EmptyView() // Own arrival, list and detail (BoostsSettings).
+        case .spaces: SpacesPage(browser: browser, prefs: prefs, model: model)
+        case .profiles: ProfilesPage(browser: browser, prefs: prefs, model: model)
+        case .liveFolders: EmptyView() // Own arrival, list and detail (LiveFoldersSettings).
+        case .sync: ICloudSyncPage()
+        case .mail: MailSettings(browser: browser, prefs: prefs, model: model)
+        case .snippets: SnippetsPage()
+        case .mailInbox, .mailNotify, .mailReading, .mailWriting, .mailCalendar, .mailAgents, .mailBlocked:
+            MailSettingsPage(page: page, prefs: prefs, model: model)
+        case .searchSites: SearchSitesList()
+        case .notificationSites: SiteNotificationSettings()
+        case .mailAccounts: MailAccountsList(browser: browser, prefs: prefs)
+        case .ai: AIPage(browser: browser, prefs: prefs, model: model)
+        case .models: ModelsPage(browser: browser)
+        case .agents: AgentsPage(browser: browser, prefs: prefs, model: model)
+        case .assistants: AssistantsPage(browser: browser, model: model)
+        case .siteButtons: SiteButtonsSettings(model: model)
+        case .whileYouBrowse: WhileYouBrowsePage(prefs: prefs)
+        case .commands: CommandSettingsPage(commands: browser.selectionCommands)
+        case .smallWindow: SmallWindowPage(prefs: prefs)
+        case .reading: ReadingModePage()
+        case .passwords: PasswordsPage(browser: browser, prefs: prefs, model: model)
+        case .autofill: AutofillPage(browser: browser, prefs: prefs)
+        case .privacy: PrivacyPage(browser: browser, prefs: prefs, model: model)
+        case .shortcuts: EmptyView() // Own lazy list (SettingsTabPage).
+        case .about: AboutPage(browser: browser, model: model)
+        case .bringIn: BringInPage(browser: browser, model: model, bringsOpenTabs: $bringsOpenTabs)
+        case .backups: BackupsPage()
+        case .history: HistoryPage(browser: browser, prefs: prefs)
+        case .credits: CreditsPage(model: model)
+        case .appIcon: AppIconPage()
+        case .inviteFriends: InviteFriendsPage(model: model)
+        case .bestFriend: BestFriendPage()
+        case .agentRoutines: AgentRoutinesPage(browser: browser)
+        case .agentMemory: AgentMemoryPage(browser: browser, prefs: prefs, model: model)
+        case .agentSkills: AgentSkillsPage(model: model)
+        case .developers: DevelopersPage(browser: browser, prefs: prefs)
+        case .experimental: ExperimentalPage(prefs: prefs, model: model)
+        }
+    }
+}
+
+extension SettingsTab {
+    /// A stretch of a tab's page: one page's section under its name, or a
+    /// run of lists, a row each in one group.
+    struct Block: Identifiable, Equatable {
+        var section: SettingsPage?
+        var lists: [SettingsPage] = []
+        var titled = false
+        var id: String { section?.rawValue ?? "lists-" + (lists.first?.rawValue ?? "") }
+    }
+
+    /// The sections AI shows. No AI in Opal without your own Claude Code or
+    /// Codex: until one is connected (`arriving`) the way in leads the tab,
+    /// over what needs no plan. Models connects each plan, While You Browse
+    /// names with this Mac's model, and Memory is yours to read; AI's own
+    /// rows only when they have something to set (`shows`). A probe can
+    /// still inspect Assistants and Buttons on Sites in an empty world.
+    static func aiPages(_ all: [SettingsPage], arriving: Bool, shows: Bool, testing: Bool) -> [SettingsPage] {
+        guard arriving else { return all }
+        return all.filter { page in
+            switch page {
+            case .ai: return shows
+            case .models, .whileYouBrowse, .agentMemory: return true
+            case .assistants, .siteButtons: return testing
+            default: return false
+            }
+        }
+    }
+
+    /// The tab's page as its blocks. A list whose row another page of the
+    /// tab draws (`rowOnParent`) gets none here, unless that page is not
+    /// among those shown (`pages`).
+    func blocks(_ pages: [SettingsPage]) -> [Block] {
+        var out: [Block] = []
+        for page in pages {
+            if page.inSheet {
+                if page.rowOnParent, let parent = page.parent, pages.contains(parent) { continue }
+                if out.last?.section == nil, !out.isEmpty { out[out.count - 1].lists.append(page) } else { out.append(Block(lists: [page])) }
+            } else {
+                out.append(Block(section: page, titled: !(page == self.pages.first && page.englishTitle == englishTitle)))
+            }
+        }
+        return out
+    }
+}
+
+/// A tab's page: a feature's way in while it has none of its own yet, or
+/// its sections. Its own view, so a mail or a plan coming in asks this
+/// again and not the whole pane.
+private struct SettingsTabPage: View {
+    @ObservedObject var browser: Browser
+    @ObservedObject var prefs: Preferences
+    @ObservedObject var model: SettingsModel
+    let rows: (SettingsPage) -> SettingsPageBody
 
     @ObservedObject private var agentSetup = AgentSetupModel.shared
     @ObservedObject private var memory = MemoryShelf.shared
-    @ObservedObject private var sync = SyncCenter.shared
     @ObservedObject private var mail = MailCenter.shared
-    @ObservedObject private var assistants = Assistants.shared
     @ObservedObject private var apiKeys = APIKeys.shared
     @ObservedObject private var geminiChoices = GeminiChoices.shared
 
     /// Settings › Mail is its way in: no account yet, or one just in.
     private var mailArriving: Bool { mail.accounts.isEmpty || mail.landed != nil }
 
+    /// AI's own rows stay reachable without a plan: once there is memory
+    /// kept, once AI was turned down, or while the Mac's own model answers
+    /// (#787). A test world told an agent is there sees them too.
+    private var aiShows: Bool {
+        !agentSetup.arriving || memory.hasRetainedContext || prefs.aiUse != .on || FormModel.ready
+            || (Store.testing && Agents.assumedInTests == true)
+    }
+
+    private var aiPages: [SettingsPage] {
+        SettingsTab.aiPages(SettingsTab.ai.shownPages, arriving: agentSetup.arriving, shows: aiShows, testing: Store.testing)
+    }
+
+    private var aiWay: SettingsTab.AIWay {
+        SettingsTab.aiWay(page: model.page, arriving: agentSetup.arriving, connecting: agentSetup.flow != nil, aiShows: aiShows, shown: aiPages)
+    }
+
     var body: some View {
+        let tab = model.tab
         Group {
-            // Adding an extension is an arrival, not a form: a column in the
-            // middle of the pane, the way the earlier app connects Spotify.
-            if model.page == .extensions {
-                ExtensionsPane(browser: browser, model: model) { rows }
-            } else if model.page == .boosts {
-                BoostsSettings(browser: browser, prefs: prefs, model: model)
-            } else if model.page == .liveFolders {
-                LiveFoldersSettings(browser: browser, prefs: prefs, model: model)
-            } else if geminiChoices.inSettings(model.page) {
+            // Hundreds of rows: a form keeps them all alive, this list only
+            // those in view.
+            if tab == .shortcuts {
+                ShortcutsPage(selection: model.shortcutFilters)
+            // Mail, until an account is in, and once just after.
+            } else if tab == .mail, model.page.available, mailArriving {
+                MailArrival(browser: browser, prefs: prefs)
+            } else if tab == .ai, geminiChoices.showing {
                 ArrivalFrame { GeminiArrival(browser: browser) }
-            // Add Account's API keys: a page of their own in Models' place.
-            } else if model.page == .models, let page = apiKeys.page, agentSetup.flow == nil {
+            // Add Account's API keys: a page of their own in AI's place.
+            } else if tab == .ai, let page = apiKeys.page, agentSetup.flow == nil {
                 APIKeyPage(browser: browser, page: page)
                     .id(page.provider.rawValue + (page.replacing ?? ""))
-            } else if model.page == .spaces, model.opened == nil, !prefs.usesSpaces {
-                SpacesArrival(browser: browser, prefs: prefs)
-            } else if model.page == .assistants {
-                AssistantsPage(browser: browser, model: model)
-            // No AI in opal without your own Claude Code or Codex: until one
-            // is connected, AI is the way in (after the welcome, if it didn't).
-            // A probe can still inspect Assistants and Buttons on Sites in an empty world.
-            // Models connects each plan and configures the Field's reader,
-            // so it remains available before any plan is connected.
-            } else if model.page.top == .ai, agentSetup.arriving,
-                      model.page != .agentMemory,
-                      !(model.page == .ai && memory.hasRetainedContext),
-                      // AI in Opal's switch stays reachable without a plan:
-                      // once AI was turned down, or while the Mac's own
-                      // model answers (#787), AI is its page, not Connect.
-                      // A test world told an agent is there sees it too.
-                      !(model.page == .ai && (prefs.aiUse != .on || FormModel.ready || (Store.testing && Agents.assumedInTests == true))),
-                      !(Store.testing && [.assistants, .siteButtons].contains(model.page)),
-                      // While You Browse names with this Mac's model: no plan needed.
-                      model.page != .whileYouBrowse,
-                      (model.page != .models || agentSetup.flow != nil) {
+            // Connect, once begun, is the whole tab until it is done.
+            } else if tab == .ai, aiWay == .whole {
                 AgentsIntro(browser: browser)
-
-            // Mail, until an account is in, and once just after.
-            } else if model.page == .mail, mailArriving {
-                MailArrival(browser: browser, prefs: prefs)
-            } else if model.page == .agentMemory, model.opened == nil, !memory.hasRetainedContext {
-                MemoryArrival(browser: browser, prefs: prefs)
             } else {
-                rows
+                // A tab that has gone (Mail, switched off on its own page)
+                // keeps the page it was on until it is left.
+                let pages = tab == .ai ? aiPages : tab.available ? tab.shownPages : [model.page]
+                sections(tab, tab.blocks(pages), leading: tab == .ai && aiWay == .leads)
             }
         }
+    }
+
+    private func sections(_ tab: SettingsTab, _ blocks: [SettingsTab.Block], leading: Bool) -> some View {
+        let drawn = Set(blocks.compactMap(\.section))
+        return ScrollViewReader { scroller in
+            sectionRows(tab, blocks, leading: leading)
+                // A page that needs a plan (Agents) has no section to go to
+                // while the way in leads: asked for, it is the head of the tab.
+                .onChange(of: model.page, initial: true) { _, page in
+                    guard leading, !page.inSheet, !drawn.contains(page) else { return }
+                    DispatchQueue.main.async { scroller.scrollTo(SettingsDetail.top, anchor: .top) }
+                }
+        }
+    }
+
+    private func sectionRows(_ tab: SettingsTab, _ blocks: [SettingsTab.Block], leading: Bool) -> some View {
+        ThreadScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                // A point tall, taken back below: a mark with no height is no place to scroll to.
+                Color.clear.frame(height: 1).padding(.bottom, -1).id(SettingsDetail.top)
+                if leading { AgentsIntro(browser: browser) }
+                ForEach(blocks) { block in
+                    if let page = block.section {
+                        if block.titled {
+                            SettingsSectionTitle(page: page).id(page.sectionAnchor)
+                        }
+                        ThreadFormRows {
+                            SettingsMasterRow(page: page, model: model, prefs: prefs)
+                            rows(page)
+                        }
+                    } else {
+                        ThreadFormRows {
+                            Section {
+                                ForEach(block.lists) { page in
+                                    SettingsSheetRow(page: page, browser: browser, model: model, prefs: prefs)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(FormGroupRow<EmptyView>.margin)
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .environment(\.settingsPlace, .tab(tab))
+        .environment(\.settingsSections, Set(blocks.compactMap(\.section)))
+    }
+}
+
+/// What the sheet holds: a list's way in while it is off or empty, or the
+/// page's rows.
+struct SettingsSheetBody: View {
+    let page: SettingsPage
+    @ObservedObject var browser: Browser
+    @ObservedObject var prefs: Preferences
+    @ObservedObject var model: SettingsModel
+    let rows: (SettingsPage) -> SettingsPageBody
+
+    @ObservedObject private var agentSetup = AgentSetupModel.shared
+    @ObservedObject private var memory = MemoryShelf.shared
+
+    var body: some View {
+        // Adding an extension is an arrival, not a form: a column in the
+        // middle of the sheet, the way the earlier app connects Spotify.
+        if page == .extensions {
+            ExtensionsPane(browser: browser, model: model) { form }
+        } else if page == .boosts {
+            BoostsSettings(browser: browser, prefs: prefs, model: model)
+        } else if page == .liveFolders {
+            LiveFoldersSettings(browser: browser, prefs: prefs, model: model)
+        } else if page == .spaces, model.opened == nil, !prefs.usesSpaces {
+            SpacesArrival(browser: browser, prefs: prefs)
+        } else if page == .assistants {
+            AssistantsPage(browser: browser, model: model)
+        // Commands, Routines and Skills need a plan: until one is
+        // connected, theirs is the way in. Memory is yours to read.
+        } else if page.top == .ai, agentSetup.arriving, page != .agentMemory,
+                  !(Store.testing && [.assistants, .siteButtons].contains(page)) {
+            AgentsIntro(browser: browser)
+        } else if page == .agentMemory, model.opened == nil, !memory.hasRetainedContext {
+            MemoryArrival(browser: browser, prefs: prefs)
+        } else {
+            form
+        }
+    }
+
+    private var form: some View {
+        ThreadForm { rows(page) }
     }
 }
 

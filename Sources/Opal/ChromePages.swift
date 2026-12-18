@@ -84,7 +84,12 @@ enum ChromePages {
         case "appearance": return .appearance
         case "fonts": return .websites
         case "syncsetup", "people", "manageprofile": return .sync
-        default: return .general
+        default:
+            // Opal's own names: a page (opal://settings/agentSkills, which
+            // opens in its sheet) or a tab (opal://settings/browsing).
+            if let page = SettingsPage.allCases.first(where: { $0.rawValue.lowercased() == section }) { return page }
+            if let tab = SettingsTab.allCases.first(where: { $0.rawValue.lowercased() == section }) { return tab.first }
+            return .general
         }
     }
 

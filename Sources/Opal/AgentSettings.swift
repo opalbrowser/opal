@@ -247,7 +247,7 @@ struct AgentsPage: View {
                     .toggleStyle(.switch)
                     .controlSize(.small)
             }
-            .settingsAnchor("agents-row")
+            .settingsPicture(.agentsRow).settingsAnchor("agents-row")
         }
         Section {
             // Where each piece Connect put in is, one at a time: Developers.

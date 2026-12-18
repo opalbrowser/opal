@@ -128,11 +128,12 @@ struct ProfilePagesTests {
     // MARK: - where it is in Settings
 
     @Test func profilesIsInTheSidebarAfterSpaces() throws {
-        let pages = SettingsPage.allCases
+        // On Browsing, the row after Spaces.
+        let pages = SettingsTab.browsing.pages
         let spaces = try #require(pages.firstIndex(of: .spaces))
         #expect(pages[spaces + 1] == .profiles)
-        #expect(SettingsPage.profiles.parent == nil && SettingsPage.profiles.group == 1)
-        #expect(SettingsPage.sidebar.contains(.profiles))
+        #expect(SettingsPage.profiles.parent == nil && SettingsPage.profiles.inSheet)
+        #expect(SettingsPage.profiles.tab.available && SettingsPage.profiles.tab == .browsing)
         #expect(SettingsPage.profiles.englishTitle == "Profiles")
         #expect(SettingsPage.profiles.blurb == "A profile keeps its own sign-ins, cookies, extensions and history. Each space uses one, and spaces in the same profile are signed in together.")
     }

@@ -285,7 +285,6 @@ struct WebsitesPage: View {
 
     var body: some View {
         PageAppearanceSettings(prefs: prefs, model: model)
-        SiteNotificationSettings()
     }
 }
 
@@ -306,7 +305,7 @@ struct AppearancePage: View {
                 options: [("System", Look.system), ("Light", Look.light), ("Dark", Look.dark)],
                 selection: $prefs.look
             )
-            .settingsAnchor("theme")
+            .settingsPicture(.theme).settingsAnchor("theme")
             WindowMenu(prefs: prefs)
                 .settingsAnchor("window")
                 .onReceive(NotificationCenter.default.publisher(for: WindowMenu.lookAsked)) { note in
@@ -345,18 +344,18 @@ struct AppearancePage: View {
             )
             .settingsAnchor("sidebar")
             SettingsSwitch("Show sidebar button", isOn: $prefs.sidebarButton)
-                .settingsAnchor("sidebar-button")
+                .settingsPicture(.sidebarButton).settingsAnchor("sidebar-button")
             MenuRow("Tab icons", options: [("Letters", Glyph.letters), ("Site icons", Glyph.icons)], selection: $prefs.glyph)
                 .settingsAnchor("tab-icons")
             MenuRow("Spaces", options: [("Emoji", false), ("Dots", true)], selection: $prefs.spaceDots)
                 .settingsAnchor("space-dots")
             MenuRow("Density", options: [("Comfortable", Density.comfortable), ("Compact", Density.compact)], selection: $prefs.density)
-                .settingsAnchor("density")
+                .settingsPicture(.density).settingsAnchor("density")
         }
         Section {
             MenuRow("Address bar", options: [("Hidden", AddressShow.hidden), ("Site", .site), ("Full URL", .full)],
                     selection: addressShow)
-                .settingsAnchor("address-bar")
+                .settingsPicture(.fullURL).settingsAnchor("address-bar")
             SettingsRow("Show address bar in Peek") {
                 Toggle(SettingsWords.text("Show address bar in Peek"), isOn: $prefs.peekAddress)
                     .labelsHidden()
@@ -373,7 +372,7 @@ struct AppearancePage: View {
                     .toggleStyle(.switch)
                     .controlSize(.small)
             }
-            .settingsAnchor("bookmarks-bar")
+            .settingsPicture(.bookmarksBar).settingsAnchor("bookmarks-bar")
             if browser.bookmarkBarAsked == .always {
                 MenuRow("Bookmarks show", options: BookmarkStyle.allCases.map { (title: $0.title, value: $0) }, selection: $prefs.bookmarkStyle)
                     .settingsAnchor("bookmarks-style")
@@ -407,7 +406,7 @@ struct AppearancePage: View {
                     .frame(width: 24, height: 24)
             }
             .accessibilityHint("Opens Spaces")
-            .settingsAnchor("color")
+            .settingsPicture(.glass).settingsAnchor("color")
         } else {
             SettingsRow("Look", detail: prefs.backdrop == .site ? "Used when a page has no background color."
                         : prefs.backdrop == .none ? "Sidebar color and texture, adjusted for dark mode."
@@ -418,7 +417,7 @@ struct AppearancePage: View {
                     BrowserLook(browser: browser, prefs: prefs, under: true)
                 }, asked: $lookAsked)
             }
-            .settingsAnchor("color")
+            .settingsPicture(.glass).settingsAnchor("color")
             .task { BrowserLookFinder.shared.load() }
         }
     }
@@ -492,7 +491,7 @@ struct TabsPage: View {
                          selection: $prefs.tidyAfter)
                     .fixedSize()
             }
-            .settingsAnchor("tidy")
+            .settingsPicture(.tidy).settingsAnchor("tidy")
             SettingsRow("Archive today's tabs when Opal quits", detail: "Opal opens with one window. Pinned and kept tabs stay, and the rest are in the Library's Archive.") {
                 Toggle(SettingsWords.text("Archive today's tabs when Opal quits"), isOn: $prefs.archivesAtQuit)
                     .labelsHidden()
@@ -506,7 +505,7 @@ struct TabsPage: View {
                          selection: $peekClick)
                     .fixedSize()
             }
-            .settingsAnchor("peek-click")
+            .settingsPicture(.peekClick).settingsAnchor("peek-click")
             SettingsRow("Close agent tabs", detail: "Close inactive tabs after a task ends. Unread results and kept tabs stay open.") {
                 DropMenu("Close agent tabs", options: AgentTabsAfter.allCases.map { (title: $0.title, value: $0) },
                          selection: $prefs.agentTabsAfter)
@@ -576,7 +575,7 @@ struct TabsPage: View {
                     .toggleStyle(.switch)
                     .controlSize(.small)
             }
-            .settingsAnchor("float-leave")
+            .settingsPicture(.floatLeave).settingsAnchor("float-leave")
             SettingsRow("Snap Picture in Picture to edges", detail: "Turn off to leave the video window wherever you place it.") {
                 Toggle(SettingsWords.text("Snap Picture in Picture to edges"), isOn: $snapPiPToEdges)
                     .labelsHidden()
@@ -732,11 +731,14 @@ struct PasswordsPage: View {
     @ObservedObject private var extensions = Extensions.shared
     @ObservedObject private var managers = ManagerExtensions.shared
     @ObservedObject private var connections = PasswordManagers.Connections.shared
+    @Environment(\.settingsPlace) private var place
+    /// The step open in the sheet; on the tab the page is only its rows.
+    private var opened: String? { if case .tab = place { nil } else { model.opened } }
 
     var body: some View {
-        if let id = PasswordManagersPlace.manager(model.opened) {
+        if let id = PasswordManagersPlace.manager(opened) {
             ConnectManagerPage(id: id)
-        } else if model.opened == PasswordManagersPlace.connect {
+        } else if opened == PasswordManagersPlace.connect {
             ConnectManagersPage(model: model)
         } else {
             home
@@ -905,7 +907,7 @@ struct PrivacyPage: View {
                     .toggleStyle(.switch)
                     .controlSize(.small)
             }
-            .settingsAnchor("shield")
+            .settingsPicture(.shield).settingsAnchor("shield")
             if let trouble = shield.trouble {
                 SettingsRow(trouble, detail: "Ad blocking is unavailable until this error is resolved.") {
                     Button("Try Again") { shield.compile() }.settingsButton()
@@ -985,7 +987,7 @@ struct PrivacyPage: View {
         // Cookie banners turned down where they can be (Consent.swift);
         // paused per site from Site Controls.
         Section {
-            SettingsSwitch("Answer cookie banners", isOn: $answersBanners).settingsAnchor("consent")
+            SettingsSwitch("Answer cookie banners", isOn: $answersBanners).settingsPicture(.consent).settingsAnchor("consent")
         }
         Section {
             FeatureRow(.history, detail: "Search visited pages and their content.", model: model)

@@ -41,13 +41,25 @@ struct ThreadForm<Content: View>: View {
     var body: some View {
         ThreadScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                Group(sections: content) { sections in
-                    ForEach(FormPiece.all(Array(sections))) { $0 }
-                }
+                ThreadFormRows { content }
             }
             .padding(FormGroupRow<EmptyView>.margin)
         }
         .background(Color(nsColor: .windowBackgroundColor))
+    }
+}
+
+/// A form's sections as its lazy pieces, for a stack that holds more than
+/// one form's: a tab of Settings, each page's rows under its name.
+struct ThreadFormRows<Content: View>: View {
+    private let content: Content
+
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    var body: some View {
+        Group(sections: content) { sections in
+            ForEach(FormPiece.all(Array(sections))) { $0 }
+        }
     }
 }
 

@@ -109,7 +109,7 @@ struct RestoreDataCommandTests {
     @Test func backupsIsFoundInSettingsSearch() {
         // A page further in from General, never in the sidebar.
         #expect(SettingsPage.backups.parent == .general && SettingsPage.backups.englishTitle == "Backups")
-        #expect(!SettingsPage.sidebar.contains(.backups))
+        #expect(SettingsPage.backups.inSheet && SettingsPage.backups.tab == .general)
         #expect(SettingsPage.backups.blurb == "Opal keeps a copy of your spaces, pinned tabs and tabs once a day and each time it quits.")
         #expect(SettingsResult.search("Backups").rows.contains(.page(.backups)))
         let rows: [(id: String, page: SettingsPage, title: String)] = [
