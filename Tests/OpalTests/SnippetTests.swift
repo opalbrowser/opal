@@ -3,9 +3,9 @@ import Foundation
 import Testing
 @testable import Opal
 
-// Snippets everywhere (docs/snippets.md): where each works, an older Opal's
-// mail snippets kept as Mail's, {date} and {clipboard} filled in a page's
-// box and the mail's own variables left alone there, a key of their own
+// Snippets everywhere (docs/snippets.md): an older Opal's mail snippets
+// read for their words, {date} and {clipboard} filled in a page's box and
+// an older mail's variables left alone there, a key of their own
 // checked as Shortcuts checks keys, ⌘; in the browser, and what is pasted
 // counted by digest alone.
 
@@ -18,12 +18,12 @@ struct SnippetTests {
         let filled = MailSnippets.fillPage("Hi {first_name}, on {date} see {clipboard} and {{link}}", date: day,
                                            clipboard: "https://fold.studio", locale: us, zone: utc)
         #expect(filled == "Hi {first_name}, on October 1, 2026 see https://fold.studio and {{link}}")
-        // In a mail {clipboard} is filled too, and an empty one is a place.
-        #expect(MailSnippets.fill("Link: {clipboard}", to: nil, me: "", date: day, clipboard: "x.com", locale: us, zone: utc) == "Link: x.com")
-        #expect(MailSnippets.fill("Link: {clipboard}", to: nil, me: "", date: day, clipboard: "", locale: us, zone: utc) == "Link: {{clipboard}}")
+        // An empty clipboard is a place to fill by hand.
+        #expect(MailSnippets.fillPage("Link: {clipboard}", date: day, clipboard: "x.com", locale: us, zone: utc) == "Link: x.com")
+        #expect(MailSnippets.fillPage("Link: {clipboard}", date: day, clipboard: "", locale: us, zone: utc) == "Link: {{clipboard}}")
     }
 
-    @MainActor @Test func anOlderOpalsSnippetsWithMailThingsStayMailsOwn() throws {
+    @MainActor @Test func anOlderOpalsSnippetsWithMailThingsKeepTheirWords() throws {
         let folder = MailSnippetTests.folder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent("snippets.json")
@@ -34,20 +34,16 @@ struct SnippetTests {
         """
         try Data(old.utf8).write(to: file)
         let snippets = MailSnippets(file: file)
-        #expect(snippets.snippet("a")?.mailOnly == true)
-        #expect(snippets.snippet("b")?.mailOnly == false)
+        #expect(snippets.snippet("a")?.name == "Intro" && snippets.snippet("a")?.body == "Hi")
         #expect(snippets.snippet("b")?.hotkey == "")
-        // A page is offered only those that work everywhere.
-        #expect(snippets.matching("", pages: true).map(\.id) == ["b"])
-        #expect(snippets.matching("").count == 2)
-        // Made everywhere, what only a mail takes goes.
-        var intro = try #require(snippets.snippet("a"))
-        intro.mailOnly = false
+        // Both are offered: the words work everywhere.
+        #expect(Set(snippets.matching("").map(\.id)) == ["a", "b"])
+        // Changed, what only a mail took is gone from the file.
+        let intro = try #require(snippets.snippet("a"))
         snippets.change(intro)
-        #expect(snippets.snippet("a")?.to == "")
-        // Kept with where it works and its key.
+        #expect(try !String(contentsOf: file, encoding: .utf8).contains("anna@fold.studio"))
+        // Kept with its key.
         let made = snippets.add(name: "Sign-off", body: "Best,\nSerena", hotkey: Hotkey("s", [.control, .option]).stored)
-        #expect(made.mailOnly == false)
         let again = MailSnippets(file: file)
         #expect(again.snippet(made.id)?.hotkey == Hotkey("s", [.control, .option]).stored)
         #expect(again.holding(Hotkey("s", [.control, .option]))?.id == made.id)

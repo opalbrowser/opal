@@ -160,26 +160,12 @@ struct SnippetSourcesTests {
         let found = try #require(SnippetSource.superhuman(answer: answer))
         #expect(found.map(\.name) == ["intro", "follow-up", "weekly"])
         #expect(found[0].body == "Hi {first_name},\nmeet Anna.\n{my_name}")
-        #expect(found[0].subject == "Intro")
         #expect(found[1].odd)
         #expect(found[1].note == "{calendar_link} stays as written")
-        #expect(found[2].to == "team@fold.studio")
-        #expect(found[2].cc == "anna@fold.studio")
+        // Whom it was to and its subject are left behind: the words come.
+        #expect(found[2].body == "This week:" && found[2].note == nil && !found[2].odd)
         #expect(SnippetSource.superhuman(answer: #"{"error": "signin"}"#) == nil)
         #expect(SnippetSource.superhuman(answer: "[]")?.isEmpty == true)
-    }
-
-    @MainActor @Test func aMailSnippetComesInMailOnly() {
-        let folder = MailSnippetTests.folder()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let snippets = MailSnippets(file: folder.appendingPathComponent("snippets.json"))
-        var weekly = FoundSnippet(name: "weekly", body: "This week:")
-        weekly.to = "team@fold.studio"
-        weekly.subject = "Weekly update"
-        snippets.bringIn([weekly, FoundSnippet(name: "thx", body: "Thanks!")])
-        #expect(snippets.named("weekly")?.mailOnly == true)
-        #expect(snippets.named("weekly")?.subject == "Weekly update")
-        #expect(snippets.named("thx")?.mailOnly == false)
     }
 
     @Test func aFileIsToldApartByWhatIsInIt() throws {

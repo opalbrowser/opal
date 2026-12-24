@@ -278,8 +278,8 @@ private struct SpaceChip: View {
 }
 
 /// Chips in a line, onto the next when the row is full.
-private struct ChipFlow: Layout {
-    var spacing: CGFloat
+struct ChipFlow: Layout {
+    var spacing: CGFloat = 6
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? .infinity

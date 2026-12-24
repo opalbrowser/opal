@@ -32,7 +32,6 @@ struct AutomaticPiPEntryTests {
         init() {
             _ = NSApplication.shared
             let made = Browser(windowID: id)
-            made.lookForMailSignInLink = {}
             initialMaster = made.prefs.floatsOnLeave
             browser = made
             browser.prefs.floatsOnLeave = true

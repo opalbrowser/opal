@@ -29,14 +29,12 @@ import SwiftUI
 
 /// Something the agent is given to see with the words.
 struct TaskContext: Identifiable, Equatable {
-    enum Kind: Equatable { case page, selection, tab, file, mail, item }
+    enum Kind: Equatable { case page, selection, tab, file, item }
     let kind: Kind
     let title: String
     var url: URL?
     var tab: UUID?
     var text: String?
-    /// What mail showed: an email, or a list (MailChat).
-    var mail: MailRef?
     /// The thing on the page the pointer was on (SiteItems).
     var item: SiteItem?
 
@@ -46,13 +44,8 @@ struct TaskContext: Identifiable, Equatable {
         case .selection: return "selection"
         case .tab: return "tab:" + (tab?.uuidString ?? title)
         case .file: return "file:" + (url?.path ?? title)
-        case .mail: return "mail:" + (mail?.id ?? title)
         case .item: return "item:" + (item?.key ?? title)
         }
-    }
-
-    static func mail(_ ref: MailRef) -> TaskContext {
-        TaskContext(kind: .mail, title: ref.chip, mail: ref)
     }
 
     @MainActor static func page(_ tab: Tab) -> TaskContext {
@@ -412,7 +405,7 @@ extension Agents {
         session.read = false
         session.asked.append(words)
         session.saying.append(words)
-        // Without tabs, files, quotes and mail go in as they always did.
+        // Without tabs, files and quotes go in as they always did.
         let quoted = tabs.isEmpty ? given + words : words
         let prompt = !tabs.isEmpty ? Agents.aboutTabsPrompt(words, given: given, bypass: browser?.prefs.agentsAsking == .bypass) : """
         The user writes again after your last answer, in their own words: «\(quoted)». If that is a question, or \
@@ -476,13 +469,10 @@ extension Agents {
                 if let url = item.url, url.isFileURL {
                     lines.append("The user attached a file on this Mac: \(url.path). Give it to a page with `upload` when the task needs it.")
                 }
-            case .mail:
-                if let ref = item.mail { lines.append(MailChat.sentence(ref)) }
             case .item:
                 if let text = item.text { lines.append("They pointed at this on the page: \(text).") }
             }
         }
-        if context.contains(where: { $0.kind == .mail }) { lines.append(MailChat.rules) }
         if let page = context.first(where: { $0.kind == .page }), let id = page.tab,
            let tab = browser.chatTab(id), !tab.shy, !context.isEmpty, lines.count < context.count {
             lines.insert("They were on their tab \(Bench.short(tab)) (\(tab.address?.absoluteString ?? "")) and gave it to you to read. " + PageWords.said(tab), at: 0)
@@ -598,15 +588,6 @@ final class TaskLine: ObservableObject {
         // A person asks: readiness is looked at where tasks run, now.
         AgentSetupModel.shared.asked()
         let alone = !Agents.ready
-        // Mail's page is drawn by Opal over an empty one: the line is given
-        // what mail shows instead, the open email or the list (MailChat),
-        // and what it runs goes to the chat column. The search or the
-        // field over the page goes first: one thing on the screen.
-        let mail = MailPage.isMail(tab.address)
-        if mail, let browser = TaskLine.browser(of: tab) {
-            if MailDesk.shared.searching { MailSearch.shared.close() }
-            if browser.fieldShowing { browser.editing = false }
-        }
         if self.tab == tab.id, selection == nil { return alone ? close() : toChat(on: tab) }
         guard let browser = TaskLine.browser(of: tab) else { return }
         // A connected agent's shell/sign-in discovery may still be in
@@ -614,17 +595,8 @@ final class TaskLine: ObservableObject {
         // of the chat. Keep the setup line for a Mac with no connection.
         let column = browser.prefs.askOpens == .chat && (!alone || Agents.connected)
         self.alone = alone
-        here = alone && !mail && FormModel.ready
+        here = alone && FormModel.ready
         reset()
-        // Settings › AI › Agents says the chat: in mail, a new one about
-        // what mail shows, never the empty page under it.
-        if column, mail {
-            close()
-            browser.chatAttach.set(MailChat.now(lines: true).map { [.mail($0)] } ?? [])
-            browser.newChat()
-            browser.moveChat(open: true)
-            return
-        }
         if column {
             close()
             browser.askInChat(about: tab, selection: selection)
@@ -632,11 +604,6 @@ final class TaskLine: ObservableObject {
         }
         words = ""
         attach.menu = false
-        if mail {
-            context = MailChat.now(lines: true).map { [.mail($0)] } ?? []
-            withAnimation(Motion.arrive) { self.tab = tab.id }
-            return
-        }
         // A private tab is nothing an agent sees: neither the page nor what
         // is selected on it goes with the task, which works in tabs of its
         // own (TaskLineView says so where the page's pill would be).
@@ -729,16 +696,6 @@ final class TaskLine: ObservableObject {
             return
         }
         let context = context
-        // In mail, always the column: the agent reads mail with its tools
-        // and browses in tabs of its own, unseen.
-        if MailPage.isMail(tab.address), let browser = TaskLine.browser(of: tab) {
-            let refs = context.compactMap(\.mail)
-            let other = attachments.filter { $0.mail == nil }
-            browser.quietly { self.tab = nil }
-            attach.menu = false
-            MailChat.start(words, refs: refs, with: other, in: browser, open: true)
-            return
-        }
         close()
         // Removing This page from the chips also removes it from what the
         // agent may use. A task with no page runs in its own tabs.
@@ -757,15 +714,6 @@ final class TaskLine: ObservableObject {
         Agents.shared.act(action, on: tab, item: action.pattern.hasPrefix("@") ? item : nil)
     }
 
-    /// One of mail's own, taken from under the line: as D, or into the column.
-    func take(_ action: MailChat.Action, on tab: Tab) {
-        guard let browser = TaskLine.browser(of: tab) else { return }
-        guard Agents.ready else { close(); TaskLine.connect(); return }
-        browser.quietly { self.tab = nil }
-        attach.menu = false
-        MailChat.take(action, in: browser)
-    }
-
     func add(_ other: Tab) {
         let item = TaskContext.tab(other)
         guard !context.contains(item) else { return }
@@ -778,7 +726,6 @@ final class TaskLine: ObservableObject {
             case .page, .tab: return item.tab.map(ChatAttachment.tab)
             case .selection: return item.text.map(ChatAttachment.quote)
             case .file: return item.url.map(ChatAttachment.file)
-            case .mail: return item.mail.map(ChatAttachment.mail)
             case .item: return item.text.map(ChatAttachment.quote)
             }
         }
@@ -859,17 +806,7 @@ final class TaskLine: ObservableObject {
         case "add": if let other = line.others(than: tab, in: browser).first { line.add(other) }
         case "swap": _ = browser.askOnTab()
         case "take": if let first = browser.query.offers.first { browser.take(first) }
-        case "back": MailChat.backToMail(in: browser)
         case "here", "away", "real", "agents-ready", "agents-off", "agents-real": break
-        case "showdraft":
-            if let first = browser.chatID.flatMap({ Agents.shared.session(Agents.shared.root(of: $0))?.mailDrafts.first }) {
-                MailChat.showDraft(first, in: browser)
-            }
-        case "dropmail":
-            let chat = Chats.shared.chat(browser.chatID)
-            if let offer = browser.chatAttach.current(chat: chat, browser: browser).first(where: { $0.mail != nil }) {
-                browser.chatAttach.remove(offer, chat: chat, browser: browser)
-            }
         default:
             // The column's Send, as its field would: with what it carries.
             if command.hasPrefix("send:") {
@@ -878,14 +815,6 @@ final class TaskLine: ObservableObject {
                 browser.chatAttach.clear(for: chat?.id)
                 if let chat { Agents.shared.followUp(chat.id, String(command.dropFirst(5)), with: items) }
                 else { ChatComposer.begin(String(command.dropFirst(5)), with: items, in: browser) }
-            }
-            if command.hasPrefix("follow:"), let url = URL(string: String(command.dropFirst(7))) { _ = MailChat.follow(url, in: browser) }
-            if command.hasPrefix("showwork:") {
-                let parts = command.dropFirst(9).split(separator: "|", maxSplits: 1).map(String.init)
-                if parts.count == 2 { MailChat.showWork(parts[0], parts[1]) }
-            }
-            if command.hasPrefix("act:"), let action = MailChat.actions().first(where: { $0.id == String(command.dropFirst(4)) }) {
-                line.take(action, on: tab)
             }
             if command.hasPrefix("select:") { line.open(on: tab, selection: String(command.dropFirst(7))) }
             if command.hasPrefix("words:") { line.words = String(command.dropFirst(6)) }
@@ -910,10 +839,6 @@ final class TaskLine: ObservableObject {
                 "attached": browser.chatAttach.current(chat: Chats.shared.chat(browser.chatID), browser: browser).map(\.id),
                 "toast": browser.toaster.shown ? [browser.toaster.words, browser.toaster.act ?? ""] : [],
                 "context": line.context.map(\.title),
-                // In mail: the line's own actions, and an agent's tab in front.
-                "mailActions": MailPage.isMail(tab.address) ? MailChat.actions().map(\.title) : [],
-                "mailOff": MailChat.off, "lookedAt": MailChat.lookedAt(in: browser),
-                "mailDrafts": browser.chatID.flatMap { Agents.shared.session(Agents.shared.root(of: $0))?.mailDrafts } ?? [],
                 "rows": browser.fieldShowing ? browser.query.offers.prefix(4).map { "\($0.key) · \($0.title)" } : [],
                 "tasks": Agents.shared.sessions.filter(\.task).map { session -> [String: Any] in
                     ["id": session.id, "title": Folders.title(session.id), "state": session.state.rawValue,
@@ -1059,20 +984,6 @@ struct TaskLineView: View {
             ForEach(line.context) { item in
                 ContextPill(item: item) { line.drop(item) }
             }
-            if MailPage.isMail(tab.address), MailChat.off {
-                // Where the email's chip would be: why it isn't.
-                Button { if let browser { SettingsWindow.shared.show(.mail, for: browser) } } label: {
-                    HStack(spacing: 6) {
-                        Symbol("envelope", size: 11)
-                        Text("Agents don’t read your mail")
-                    }
-                }
-                .buttonStyle(.plain)
-                .font(.system(size: 12))
-                .foregroundStyle(Palette.muted)
-                .padding(.horizontal, 4)
-                .keyTip("Settings › Mail")
-            }
             if tab.shy {
                 // Where This page would be: why it isn't.
                 HStack(spacing: 6) {
@@ -1096,36 +1007,18 @@ struct TaskLineView: View {
     }
 
     private var foot: some View {
-        // The site's own actions, or the way to a chat once words are typed;
-        // in mail, mail's own (MailChat.actions).
-        let mail = MailPage.isMail(tab.address)
+        // The site's own actions, or the way to a chat once words are typed.
         // About the thing pointed at first, then the page's.
         let pointed = line.context.first { $0.kind == .item }?.item
         let about = pointed.map { SiteItems.shared.actions(for: $0, on: tab) } ?? []
-        let actions = mail ? [] : Array((about + Hints.shared.actions(on: tab)).prefix(2))
-        let mailActions = mail && line.context.contains { $0.kind == .mail } ? MailChat.actions() : []
-        let offers = line.words.isEmpty && (!actions.isEmpty || !mailActions.isEmpty)
+        let actions = Array((about + Hints.shared.actions(on: tab)).prefix(2))
+        let offers = line.words.isEmpty && !actions.isEmpty
         return HStack(spacing: 6) {
             if line.here {
                 Text(line.answering ? "Answering on this Mac\u{2026}" : "On this Mac")
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.muted)
                     .padding(.horizontal, 4)
-            } else if offers, !mailActions.isEmpty {
-                HStack(spacing: 6) {
-                    ForEach(mailActions) { action in
-                        Button { line.take(action, on: tab) } label: {
-                            HStack(spacing: 6) {
-                                Text(action.title)
-                                if let keys = action.keys, !keys.isEmpty {
-                                    KeyGlyphs(keys: keys, size: 11.5, tint: nil, rest: 0.6)
-                                }
-                            }
-                        }
-                        .buttonStyle(.opal(.secondary, .small))
-                        .fixedSize()
-                    }
-                }
             } else if !offers {
                 Button { line.toChat(on: tab) } label: {
                     HStack(spacing: 6) {
@@ -1166,10 +1059,7 @@ private struct ContextPill: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            if item.kind == .mail {
-                Symbol("envelope", size: 11)
-                    .foregroundStyle(Palette.muted)
-            } else if let host = item.url?.host(), let icon = Favicons.shared.cached(host) {
+            if let host = item.url?.host(), let icon = Favicons.shared.cached(host) {
                 Image(nsImage: icon)
                     .resizable()
                     .frame(width: 12, height: 12)

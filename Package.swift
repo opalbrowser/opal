@@ -33,20 +33,10 @@ let package = Package(
         ),
         // Where the app keeps its things (Store: the folder, the settings, a
         // test run's own of both), one SQLite connection type and the
-        // keychain asked without its window. The app and the mail engine
-        // both use it.
+        // keychain asked without its window.
         .target(
             name: "OpalStore",
             path: "Sources/OpalStore",
-            swiftSettings: [.swiftLanguageMode(.v5), .enableUpcomingFeature("MemberImportVisibility")]
-        ),
-        // The mail engine without a window: Gmail, the store on this Mac,
-        // sync, search, the splits, sense, memory, invitations, files. Opal
-        // re-exports it (MailCoreEdges.swift), so every file sees it.
-        .target(
-            name: "MailCore",
-            dependencies: ["OpalStore"],
-            path: "Sources/MailCore",
             swiftSettings: [.swiftLanguageMode(.v5), .enableUpcomingFeature("MemberImportVisibility")]
         ),
         // What an update is and how it is put in place, without a window:
@@ -84,7 +74,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "Opal",
-            dependencies: ["SyncKit", "OpalDesign", "OpalStore", "MailCore", "OpalUpdate", "OpalCoreClient", "NativeTextInput",
+            dependencies: ["SyncKit", "OpalDesign", "OpalStore", "OpalUpdate", "OpalCoreClient", "NativeTextInput",
                            "DiaryStore", .product(name: "Sparkle", package: "Sparkle")],
             path: "Sources/Opal",
             // Same reasoning as the canvas app next door: the whole interface is
@@ -106,7 +96,7 @@ let package = Package(
         // fixed inputs. `swift test`. One folder, a file per area.
         .testTarget(
             name: "OpalTests",
-            dependencies: ["Opal", "SyncKit", "OpalDesign", "OpalStore", "MailCore", "MailCoreFakes", "OpalUpdate", "DiaryStore", "TestClipboard"],
+            dependencies: ["Opal", "SyncKit", "OpalDesign", "OpalStore", "OpalUpdate", "DiaryStore", "TestClipboard"],
             path: "Tests/OpalTests",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
@@ -116,20 +106,6 @@ let package = Package(
             path: "Tests/TestClipboard",
             publicHeadersPath: "include",
             linkerSettings: [.linkedFramework("AppKit")]
-        ),
-        // Gmail kept in memory and old mail stores, for both test targets.
-        .target(
-            name: "MailCoreFakes",
-            dependencies: ["MailCore"],
-            path: "Tests/MailCoreFakes",
-            swiftSettings: [.swiftLanguageMode(.v5), .enableUpcomingFeature("MemberImportVisibility")]
-        ),
-        // The mail engine's own tests: they build MailCore alone, not the app.
-        .testTarget(
-            name: "MailCoreTests",
-            dependencies: ["MailCore", "OpalStore", "MailCoreFakes"],
-            path: "Tests/MailCoreTests",
-            swiftSettings: [.swiftLanguageMode(.v5), .enableUpcomingFeature("MemberImportVisibility")]
         ),
     ]
 )

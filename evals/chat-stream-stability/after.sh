@@ -17,7 +17,7 @@ for job in "${@:2}"; do
 done
 if [ ! -f "$projection/Package.swift" ]; then
   mkdir -p "$projection"
-  git archive "$base" Package.swift Sources Resources Tests/MailCoreFakes Tests/MailCoreTests \
+  git archive "$base" Package.swift Sources Resources \
     Tests/OpalTests/ChatMotionTests.swift Tests/OpalTests/ChatLiveTests.swift Tests/OpalTests/ChatTests.swift \
     Tests/OpalTests/ChatProblemTests.swift Tests/OpalTests/ResultCardTests.swift | tar -x -C "$projection"
 fi

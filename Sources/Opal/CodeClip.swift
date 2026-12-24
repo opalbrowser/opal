@@ -1,5 +1,4 @@
 import AppKit
-import MailCore
 
 /// Password-style clipboard ownership. Only the write we own may be erased.
 @MainActor

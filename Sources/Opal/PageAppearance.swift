@@ -163,8 +163,9 @@ enum PageAppearance {
 /// once and seldom again, in a sheet behind Customize….
 struct PageAppearanceSettings: View {
     @ObservedObject var prefs: Preferences
-    /// For the row to Reading Mode's page.
+    /// For the rows to Reading Mode and the sites that notify.
     var model: SettingsModel? = nil
+    var browser: Browser? = nil
     @State private var fonts = false
 
     /// Smaller, as it comes, larger: the zoom each Aa sets and its size.
@@ -172,7 +173,7 @@ struct PageAppearanceSettings: View {
 
     var body: some View {
         Section {
-            SettingsRow("Page size", detail: "Default zoom for sites without a saved zoom level.") {
+            SettingsRow("Page size") {
                 GlassTrack(title: "Page size", options: options,
                            sizes: Dictionary(uniqueKeysWithValues: Self.steps.map { ($0.zoom, $0.size) }),
                            names: Dictionary(uniqueKeysWithValues: options.map { ($0.value, Self.percent($0.value)) }),
@@ -180,14 +181,16 @@ struct PageAppearanceSettings: View {
                     .frame(width: 44 * CGFloat(options.count) + 6)
             }
             .settingsAnchor("page-zoom")
-            SettingsRow("Fonts", detail: "Default fonts for pages without specified fonts.") {
+            SettingsRow("Fonts") {
                 Button("Customize\u{2026}") { fonts = true }.settingsButton()
             }
             .settingsAnchor("page-fonts")
             .sheet(isPresented: $fonts) { PageFontsSheet(prefs: prefs) { fonts = false } }
             DarkPagesSettings(prefs: prefs)
-            // Reading mode has a page of its own: one row to it.
-            if let model { ReadingModeRow(model: model) }
+            if let model, let browser {
+                ReadingModeRow(model: model)
+                SettingsSheetRow(page: .notificationSites, data: SettingsSheetRow.summary(.notificationSites, browser: browser), model: model, prefs: prefs)
+            }
         }
     }
 

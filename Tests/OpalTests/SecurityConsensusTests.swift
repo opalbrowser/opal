@@ -113,7 +113,7 @@ struct SecurityConsensusTests {
     @Test func clearingSharedDataForgetsLegacyMailAndPinCertificateDecisions() throws {
         try withFile { file in
             let approved = try exception()
-            let sharedProfiles = [Space.firstID, Space.mailID, Space.pinsID]
+            let sharedProfiles = [Space.firstID, Space.retiredMailID, Space.pinsID]
             let unrelated = UUID()
             var grants = Dictionary(uniqueKeysWithValues: sharedProfiles.map { ("chromium-" + $0.uuidString, [approved]) })
             grants["chromium-" + unrelated.uuidString] = [approved]

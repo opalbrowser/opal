@@ -53,12 +53,10 @@ struct SiteNoticesTests {
         #expect(info["note"] as? String == "42")
         #expect(info["worker"] as? Bool == true)
         #expect(info["tab"] as? String == tab.uuidString)
-        // Mail's notifications are told apart by "mail"; a site's never has it.
-        #expect(info["mail"] == nil)
         #expect(note.host == "murmur.localhost")
     }
 
-    @Test func itsButtonsAndMailsAreOneSet() {
+    @Test func itsButtonsAndTheAgentsAreOneSet() {
         let site = SiteNotices.categories
         #expect(site.count == 2)
         let category = site.first { $0.identifier == SiteNotices.category }
@@ -69,11 +67,9 @@ struct SiteNoticesTests {
         let own = site.first { $0.identifier == SiteNotices.extensionCategory }
         #expect(own?.actions.isEmpty == true)
         #expect(own?.options.contains(.customDismissAction) == true)
-        let all = MailNotifySystem.categories.union(site)
-        #expect(Set(all.map(\.identifier)) == [MailNotify.category, MailNotify.batchCategory, MailNotify.codeCategory,
-                                                SiteNotices.category, SiteNotices.extensionCategory])
-        let code = all.first { $0.identifier == MailNotify.codeCategory }
-        #expect(code?.actions.map(\.identifier) == [MailNotify.Act.copyCode.rawValue, MailNotify.Act.done.rawValue])
+        // What Opal registers with macOS (AgentNotices.prepareCategories).
+        let all = site.union(AgentNotices.permitCategories)
+        #expect(Set(all.map(\.identifier)) == [SiteNotices.category, SiteNotices.extensionCategory])
     }
 
     // chrome.notifications, as Chromium's macOS service hands it over: its

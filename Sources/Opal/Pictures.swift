@@ -1,5 +1,4 @@
 import AppKit
-import MailCore
 import SwiftUI
 
 // The small pictures a new tab's rows and Now's wear, one per kind of
@@ -109,12 +108,17 @@ struct HintPicture: View {
     }
 
     /// The site worth a mark on the corner: not one everyone writes from,
-    /// gmail.com says nothing of a mail from a person.
+    /// gmail.com says nothing of who wrote.
     static func badge(_ site: String?) -> String? {
         guard let site, !site.isEmpty else { return nil }
         let bare = site.hasPrefix("www.") ? String(site.dropFirst(4)) : site
-        return MailBlock.common.contains(bare.lowercased()) ? nil : bare
+        return Self.everyones.contains(bare.lowercased()) ? nil : bare
     }
+
+    /// The sites everyone writes from.
+    private static let everyones: Set<String> = ["gmail.com", "googlemail.com", "icloud.com", "me.com", "mac.com", "outlook.com", "hotmail.com",
+                                                 "live.com", "msn.com", "yahoo.com", "ymail.com", "proton.me", "protonmail.com", "pm.me", "hey.com",
+                                                 "aol.com", "gmx.com", "gmx.de", "mail.ru", "yandex.ru", "fastmail.com", "zoho.com"]
 }
 
 extension FieldPlace {

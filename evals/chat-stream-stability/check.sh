@@ -17,7 +17,7 @@ for job in "${@:2}"; do
   done
 done
 mkdir -p "$baseline/Tests/OpalTests"
-git archive "$base" Package.swift Sources Resources Tests/MailCoreFakes Tests/MailCoreTests \
+git archive "$base" Package.swift Sources Resources \
   Tests/OpalTests/ChatMotionTests.swift Tests/OpalTests/ChatLiveTests.swift Tests/OpalTests/ChatTests.swift \
   Tests/OpalTests/ChatProblemTests.swift Tests/OpalTests/ResultCardTests.swift | tar -x -C "$baseline"
 cp Tests/OpalTests/ChatStreamStabilityTests.swift Tests/OpalTests/TestScreen.swift "$baseline/Tests/OpalTests/"

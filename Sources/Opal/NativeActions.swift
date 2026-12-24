@@ -21,7 +21,7 @@ struct NativeSetting {
                     "page-zoom": "pages.zoom", "warn-quit": "quit.warn", "sleep": "tabs.sleep",
                     "archive-at-quit": LaunchPlan.atQuitKey, "after-crash": AfterCrash.key,
                     "pins-every-space": SharedPins.key, "pin-recent-hover": PinList.recentHoverKey, "peek": "peek", "site-learn": "scopes.learn", "site-recent": "scopes.recent", "ask-where": "downloads.ask", "upload-finder": "uploads.finder",
-                    "small-links": LinkWindow.key, "small-click": LinkWindow.clickKey, "small-idle": LittleWindowArchive.key, "mail-motion": "mail.motion", "player": "player.shown", "agents-ask-opens": "agents.askOpens", "agents-cleanup": AgentTabsAfter.key,
+                    "small-links": LinkWindow.key, "small-click": LinkWindow.clickKey, "small-idle": LittleWindowArchive.key, "player": "player.shown", "agents-ask-opens": "agents.askOpens", "agents-cleanup": AgentTabsAfter.key,
                     "float-leave": "float.leave", "link-folders": "tabs.linkFolders", "folder-emoji": "tabs.folderEmoji", "opt-shift-folders": "tabs.optShiftFolders", "meeting-folders": "tabs.meetingFolders", "today-every-window": KeptEverywhere.todayKey, "float-away": "float.away", "dev-offer": "dev.offer", "dev-side": "dev.side", "search-engine": Engine.key, "tidy": "tabs.tidy",
                     "live-folders": LiveFolderFeature.key, "float-snap": Floater.snapToEdgesKey,
                     "field-rows": FieldRows.key, "notice-stay": NoticeStay.key,
@@ -76,16 +76,7 @@ struct NativeSetting {
         }
     }
 
-    static func count(_ id: String, _ title: String, key: String, default fallback: Int, values: [Int]) -> Self {
-        stored(id, title, ["type": "integer", "enum": values], read: { .number(Double(Store.settings.object(forKey: key) as? Int ?? fallback)) }) { value in
-            guard case .number(let n) = value, values.map(Double.init).contains(n) else {
-                throw NativeFailure("invalid_arguments", "\(title) is one of: \(values.map(String.init).joined(separator: ", "))")
-            }
-            Store.settings.set(Int(n), forKey: key)
-        }
-    }
-
-    /// Mail's and Sync's settings, the field's, the icon's and the
+    /// Sync's settings, the field's, the icon's and the
     /// snippets', each written the way its row in Settings writes it.
     static var kept: [Self] { [
         flag("suggestions", "Suggestions under the field", key: "hints.noticing", default: true) { Hints.shared.suggesting = $0 },
@@ -112,68 +103,6 @@ struct NativeSetting {
             guard case .bool(let on) = value else { throw NativeFailure("invalid_arguments", "Needs a boolean") }
             guard SyncCenter.shared.client != nil else { throw NativeFailure("disabled", "Extensions and plugins don't sync through iCloud") }
             SyncCenter.shared.addons = on
-        },
-        stored("mail-pin", "Mail pin", ["type": "boolean"], read: { .bool(MailCenter.shared.pinWanted) }) { value in
-            guard case .bool(let on) = value else { throw NativeFailure("invalid_arguments", "Needs a boolean") }
-            guard let browser = BrowserWindows.shared.browsers.first else { throw NativeFailure("conflict", "No browser window is open") }
-            if on { MailCenter.shared.putPin(in: browser) } else { MailCenter.shared.takePin(in: browser) }
-        },
-        stored("mail-badge", "Count on the pin and the Dock", ["type": "string", "enum": MailNotify.Badge.allCases.map(\.rawValue)],
-               read: { .string(MailNotify.shared.badgeMode.rawValue) }) { value in
-            guard case .string(let raw) = value, let badge = MailNotify.Badge(rawValue: raw) else { throw NativeFailure("invalid_arguments", "Unknown count") }
-            MailNotify.shared.setBadge(badge)
-        },
-        stored("mail-needs", "What needs you: only mail that asks you something", ["type": "boolean"], read: { .bool(MailList.shared.policy.asks) }) { value in
-            guard case .bool(let on) = value else { throw NativeFailure("invalid_arguments", "Needs a boolean") }
-            MailList.shared.policy.asks = on
-        },
-        stored("mail-window", "How far back, in days (0: every age)", ["type": "integer", "enum": [7, 30, 0]],
-               read: { .number(Double(MailList.shared.policy.days ?? 0)) }) { value in
-            guard case .number(let n) = value, [7, 30, 0].contains(Int(n)) else { throw NativeFailure("invalid_arguments", "7, 30 or 0") }
-            MailList.shared.policy.days = n > 0 ? Int(n) : nil
-        },
-        stored("mail-ads", "Ads and promos", ["type": "string", "enum": ["only", "off", "skip"], "description": "only: hide here; off: keep in Other; skip: archive in Gmail too"],
-               read: {
-                   guard let ads = MailList.shared.ordered.first(where: { $0.id == MailSplits.ads }), ads.on else { return .string("off") }
-                   return .string(ads.mode == .skip ? "skip" : "only")
-               }) { value in
-            guard case .string(let mode) = value, ["only", "off", "skip"].contains(mode) else { throw NativeFailure("invalid_arguments", "only, off or skip") }
-            MailList.shared.setMode(mode, for: MailSplits.ads)
-        },
-        flag("mail-pitches", "Cold pitches: No ready in the list", key: MailOffers.declinesKey, default: false) { _ in MailDesk.shared.load() },
-        stored("mail-splits-hide", "Hide empty splits", ["type": "boolean"], read: { .bool(MailList.shared.hideEmpty) }) { value in
-            guard case .bool(let on) = value else { throw NativeFailure("invalid_arguments", "Needs a boolean") }
-            MailList.shared.hideEmpty = on
-        },
-        flag("mail-sense", "Sort and sum up on this Mac", key: "mail.sense", default: true),
-        flag("mail-summaries", "Split summaries", key: "mail.summaries", default: false),
-        flag("mail-pixels", "Block tracking pixels", key: "mail.pixels", default: true),
-        flag("mail-pdf-opal", "Open PDFs from Mail in Opal", key: "mail.pdf.opal", default: true),
-        flag("mail-ahead", "Write replies ahead", key: "mail.ahead", default: false),
-        count("mail-undo", "Undo send, in seconds", key: "mail.undo", default: 5, values: [5, 10, 20]),
-        flag("mail-signature-replies", "Signature in replies and forwards", key: "mail.signature.replies", default: true),
-        stored("mail-hours", "Working hours for free slots, as 09:00-18:00", ["type": "string", "maxLength": 11],
-               read: {
-                   let start = Store.settings.object(forKey: "mail.slots.start") as? Int ?? 9 * 60, end = Store.settings.object(forKey: "mail.slots.end") as? Int ?? 18 * 60
-                   return .string(String(format: "%02d:%02d-%02d:%02d", start / 60, start % 60, end / 60, end % 60))
-               }) { value in
-            guard case .string(let text) = value else { throw NativeFailure("invalid_arguments", "As 09:00-18:00") }
-            let minutes = text.split(separator: "-").map { part -> Int? in
-                let hm = part.trimmingCharacters(in: .whitespaces).split(separator: ":").compactMap { Int($0) }
-                return hm.count == 2 && (0...24).contains(hm[0]) && [0, 30].contains(hm[1]) ? hm[0] * 60 + hm[1] : nil
-            }
-            guard minutes.count == 2, let start = minutes[0], let end = minutes[1], end - start >= 30, end <= 24 * 60 else {
-                throw NativeFailure("invalid_arguments", "As 09:00-18:00, on the half hour, the end at least 30 minutes after the start")
-            }
-            Store.settings.set(start, forKey: "mail.slots.start")
-            Store.settings.set(end, forKey: "mail.slots.end")
-        },
-        count("mail-slot-length", "Slot length, in minutes", key: "mail.slots.length", default: 30, values: MailSlots.lengths),
-        stored("mail-booking", "Booking link", ["type": "string", "maxLength": 300], read: { .string(Store.settings.string(forKey: "mail.booking") ?? "") }) { value in
-            guard case .string(let text) = value else { throw NativeFailure("invalid_arguments", "A link, or empty") }
-            let link = text.trimmingCharacters(in: .whitespaces)
-            guard link.isEmpty || URL(string: link).map({ ["http", "https"].contains($0.scheme ?? "") }) == true else { throw NativeFailure("invalid_arguments", "An http(s) link, or empty") }
-            Store.settings.set(link, forKey: "mail.booking")
         },
         stored("peek-click", "Peek links with: shift-click or option-click", ["type": "string", "enum": ["shift", "option"]],
                read: { .string(Store.settings.string(forKey: PeekClick.key) ?? PeekClick.shift.rawValue) }) { value in
@@ -272,7 +201,6 @@ struct NativeSetting {
         boolean("small-links", "Small windows for links", \.smallLinks),
         boolean("small-click", "Option-Command-click opens a link in a small window", \.smallClick),
         choice("small-idle", "Archive small windows you haven't used in", \.smallIdle, values: LittleWindowArchive.allCases.map(\.rawValue)),
-        boolean("mail-motion", "Mail animations", \.mailAnimations),
         boolean("link-folders", "⌘-clicking links makes folders", \.linkFolders),
         boolean("folder-emoji", "Add emoji to new folders", \.folderEmoji),
         boolean("opt-shift-folders", "⌥⇧-click puts a tab in a folder", \.optShiftFolders),
@@ -314,10 +242,10 @@ enum NativeActions {
                                  // How much of each tab Tidy sends to an AI: the person's, never the AI's own to raise.
                                  "tidy-sends",
                                  "agents-asking", "agents-pay", "agents-sites", "agents-messages", "agents-elsewhere", "agents-remember", "agents-memory",
-                                 "mail-agents", "mail-memory", "prove", "import-passwords", "import-cards", "your-passwords", "save-passwords", "fill", "passkeys",
-                                 "codes-mail", "codes-archive", "your-cards", "cards-by", "save-cards", "fill-cards", "fill-forms", "draft-forms",
+                                 "prove", "import-passwords", "import-cards", "your-passwords", "save-passwords", "fill", "passkeys",
+                                 "codes-mail", "your-cards", "cards-by", "save-cards", "fill-cards", "fill-forms", "draft-forms",
                                  "shield", "cookies", "cache", "diary-text", "extensions-private", "default-browser", "agents-routines", "memory-forget",
-                                 "mail-people", "sync-passwords", "activity", "crashes",
+                                 "sync-passwords", "activity", "crashes",
                                  // Forgetting what sites were told, and the certificates trusted anyway: the person's.
                                  "capture", "certificate-exceptions",
                                  // HTTPS only, and forgetting the sites opened anyway: the person's.
@@ -340,8 +268,6 @@ enum NativeActions {
                                  "backups-restore", "backups-export", "backups-restore-file",
                                  // A shorter time removes the older backups at once, and nothing brings them back.
                                  "backups-days",
-                                 // The person's consent for mail going to their AI (MailConsent): theirs alone.
-                                 "mail-ahead", "mail-summaries", "mail-agents-others",
                                  // AI in Opal (AIUse): the person turns AI on or off, never an agent.
                                  "ai-use",
                                  // Media in the Library reads the person's Downloads and Pictures: theirs to turn on.
@@ -407,9 +333,6 @@ enum NativeActions {
             action("site.keep_awake", "Never put a site's tabs to sleep (Settings › Tabs › Always keep these sites awake)", "application",
                    ["site": ["type": "string", "maxLength": 160], "value": ["type": "boolean"]], required: ["site", "value"], undo: true),
             action("pages.set_fonts", "Set default website fonts", "application", ["size": ["type": "integer", "minimum": 9, "maximum": 72], "minimum": ["type": "integer", "minimum": 0, "maximum": 72], "standard": string, "serif": string, "sans": string, "fixed": string], undo: true),
-            action("mail.connect", "Connect Gmail", "application", ["email": string], permission: "user_oauth"),
-            action("mail.reconnect", "Reconnect Gmail", "mailAccount", [:], permission: "user_oauth"),
-            action("mail.disconnect", "Disconnect Gmail and remove its local mail and drafts", "mailAccount", [:], permission: "confirm"),
             action("live.add", "Add a live folder in the current space", "application",
                    ["source": ["type": "string", "enum": NativeActions.liveSources], "name": string, "address": ["type": "string", "maxLength": 160]],
                    required: ["source"], permission: "ask_in_ask_mode"),
@@ -419,12 +342,7 @@ enum NativeActions {
                    ["name": string, "show": ["type": "array", "items": string, "minItems": 1, "maxItems": 20],
                     "hidden": ["type": "array", "items": string, "minItems": 0, "maxItems": 50], "days": ["type": "integer", "enum": [0, 1, 7, 30]]], undo: true),
             action("live.update", "Update a live folder now", "liveFolder", [:]),
-            action("live.stop", "Stop updating a live folder; its tabs stay as a plain folder", "liveFolder", [:], permission: "confirm"),
-            action("mail.set_enabled", "Show or hide Mail without deleting accounts", "application", ["value": ["type": "boolean"]], required: ["value"], undo: true),
-            action("mail.set_notify", "Set what an account's new mail notifies: off, needs (what needs you) or inbox (everything)", "mailAccount",
-                   ["value": ["type": "string", "enum": MailNotify.Mode.allCases.map(\.rawValue)]], required: ["value"], undo: true),
-            action("mail.set_read_statuses", "Turn an account's read statuses on or off (a tiny picture in sent mail tells when it was opened)", "mailAccount",
-                   ["value": ["type": "boolean"]], required: ["value"], undo: true, permission: "confirm")
+            action("live.stop", "Stop updating a live folder; its tabs stay as a plain folder", "liveFolder", [:], permission: "confirm")
         ] + (EngineRules.available ? [
             action("site.set_engine", "Open a site in Chromium or WebKit; new tabs and tabs waking take it", "application",
                    ["site": ["type": "string", "maxLength": 160, "description": "The exact host, as the address shows it: www.youtube.com"],
@@ -439,7 +357,7 @@ enum NativeActions {
     /// none of the lists fails NativeControlTests, so a new row is classified
     /// when it lands rather than answered with steps by hand (feedback #84).
     static let uiOnly: Set<String> = [
-        "show-opal", "experimental-notes", "notes-root", "notes-new", "notes-daily", "notes-writing", "shield-lists", "experimental-mail",
+        "show-opal", "experimental-notes", "notes-root", "notes-new", "notes-daily", "notes-writing", "shield-lists",
         "experimental-requests", "experimental-menu-commands", "agents-row", "site-search", "quick-action:new-document", "quick-action:new-meeting",
         "reachable", "bring-in", "engine-default", "bring-tabs", "import-firefox", "import-bookmarks-file", "import-history-file", "other-history",
         "backups",
@@ -448,7 +366,7 @@ enum NativeActions {
         "agents-model-commands", "agents-model-drafts", "agents-model-field", "models-add", "models-mac", "models-lists", "memory-notes",
         "memory-finder", "skills-new", "skills-yours", "skills-built-in", "space-dots", "field-size", "reading-mode", "site-notifications",
         "reader-customize", "reader-colors", "browser-look", "page-kept", "field-fallbacks", "field-sections", "frequent-reach", "pins", "boosts",
-        "boost-list", "boosts-sign-ins", "add-extension", "mail-all-accounts", "mail-default", "mail-sorting", "mail-splits", "mail-ahead-consent",
+        "boost-list", "boosts-sign-ins", "add-extension",
         "use-opal-passwords", "connect-password-manager", "codes-texts", "never", "bring-cards", "drives", "by-site", "agents-drives", "save-to",
         "safe-browsing", "your-history-open", "history", "updates", "feedback", "community", "credits", "thanks", "acknowledgements",
         "invite", "invite-message", "invite-icons", "best-friend", "best-color", "best-shares", "best-icon", "best-message", "welcome"
@@ -457,7 +375,7 @@ enum NativeActions {
     static func classification(_ item: SettingsItem) -> String {
         if NativeSetting.all.contains(where: { $0.id == item.id }) { return "read_write" }
         if controlled.contains(item.id) { return "user_only" }
-        if ["mail", "mail-accounts", "mail-notify", "mail-reads", "snippets-list"].contains(item.id) { return "operation" }
+        if ["snippets-list"].contains(item.id) { return "operation" }
         if ["page-font-size", "page-fonts", "page-minimum-font", "gradient"].contains(item.id) { return "read_write" }
         if ["spaces", "space-list", "add-space", "live-folders-add", "live-folders-repo", "link-routes", "link-routes-default", "awake-sites"].contains(item.id) { return "operation" }
         return "ui_only"

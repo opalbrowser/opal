@@ -56,7 +56,7 @@ final class Bench {
     /// agent's, under an agent's rules; the rest is the bench's, for test
     /// runs and Opal Dev.
     /// And a caller that isn't Opal's own code (BenchCaller) only whether
-    /// Opal is running: nothing of the person's, mail least of all.
+    /// Opal is running: nothing of the person's.
     nonisolated static func allowed(_ verb: String, session: Bool, opal: Bool = true, open: Bool = Store.testing || Store.development) -> Bool {
         if testVerbs.contains(verb) { return open }
         if open { return true }
@@ -82,7 +82,7 @@ final class Bench {
     nonisolated static let anyone: Set<String> = ["app-status"]
     /// Driving a page the way a person does, for evals and films: a test
     /// run's and Opal Dev's only, though they start with agent-.
-    nonisolated static let testVerbs: Set<String> = ["agent-mail-space", "agent-assistants", "agent-artifact-cards"]
+    nonisolated static let testVerbs: Set<String> = ["agent-assistants", "agent-artifact-cards"]
     nonisolated static let agentVerbs: Set<String> = [
         "open", "close", "snapshot", "text", "shot", "act", "press", "nav", "settle", "wait", "handoff", "handoff-wait", "spaces",
     ]
@@ -533,7 +533,7 @@ final class Bench {
         }
         // Long polls say how long they will hold; everything else answers
         // well inside the time a tool call is given.
-        let polls = ["wait", "handoff-wait", "agent-wait", "import", "settle", "mail-time"].contains(request["do"] as? String ?? "")
+        let polls = ["wait", "handoff-wait", "agent-wait", "import", "settle"].contains(request["do"] as? String ?? "")
         let fixture = request["do"] as? String == "box" && request["act"] as? String == "prepare"
         // Bringing another browser in waits on a person's yes and macOS's key.
         let bringing = request["do"] as? String == "app-import" && request["check"] as? Bool != true
@@ -2356,7 +2356,7 @@ final class Bench {
             }
             if let first = (request["first"] as? String).flatMap(FieldSection.init) { sections.move(first, before: sections.order.first) }
             if let reach = request["reach"] as? String { Store.settings.set(reach, forKey: FrequentReach.key) }
-            if request["open"] as? Bool == true { SettingsWindow.shared.show(.search, for: browser) }
+            if request["open"] as? Bool == true { SettingsWindow.shared.show(.fieldShows, for: browser) }
             answer(["order": sections.order.map(\.rawValue), "off": sections.off.map(\.rawValue).sorted()])
         case "profiles":
             profiles(request, browser: browser, answer)
@@ -2636,7 +2636,6 @@ final class Bench {
                 answer(["error": "open needs a url"])
                 return
             }
-            if Bench.mailLeaves(url, session: request["session"] as? String, browser: browser, answer: answer) { return }
             // "shy": in a private tab. Test runs only.
             let shy = Store.testing && request["shy"] as? Bool == true
             func open(in space: UUID?, note: String?) {
@@ -5393,7 +5392,7 @@ final class Bench {
                 if let name = request["hoverAt"] as? String,
                    let place = ["side": Hoard.Place.side, "strip": .strip, "chip": .chip][name] { hoard.hover(place, true) }
                 if request["close"] as? Bool == true { hoard.openAt = nil }
-                // A badge on the Dock icon, as Mail's, to see it outlast the bar.
+                // A badge on the Dock icon, to see it outlast the bar.
                 if let badge = request["dockBadge"] as? String { NSApp.dockTile.badgeLabel = badge.isEmpty ? nil : badge }
             }
             // The Dock tile as it is drawn now (DockProgress): the bar's
@@ -5600,9 +5599,6 @@ final class Bench {
                                 waiting: request["waiting"] as? Bool == true ? .signingIn : nil,
                                 identity: (request["email"] as? String).map { GeminiIdentity(email: $0, plan: request["plan"] as? String) },
                                 quota: (request["usage"] as? String).flatMap { GeminiQuota.read($0) })
-            }
-            if let google = request["google"] as? [String] {
-                MailFound.fake = google.map { MailFound.Account(email: $0, name: "", photo: nil, space: browser.spaceID) }
             }
             if let switching = request["switching"] as? Bool { GeminiChoices.shared.switching = switching }
             if let source = request["source"] as? String {
@@ -6597,26 +6593,6 @@ final class Bench {
                 DispatchQueue.main.asyncAfter(deadline: .now() + (request["hold"] as? Double ?? 0.12)) {
                     browser.keepChat(id)
                     ChatZoom.press(id, down: false, in: browser)
-                }
-            // Mail's screens changing (MailMorph): the row opened into its
-            // letter, back into it, the next, one done, a reply sent, a new
-            // mail out of the pen and back, another list.
-            // Into mail's space and out, as ⇧⌘I goes (MailSpace).
-            case "mail-enter": browser.enterMail()
-            case "mail-leave": browser.leaveMail()
-            case "mail-open": if let row = MailDesk.shared.chosen { MailDesk.shared.show(row) }
-            case "mail-back": MailDesk.shared.back()
-            case "mail-next": MailDesk.shared.step(request["by"] as? Int ?? 1)
-            case "mail-done": MailDesk.shared.done()
-            case "mail-send": MailDesk.shared.send()
-            case "mail-compose": MailDesk.shared.compose()
-            case "mail-close": MailDesk.shared.closeDraft()
-            case "mail-list": MailList.shared.split = request["value"] as? String ?? "waiting"
-            case "mail-undo": MailDesk.shared.undoLast()
-            case "mail-scroll":
-                // Two fingers down the list and back, as a trackpad sends them.
-                if let web = browser.mailPageTab?.page {
-                    Bench.pull(web, by: 0, over: request["over"] as? Double ?? 0.7, begin: true, end: true, down: request["down"] as? Double ?? -600)
                 }
             case "shelf": browser.toggleBookmarkBar()
             case "column": browser.toggleColumn()
@@ -7689,7 +7665,7 @@ final class Bench {
             case "add":
                 let key = (request["hotkey"] as? String).flatMap(Bench.chord).map { Hotkey($0.1, $0.0) }
                 snippets.add(name: request["name"] as? String ?? "", body: request["body"] as? String ?? "",
-                             mailOnly: request["mailOnly"] as? Bool ?? false, hotkey: key?.stored ?? "")
+                             hotkey: key?.stored ?? "")
             case "clear":
                 for one in snippets.all { snippets.remove(one.id) }
             case "settings":
@@ -7699,9 +7675,7 @@ final class Bench {
             case "new":
                 Bench.snippetAsked = CACurrentMediaTime()
                 Bench.snippetShown = nil
-                var draft = MailSnippet(name: "", body: "")
-                draft.mailOnly = request["mail"] as? Bool ?? false
-                SnippetEditing.shared.open(nil, draft: draft)
+                SnippetEditing.shared.open(nil, draft: MailSnippet(name: "", body: ""))
             case "shut": SnippetEditing.shared.close()
             // Bring In: a file read onto the card, as one chosen in the
             // open panel; a source of this Mac's, as its menu row; the
@@ -7726,7 +7700,7 @@ final class Bench {
             }
             let call = PageSnippets.shared.call
             let offer = SnippetOffers.shared.offer
-            answer(["snippets": snippets.ordered.map { ["name": $0.name, "body": $0.body, "uses": $0.uses, "mailOnly": $0.mailOnly, "hotkey": $0.hotkey] },
+            answer(["snippets": snippets.ordered.map { ["name": $0.name, "body": $0.body, "uses": $0.uses, "hotkey": $0.hotkey] },
                     "list": call?.rows.map(\.name) ?? [], "lit": call?.lit ?? -1, "words": call?.words ?? "",
                     "heard": PageSnippets.shared.heardLast,
                     "editorMs": Bench.snippetShown ?? -1,
@@ -7738,7 +7712,7 @@ final class Bench {
                     "toast": SettingsWindow.shared.toaster.shown ? SettingsWindow.shared.toaster.words : "",
                     "bring": SnippetEditing.shared.bring.map { bring -> [String: Any] in
                         ["source": bring.source.rawValue,
-                         "rows": bring.found.map { ["name": $0.name, "body": $0.body, "note": $0.note ?? "", "take": $0.take, "to": $0.to, "subject": $0.subject] as [String: Any] }]
+                         "rows": bring.found.map { ["name": $0.name, "body": $0.body, "note": $0.note ?? "", "take": $0.take] as [String: Any] }]
                     } ?? [String: Any](),
                     "sources": SnippetSource.found().map { ["source": $0.source.rawValue, "count": $0.count] as [String: Any] },
                     "recording": Keymap.shared.recording, "said": Keymap.shared.said,
@@ -7867,15 +7841,9 @@ final class Bench {
                 "asking": browser.fieldShowing && browser.askingNew,
                 // The page standing under the field with no tab in front.
                 "under": browser.underTab?.address?.absoluteString ?? "",
-                // The field's place and its rows (Mail's commands, its times).
+                // The field's place and its rows.
                 "place": browser.fieldShowing ? browser.query.place?.rawValue ?? "" : "",
-                "placeRows": !browser.fieldShowing ? [] : browser.query.place == .mail ? browser.query.offers.map(\.key) : browser.placeItems.map(\.title),
-                "mailMode": browser.query.stock.mail.map { "\($0.mode)" } ?? "",
-                // Each Mail row's end, its keys or its time, as drawn.
-                "placeEnds": !browser.fieldShowing || browser.query.place != .mail ? [] : browser.query.offers.map { offer -> String in
-                    if case .page(let what) = offer.kind, what.hasPrefix("mail:") { return Browser.mailRows[String(what.dropFirst(5))]?.end ?? "" }
-                    return ""
-                },
+                "placeRows": !browser.fieldShowing ? [] : browser.placeItems.map(\.title),
                 // The page's own light or dark, as ⌘L's field wears it.
                 "shade": browser.active?.shade.map { $0 == .dark ? "dark" : "light" } ?? "",
                 "typed": browser.typed,
@@ -9256,11 +9224,6 @@ final class Bench {
 
         case "reader-card":
             readerCardCommand(request, browser: browser, answer)
-
-        case "mail-time":
-            // Mail's speed stand (MailTime): a key timed to the frame where
-            // what it does reads, a generated mailbox loaded whole.
-            MailTime.command(request, browser: browser, answer)
 
         case "scroll":
             settingsScroll(request, answer)

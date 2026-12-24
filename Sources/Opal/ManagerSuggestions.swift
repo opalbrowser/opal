@@ -442,15 +442,15 @@ final class ManagerLists {
     /// The managers are still being read for this site.
     func isLooking(_ site: String) -> Bool { looking.contains(site) }
 
-    /// Your own addresses, best first: the mail signed in to Opal, then the
-    /// names of Opal's logins that are addresses, by how many sites use
-    /// each, then the addresses kept for forms. Read again after a minute.
+    /// Your own addresses, best first: the names of Opal's logins that are
+    /// addresses, by how many sites use each, then the addresses kept for
+    /// forms. Read again after a minute.
     private var mailsRead: (at: Date, list: [String])?
     func emails(now: Date = Date()) -> [String] {
         if let kept = mailsRead, now.timeIntervalSince(kept.at) < 60 { return kept.list }
         var counts: [String: Int] = [:]
         for entry in Vault.entries() where Self.isEmail(entry.user) { counts[entry.user.lowercased(), default: 0] += 1 }
-        let list = Self.ranked(mail: MailCenter.shared.accounts, logins: counts, forms: Wallet.addresses().map(\.email))
+        let list = Self.ranked(mail: [], logins: counts, forms: Wallet.addresses().map(\.email))
         mailsRead = (now, list)
         return list
     }

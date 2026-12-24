@@ -61,16 +61,13 @@ struct AIUseTests {
         #expect(!AppleModelAccess.permits(.asked, in: settings) { true })
     }
 
-    /// The morning look and replies written ahead: background, so only On.
+    /// The morning look: background, so only On.
     @Test func backgroundAgentsOnlyWhenOn() throws {
         let settings = try #require(UserDefaults(suiteName: "opal-ai-background-" + UUID().uuidString))
         BackgroundConsent.enableMorning(settings: settings)
-        settings.set(true, forKey: MailConsent.aheadKey)
-        settings.set(true, forKey: MailConsent.agentsKey)
         for level in AIUse.Level.allCases {
             AIUse.set(level, in: settings)
             #expect(BackgroundConsent.canStartMorning(settings: settings) == (level == .on), "\(level): morning")
-            #expect(BackgroundConsent.canStartMailReply(settings: settings) == (level == .on), "\(level): mail")
             #expect((BackgroundConsent.permit(settings: settings) != nil) == (level == .on), "\(level): permit")
         }
         // A permit taken while On lapses when the switch moves.
@@ -203,7 +200,6 @@ struct AIUseTests {
             world(level) { browser in
                 browser.prefs.tidyTitles = true
                 #expect(ShortNames.enabled == (level == .on), "\(level): tidy titles")
-                #expect(MailSense.ready == false || level == .on, "\(level): mail sorting")
                 #expect(AIUse.allows(.background) == (level == .on), "\(level): background")
             }
         }

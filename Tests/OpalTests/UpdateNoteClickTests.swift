@@ -168,7 +168,6 @@ final class UpdateNoteClickTests: XCTestCase {
         browser.takeOwnFolders()
         try need(browser.ownFolders != nil && browser.folderBook !== Folders.shared,
                  "The fixture must never refresh or mutate the pre-existing shared book")
-        browser.lookForMailSignInLink = {}
         browser.dropSpare(); browser.tabs.forEach { $0.close() }
         browser.prefs.sidebar = true; browser.prefs.sideShut = false
         browser.prefs.sideWidth = 240; browser.prefs.usesSpaces = true

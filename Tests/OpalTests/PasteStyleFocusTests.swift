@@ -69,7 +69,6 @@ extension NativePasteStyleTests {
             Store.settings.set(false, forKey: FieldRequest.key)
             let previousFoldersBrowser = Folders.shared.browser
             let id = UUID(), browser = Browser(windowID: id)
-            browser.lookForMailSignInLink = {}
             browser.dropSpare()
             defer {
                 browser.dozing?.invalidate(); browser.stuck.timer?.invalidate(); browser.pressure?.cancel()

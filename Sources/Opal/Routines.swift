@@ -17,9 +17,8 @@ import SyncKit
 // weeks mon 9:00`), a date (`yearly oct 6 9:00`, Feb 29 on the 28th in
 // other years), several times a day (`daily 9:00,18:00`), all on this Mac's
 // local time; `hourly`, or `every 2h` / `every 30m` (a quarter of an
-// hour at least). Or `on mail <split>`: once for each mail that comes to
-// that split of mail (docs/mail.md, Routines on a split's mail), one mail a run, after Sense
-// has placed it; set from the split's head, When Mail Comes….
+// hour at least). A routine kept from when Opal had a mail client (`on mail
+// <split>`) stays in the list and never runs: its words are no schedule now.
 
 struct Routine: Codable, Identifiable, Equatable {
     let id: String
@@ -64,14 +63,6 @@ struct Routine: Codable, Identifiable, Equatable {
     var folder: Bool? = nil
     /// The space its folder was made in: the one folder it keeps is there.
     var space: UUID? = nil
-    /// `on mail`: mail that came before this isn't its to do; the threads
-    /// it did ("account|thread"), the last hundred; how many times in a
-    /// row you said yes to what it asked, and whether it asked once to run
-    /// on its own.
-    var mailSince: Date? = nil
-    var mailDone: [String]? = nil
-    var streak: Int? = nil
-    var trustAsked: Bool? = nil
     /// The device that runs it (SyncCenter.device): with sync, every Mac
     /// has the routine and only this one runs it. Nil: whichever has it.
     var runsOn: String? = nil
@@ -139,8 +130,6 @@ final class Routines: ObservableObject {
                 routine.chat = here.chat
                 routine.found = here.found
                 routine.ended = here.ended
-                routine.mailSince = here.mailSince
-                routine.mailDone = here.mailDone
                 // A sign-in in a page's address never left this Mac.
                 if let own = here.tabs {
                     routine.tabs = routine.tabs?.map { page in own.first { History.unsigned($0) == page } ?? page }
@@ -202,10 +191,6 @@ final class Routines: ObservableObject {
                 made.chat = kept.chat
                 made.found = kept.found
                 made.ended = kept.ended
-                made.mailSince = made.mailSince ?? kept.mailSince
-                made.mailDone = kept.mailDone
-                made.streak = kept.streak
-                made.trustAsked = kept.trustAsked
                 all[index] = made
             } else {
                 made.last = Date()
@@ -389,12 +374,7 @@ final class Routines: ObservableObject {
         case every(TimeInterval)
         /// Once each time Opal opens.
         case opens
-        /// Each mail that comes to this split of mail.
-        case mail(String)
     }
-
-    /// The words of a routine on a split's mail.
-    nonisolated static func mailWhen(_ split: String) -> String { "on mail " + split }
 
     /// When this Opal opened: a routine run "on open" runs once after it.
     nonisolated static let opened = Date()
@@ -407,7 +387,6 @@ final class Routines: ObservableObject {
 
     nonisolated static func schedule(_ words: String) -> Schedule? {
         let parts = words.lowercased().split(separator: " ").map(String.init)
-        if parts.count == 3, parts[0] == "on", parts[1] == "mail" { return .mail(parts[2]) }
         if parts == ["hourly"] { return .every(3600) }
         if parts == ["on", "open"] { return .opens }
         if parts.count == 2, parts[0] == "every", let unit = parts[1].last, let n = Double(parts[1].dropLast()), n > 0 {
@@ -547,7 +526,6 @@ final class Routines: ObservableObject {
             if seconds.truncatingRemainder(dividingBy: 3600) == 0 { return "every \(Int(seconds / 3600))h" }
             return "every \(Int(seconds / 60))m"
         case .opens: return "on open"
-        case .mail(let split): return mailWhen(split)
         case .days(let days, let at):
             let names = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
             func list(_ set: Set<Int>) -> String { set.sorted { ($0 + 5) % 7 < ($1 + 5) % 7 }.map { names[$0 - 1] }.joined(separator: ",") }
@@ -577,8 +555,6 @@ final class Routines: ObservableObject {
             return "Every \(Int(seconds / 60)) minutes"
         case .opens:
             return "When Opal opens"
-        case .mail(let split):
-            return "When mail comes to " + (MailSplits.builtIns.first { $0.id == split }?.title ?? "its split")
         case .days(let days, let at):
             return say(days) + " at " + list(at.map { clock($0, locale: locale) })
         case nil:
@@ -718,9 +694,6 @@ final class Routines: ObservableObject {
         switch schedule {
         case .opens:
             return opened
-        case .mail:
-            // Not a time: mail coming starts it (mailCame).
-            return .distantPast
         case .every(let seconds):
             return now.addingTimeInterval(-seconds)
         case .days(let days, let at):
@@ -732,7 +705,6 @@ final class Routines: ObservableObject {
     /// last run, less than twenty hours ago. Missed by more, a Mac asleep or
     /// an Opal closed through it, the next time is the next one.
     nonisolated static func owed(_ schedule: Schedule, last: Date?, now: Date, calendar: Calendar = localCalendar) -> Bool {
-        if case .mail = schedule { return false }
         let due = due(schedule, before: now, since: last, calendar: calendar)
         return (last ?? .distantPast) < due && now.timeIntervalSince(due) < 20 * 3600
     }
@@ -761,83 +733,11 @@ final class Routines: ObservableObject {
         // page that shows the routines, that they changed.
         for index in all.indices where all[index].off != true && all[index].runsHere {
             guard let schedule = Self.schedule(all[index].when) else { continue }
-            if case .mail = schedule { continue }
             guard Self.owed(schedule, last: all[index].last, now: now) else { continue }
             if let running = Agents.shared.session(all[index].session), running.state.live { continue }
             run(all[index])
         }
     }
-
-    // MARK: - on mail
-
-    /// Mail placed in its splits (after Sense): each routine on a split's
-    /// mail that isn't at work takes the oldest mail come there since it
-    /// was set that it hasn't done, one a run.
-    func mailCame(now: Date = Date()) {
-        guard Agents.installed, AIUse.allows(.background), all.contains(where: { $0.off != true && $0.when.hasPrefix("on mail ") }) else { return }
-        var changed = false
-        // With sync every Mac has it, and only the one it runs on takes the mail.
-        for index in all.indices where all[index].off != true && all[index].runsHere {
-            guard case .mail(let split)? = Self.schedule(all[index].when) else { continue }
-            if let running = Agents.shared.session(all[index].session), running.state.live { continue }
-            let since = all[index].mailSince ?? all[index].last ?? now
-            let done = Set(all[index].mailDone ?? [])
-            let rows = MailDesk.read(split: split, query: "", account: "all", limit: 30).rows
-            guard let row = Self.nextMail(rows.map { (id: $0.id, at: $0.at, real: $0.real) }, since: since, done: done),
-                  let found = rows.first(where: { $0.id == row }) else { continue }
-            all[index].mailDone = Array(((all[index].mailDone ?? []) + [row]).suffix(100))
-            changed = true
-            let ref = MailRef(kind: .thread(account: found.account, thread: found.thread), title: found.subject, detail: found.whoFull)
-            if let session = run(all[index], mail: ref) { MailChat.took([ref], by: session) }
-        }
-        if changed { save() }
-    }
-
-    /// Of a split's rows, the oldest come since the routine was set that it
-    /// hasn't done: its id.
-    nonisolated static func nextMail(_ rows: [(id: String, at: Date, real: Bool)], since: Date, done: Set<String>) -> String? {
-        rows.filter { $0.real && $0.at > since && !done.contains($0.id) }.min { $0.at < $1.at }?.id
-    }
-
-    /// A routine on a split's mail, from its head: asking each time, or on
-    /// its own. Changed, it keeps what it did and its streak.
-    @discardableResult
-    func onMail(split: String, title: String, words: String, asks: Bool, id: String? = nil) -> Result<Routine, Trouble> {
-        var routine = id.flatMap { id in all.first { $0.id == id } }
-            ?? Routine(id: Self.newID(split + words), when: Self.mailWhen(split), prompt: words, last: nil, title: title + " routine")
-        routine.prompt = words
-        routine.may = asks ? "ask" : "agents"
-        if routine.mailSince == nil { routine.mailSince = Date() }
-        return put(routine)
-    }
-
-    /// The routine on a split's mail, if it has one.
-    func onMail(_ split: String) -> Routine? {
-        all.first { $0.when == Self.mailWhen(split) }
-    }
-
-    /// You answered what a run asked: yes after yes, a routine that asks
-    /// each time asks once, at the fifth, whether it may run on its own.
-    func answered(_ id: String, yes: Bool) {
-        guard let index = all.firstIndex(where: { $0.id == id }), case .mail? = Self.schedule(all[index].when),
-              all[index].may == "ask" else { return }
-        all[index].streak = yes ? (all[index].streak ?? 0) + 1 : 0
-        save()
-        guard (all[index].streak ?? 0) >= Self.trustAfter, all[index].trustAsked != true else { return }
-        all[index].trustAsked = true
-        save()
-        let question = Question(title: "It did \(Self.trustAfter) in a row the way you said. Let it run on its own?",
-                                detail: "Pay and Send always wait for you, whichever you pick.", glyph: "checkmark.seal",
-                                yes: "Let It Run", no: "Keep Asking")
-        Task { @MainActor in
-            guard await Questions.shared.ask(question), let at = self.all.firstIndex(where: { $0.id == id }) else { return }
-            self.all[at].may = "agents"
-            self.save()
-        }
-    }
-
-    /// Yeses in a row before it asks to run on its own.
-    nonisolated static let trustAfter = 5
 
     /// Findings handed over by each run still going, by its session.
     private var handed: [String: Int] = [:]
@@ -865,7 +765,7 @@ final class Routines: ObservableObject {
     /// (`trial`) runs the routine as it stands in a chat of its own and
     /// keeps nothing.
     @discardableResult
-    func run(_ routine: Routine, trial: Bool = false, mail: MailRef? = nil) -> Agents.Session? {
+    func run(_ routine: Routine, trial: Bool = false) -> Agents.Session? {
         // One run at a time: asked again while one is going (a terminal's
         // `every run`, an agent), the one going is the answer, its count
         // of what it found kept.
@@ -892,7 +792,7 @@ final class Routines: ObservableObject {
         }
         let resume = trial ? nil : routine.chat.flatMap { agents.session($0) ?? agents.revive($0) }
         let fresh = resume.map { !$0.state.live } ?? false
-        let session = agents.run(prompt: prompt(for: routine, mail: mail), cli: routine.cli, model: routine.model, effort: routine.effort,
+        let session = agents.run(prompt: prompt(for: routine), cli: routine.cli, model: routine.model, effort: routine.effort,
                                  access: "browser", resume: resume?.id, project: routine.project)
         // Its chat follows the routine into or out of a project.
         if !trial, session.project != routine.project {
@@ -906,7 +806,6 @@ final class Routines: ObservableObject {
         // another plan takes it, Gemini among them, as a new chat's would.
         if session.cli == "claude" || session.cli == "codex", session.state == .starting { session.movable = true }
         session.boostOrigin = BoostContributions.pluginID(routine.id)
-        if mail != nil { session.mail = true }
         if trial { trials[session.id] = routine }
         session.task = true
         session.origin = .newTabs
@@ -926,9 +825,8 @@ final class Routines: ObservableObject {
         return session
     }
 
-    /// What its agent is told, its own words first; on a split's mail, the
-    /// mail that came.
-    func prompt(for routine: Routine, mail: MailRef? = nil) -> String {
+    /// What its agent is told, its own words first.
+    func prompt(for routine: Routine) -> String {
         let command = routine.command.flatMap { id in Agents.shared.browser?.selectionCommands.commands.first { $0.id == id } }
         let tabs = routine.tabs ?? []
         let since = (routine.ended ?? routine.last).map { "since " + Self.stamp($0) } ?? "since yesterday"
@@ -955,11 +853,6 @@ final class Routines: ObservableObject {
         }
         if !tabs.isEmpty, command == nil {
             lines.append("Work from these pages, each in a tab of your own, or with `fetch` and the site's skill where that needs no tab: \(tabs.joined(separator: ", ")).")
-        }
-        if let mail {
-            lines.append("It runs now because this email came: " + MailChat.sentence(mail) + " Do it for this one email only.")
-            // Whichever it may do, paying and sending wait for the person.
-            lines.append("Before anything that pays or sends, stop and ask with `ask`, saying what would happen.")
         }
         switch routine.may ?? "read" {
         case "ask":
@@ -1361,7 +1254,7 @@ final class Routines: ObservableObject {
             return (routine.last ?? now).addingTimeInterval(seconds)
         case .days(let days, let at):
             return walk(days, at: at, from: now, forward: true, anchor: routine.last, calendar: calendar) { $0 > now }
-        case .opens, .mail, nil:
+        case .opens, nil:
             return nil
         }
     }

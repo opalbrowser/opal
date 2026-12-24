@@ -6,9 +6,8 @@ import SwiftUI
 // What Fill & Sign draws (docs/pdf-sign.md, the frames in
 // docs/prototypes/pdf-sign-2026-10-20): the glass plate at a PDF's foot and
 // the bar it opens into, the PDFView laid over the web view while the mode
-// is on, with the boxes of the form lit and the words typed into them, the
-// sheet a signature is made on, and the corner that offers the reply when
-// the PDF came from a mail.
+// is on, with the boxes of the form lit and the words typed into them, and
+// the sheet a signature is made on.
 
 // MARK: - over the page
 
@@ -37,14 +36,6 @@ struct PDFLayer: View {
             }
             if let desk = paper.desk {
                 PDFSheetLayer(desk: desk)
-            }
-            if let signed = paper.signed, paper.mail != nil, paper.desk == nil {
-                // Low as the plate, under WebKit's zoom buttons as they rise.
-                PDFSignedCorner(paper: paper, tab: tab, name: signed.lastPathComponent)
-                    .padding(.trailing, 16)
-                    .padding(.bottom, 4)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                    .transition(.opacity)
             }
         }
         .animation(Motion.morph, value: paper.plateShown)
@@ -183,35 +174,6 @@ struct PDFFootWatch: NSViewRepresentable {
         }
 
         override func mouseExited(with event: NSEvent) { near(false) }
-    }
-}
-
-/// Done's corner for a PDF from a mail: the file, and the reply with it.
-struct PDFSignedCorner: View {
-    @ObservedObject var paper: PDFPaper
-    let tab: Tab
-    let name: String
-
-    var body: some View {
-        HStack(spacing: 4) {
-            HStack(spacing: 6) {
-                Symbol("doc", size: 12.5)
-                    .foregroundStyle(Palette.muted)
-                Text(name)
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
-            }
-            .padding(.leading, 10)
-            .padding(.trailing, 6) // design: the words' room before the button, with the row's 4, as ModeFoot has it
-            Button("Reply with Signed PDF") {
-                if let browser = browser(of: tab) { paper.reply(browser) }
-            }
-            .buttonStyle(.opal(.primary, .regular))
-        }
-        .font(.system(size: 12.5))
-        .padding(BarFrame.inset)
-        .background { PDFBarGround() }
-        .fixedSize()
     }
 }
 

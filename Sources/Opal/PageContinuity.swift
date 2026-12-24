@@ -8,11 +8,11 @@ import SyncKit
 /// so what is offered follows the window you are in.
 @MainActor
 enum PageContinuity {
-    /// What a window offers: the page in front, unless it is private, Mail's
+    /// What a window offers: the page in front, unless it is private,
     /// Opal's own work out of sight, or
     /// an address only this Mac can reach.
     static func page(in browser: Browser) -> ContinuePage.Page? {
-        guard !Store.testing, !Headless.on, let tab = browser.active, !tab.shy, !browser.inMail,
+        guard !Store.testing, !Headless.on, let tab = browser.active, !tab.shy,
               !Agents.shared.sealed(tab) else { return nil }
         return ContinuePage.page(url: tab.address, title: tab.title,
                                  space: browser.prefs.usesSpaces ? browser.spaceID.uuidString : nil)

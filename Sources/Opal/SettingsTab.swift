@@ -1,6 +1,6 @@
 import AppKit
 
-// Settings in nine tabs, and Mail as a tenth while its experiment is on
+// Settings in nine tabs
 // (docs/superpowers/specs/2026-12-17-settings-tabs-design.md). A tab is one
 // scrolling page: each `SettingsPage` on it is a section, or a row that
 // opens the page in a sheet over the tab. Pages keep their names, so every
@@ -8,7 +8,7 @@ import AppKit
 
 /// One line of Settings' list.
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, appearance, browsing, ai, privacy, sync, shortcuts, extensions, about, mail
+    case general, appearance, browsing, ai, privacy, sync, shortcuts, extensions, about
 
     var id: String { rawValue }
 
@@ -17,14 +17,13 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         switch self {
         case .general: return [.general, .smallWindow, .bringIn, .backups]
         case .appearance: return [.appearance, .tabs, .appIcon]
-        case .browsing: return [.search, .searchSites, .websites, .notificationSites, .reading, .spaces, .profiles, .liveFolders, .boosts, .snippets]
+        case .browsing: return [.spaces, .profiles, .liveFolders, .boosts, .snippets, .search, .fieldShows, .searchSites, .websites, .reading, .notificationSites]
         case .ai: return [.ai, .models, .whileYouBrowse, .agents, .siteButtons, .assistants, .commands, .agentRoutines, .agentMemory, .agentSkills]
         case .privacy: return [.privacy, .passwords, .autofill, .history]
         case .sync: return [.sync]
         case .shortcuts: return [.shortcuts]
         case .extensions: return [.extensions, .developers, .engine]
         case .about: return [.about, .inviteFriends, .experimental, .credits, .bestFriend]
-        case .mail: return [.mail, .mailAccounts, .mailInbox, .mailNotify, .mailReading, .mailWriting, .mailCalendar, .mailAgents, .mailBlocked]
         }
     }
 
@@ -42,7 +41,6 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .shortcuts: return "Shortcuts"
         case .extensions: return "Extensions"
         case .about: return "About"
-        case .mail: return "Mail"
         }
     }
 
@@ -59,6 +57,10 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
     /// The section the tab opens on: its first that is drawn on the tab.
     var first: SettingsPage { shownPages.first { !$0.inSheet } ?? shownPages.first ?? pages[0] }
+
+    /// What stands at the head of its page, a list's row where the lists
+    /// lead (Browsing): the section to show for the tab itself, picked.
+    var top: SettingsPage { shownPages.first ?? pages[0] }
 }
 
 extension SettingsPage {
@@ -75,7 +77,7 @@ extension SettingsPage {
     var inSheet: Bool {
         switch self {
         case .bringIn, .backups, .appIcon, .searchSites, .notificationSites, .spaces, .profiles, .liveFolders, .boosts, .snippets,
-             .commands, .agentRoutines, .agentMemory, .agentSkills, .extensions, .engine, .credits, .bestFriend, .mailAccounts:
+             .commands, .agentRoutines, .agentMemory, .agentSkills, .extensions, .engine, .credits, .bestFriend, .fieldShows, .reading:
             return true
         default:
             return false
@@ -100,9 +102,14 @@ extension SettingsPage {
         case .agentMemory: return "agents-memory"
         case .agentSkills: return "agents-skills"
         case .credits: return "credits"
+        case .bestFriend: return "best-friend"
+        case .reading: return "reading-mode"
         default: return nil
         }
     }
+
+    /// What the row that opens the page wears, whoever draws it.
+    var openAnchor: String { (rowOnParent ? rowAnchor : nil) ?? sectionAnchor }
 }
 
 extension SettingsTab {

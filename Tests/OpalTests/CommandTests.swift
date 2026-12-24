@@ -197,23 +197,22 @@ struct CommandTests {
         }
     }
 
-    @MainActor @Test func sideClosingBatchRemembersOrdinaryPagesButNotPrivateOrMailPages() throws {
-        try withTabs(4) { browser, tabs in
+    @MainActor @Test func sideClosingBatchRemembersOrdinaryPagesButNotPrivatePages() throws {
+        try withTabs(3) { browser, tabs in
             let privateTab = Tab(shy: true)
             privateTab.restore(url: URL(string: "https://private-side-close.test/secret")!, title: "Private")
             browser.prepare(privateTab)
-            tabs[2].restore(url: MailPage.url, title: "Mail")
-            browser.lay([tabs[0], tabs[1], privateTab, tabs[2], tabs[3]])
+            browser.lay([tabs[0], tabs[1], privateTab, tabs[2]])
             browser.activeID = tabs[0].id
             browser.closeAfter()
             #expect(browser.tabs.map(\.id) == [tabs[0].id])
-            #expect(privateTab.gone && tabs[2].gone)
-            #expect(browser.ghosts.map(\.url) == [tabs[1].address!, tabs[3].address!])
+            #expect(privateTab.gone)
+            #expect(browser.ghosts.map(\.url) == [tabs[1].address!, tabs[2].address!])
             let batch = try #require(browser.ghosts.first?.batch)
             #expect(browser.ghosts.allSatisfy { $0.batch == batch })
             browser.reopen()
-            #expect(browser.tabs.compactMap(\.address) == [tabs[0].address!, tabs[1].address!, tabs[3].address!])
-            #expect(browser.tabs.allSatisfy { !$0.shy && !MailPage.isMail($0.address) })
+            #expect(browser.tabs.compactMap(\.address) == [tabs[0].address!, tabs[1].address!, tabs[2].address!])
+            #expect(browser.tabs.allSatisfy { !$0.shy })
         }
     }
 

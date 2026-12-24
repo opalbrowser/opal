@@ -177,9 +177,6 @@ extension Browser {
             }
             return
         }
-        // Mail's own page is the space itself, never closed by hand in it:
-        // ⌘W there does nothing, the cross on a tab of it closes that tab.
-        let group = inMail ? group.filter { !MailPage.isMail($0.pending ?? $0.address) } : group
         guard !group.isEmpty else { return }
         let calling = Set(group.filter(\.onCall).map(\.id))
         // A page holding something typed asks first (LeavePage.swift).

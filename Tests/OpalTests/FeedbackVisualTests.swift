@@ -2,7 +2,6 @@ import AppKit
 import SwiftUI
 import Testing
 @testable import Opal
-@testable import MailCore
 
 /// Opt-in captures of the actual native views, without opening the ordinary app.
 @MainActor

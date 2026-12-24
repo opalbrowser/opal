@@ -1,29 +1,15 @@
 import SwiftUI
 
-/// Settings › Field (Search until 2026-10-25), the way a launcher lays out its Launcher: what it is at the
-/// top, the few switches, then a table of every site Tab can search, its
-/// keyword typed straight into its row and a box to turn it off.
+/// Settings › Browsing's Field (Search until 2026-10-25): the engine and how many rows, and what the
+/// field lists, its sites among them, each in a sheet of its own.
 struct SearchPage: View {
+    @ObservedObject var browser: Browser
     @ObservedObject var prefs: Preferences
+    @ObservedObject var model: SettingsModel
 
     var body: some View {
         PageHero(page: .search)
         Section {
-            // The row's shape is Vane's Results shown (MIT): the number on a
-            // stepper, and Reset, live once the number is not the usual one.
-            FieldLine("Results shown", detail: "How many rows the field lists.", mark: { EmptyView() }, status: { EmptyView() }, end: {
-                HStack(spacing: 8) {
-                    Stepper(value: $prefs.fieldRows, in: FieldRows.range) {
-                        Text("\(FieldRows.clamped(prefs.fieldRows))").monospacedDigit()
-                    }
-                    .accessibilityLabel(SettingsWords.text("Results shown"))
-                    Button(SettingsWords.text("Reset")) { prefs.fieldRows = FieldRows.usual }
-                        .settingsButton()
-                        .disabled(FieldRows.clamped(prefs.fieldRows) == FieldRows.usual)
-                        .accessibilityLabel("Reset results shown")
-                }
-            })
-            .settingsAnchor("field-rows")
             FieldLine("Search with", detail: SettingsScope.globalDefault.title, mark: { EmptyView() }, status: { EmptyView() }, end: {
                 // Opal's engines, then any an installed extension brings
                 // (ChatGPT search's ChatGPT), then Other….
@@ -52,7 +38,38 @@ struct SearchPage: View {
             if prefs.engine == .custom, ExtensionSearchProviders.picked == nil {
                 EngineField(text: $prefs.engineCustom)
             }
+            // The row's shape is Vane's Results shown (MIT): the number on a
+            // stepper, and Reset once the number is not the usual one.
+            FieldLine("Results shown", mark: { EmptyView() }, status: { EmptyView() }, end: {
+                HStack(spacing: 8) {
+                    Stepper(value: $prefs.fieldRows, in: FieldRows.range) {
+                        Text("\(FieldRows.clamped(prefs.fieldRows))").monospacedDigit()
+                    }
+                    .accessibilityLabel(SettingsWords.text("Results shown"))
+                    if FieldRows.clamped(prefs.fieldRows) != FieldRows.usual {
+                        Button(SettingsWords.text("Reset")) { prefs.fieldRows = FieldRows.usual }
+                            .settingsButton()
+                            .accessibilityLabel("Reset results shown")
+                    }
+                }
+            })
+            .settingsAnchor("field-rows")
+            row(.fieldShows)
+            row(.searchSites)
         }
+    }
+
+    private func row(_ page: SettingsPage) -> some View {
+        SettingsSheetRow(page: page, data: SettingsSheetRow.summary(page, browser: browser), model: model, prefs: prefs)
+    }
+}
+
+/// What the Field Shows, in its sheet: what is there before a word is
+/// typed, what the words bring, the page's own rows and the quick actions.
+struct FieldShowsPage: View {
+    @ObservedObject var prefs: Preferences
+
+    var body: some View {
         FieldSectionSettings(prefs: prefs)
         FieldUnderSettings(prefs: prefs)
         FieldPageSettings()

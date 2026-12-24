@@ -17,9 +17,6 @@ import io
 spec = importlib.util.spec_from_file_location("ci_runner", Path(__file__).parents[1] / "run-ci-tests.py")
 runner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runner)
-mail_spec = importlib.util.spec_from_file_location("mail_development", Path(__file__).with_name("check_mail_development.py"))
-mail_development = importlib.util.module_from_spec(mail_spec)
-mail_spec.loader.exec_module(mail_development)
 
 
 def cases(name, count, target="OpalTests", swift_testing=False):
@@ -43,9 +40,9 @@ SKIPPED = "<skipped/>"
 
 
 class PlanningTests(unittest.TestCase):
-    def test_mixed_frameworks_and_targets_cover_each_case_once(self):
+    def test_mixed_frameworks_cover_each_case_once(self):
         discovered = (cases("Alpha", 28) + cases("Beta", 27, swift_testing=True)
-                      + ["OpalTests.ReadyTests/prepares(cookiesFirst:)"] + cases("SQLiteTests", 3, "MailCoreTests"))
+                      + ["OpalTests.ReadyTests/prepares(cookiesFirst:)"] + cases("SQLiteTests", 3))
         shards = runner.plan_cases(discovered)
         self.assertEqual(sorted(case for shard in shards for case in shard), sorted(discovered))
         for case in discovered:
@@ -80,8 +77,10 @@ class PlanningTests(unittest.TestCase):
                 runner.plan_cases(malformed)
 
     def test_discovery_keeps_both_frameworks_and_rejects_bad_test_lines(self):
-        expected = cases("Alpha", 1) + ["MailCoreTests.SQLTests/binds(_:)"]
+        expected = cases("Alpha", 1) + ["OpalTests.SQLTests/binds(_:)"]
         self.assertEqual(runner.parse_discovery("warning: SDK note\n" + "\n".join(expected)), expected)
+        with self.assertRaises(ValueError):
+            runner.plan_cases(expected + ["OtherTests.SQLTests/binds(_:)"])
         with self.assertRaises(ValueError):
             runner.parse_discovery("OpalTests.Alpha\n")
         with self.assertRaises(ValueError):
@@ -136,15 +135,15 @@ class AdmissionTests(unittest.TestCase):
             good.replace("'Legacy' passed", "'Legacy' failed"),
             good.replace("passed (0.001 seconds).", "passed ("),
             good.replace("started.\n", "started.truncated\n"),
-            good.replace("'OpalTests.xctest' started", "'MailCoreTests.xctest' started"),
+            good.replace("'OpalTests.xctest' started", "'OtherTests.xctest' started"),
         ]
         for text in invalid:
             with self.subTest(text=text):
                 self.assertFalse(runner.assess_xctest([case], text, 0)["ok"])
-        mail_log = good.replace("OpalTests", "MailCoreTests")
-        both = [case, case.replace("OpalTests", "MailCoreTests")]
-        self.assertTrue(runner.assess_xctest(both, good + "\n" + mail_log, 0)["ok"])
-        displaced = mail_log.replace("MailCoreTests.Legacy", "OpalTests.Legacy")
+        self.assertTrue(runner.assess_xctest([case], good, 0)["ok"])
+        other_log = good.replace("OpalTests", "OtherTests")
+        self.assertFalse(runner.assess_xctest([case], good + "\n" + other_log, 0)["ok"])
+        displaced = other_log.replace("OtherTests.Legacy", "OpalTests.Legacy")
         self.assertFalse(runner.assess_xctest([case], displaced, 0)["ok"])
 
     def test_actual_sdk_mixed_xml_and_parameterized_function_are_admitted(self):
@@ -183,10 +182,10 @@ class AdmissionTests(unittest.TestCase):
             self.assertFalse(runner.assess(expected, output, 0)["ok"], output)
 
     def test_full_inventory_requires_known_targets_and_both_frameworks(self):
-        complete = cases("Legacy", 1) + cases("Modern", 1, "MailCoreTests", True)
+        complete = cases("Legacy", 1) + cases("Modern", 1, swift_testing=True)
         runner.require_full_inventory(complete)
-        for partial in (cases("Legacy", 1), cases("Legacy", 1) + cases("Legacy", 1, "MailCoreTests"),
-                        cases("Modern", 1, swift_testing=True) + cases("Modern", 1, "MailCoreTests", True)):
+        for partial in (cases("Legacy", 1), cases("Legacy", 1) + cases("Other", 1),
+                        cases("Modern", 1, swift_testing=True) + cases("Other", 1, swift_testing=True)):
             with self.assertRaises(ValueError):
                 runner.require_full_inventory(partial)
 
@@ -380,7 +379,7 @@ class IsolationAndArtifactsTests(unittest.TestCase):
             selected = "OpalTests.Alpha/testOne()"
             def fake_native(command, cwd, env, log, timeout):
                 if "list" in command:
-                    log.write_text(selected + "\nMailCoreTests.Beta/testTwo()\n")
+                    log.write_text(selected + "\nOpalTests.Beta/testTwo()\n")
                 else:
                     log.write_text("Synthetic skipped result\n")
                     Path(command[-1]).write_text(xml([(selected, '<skipped message="unavailable"/>')], skipped=1))
@@ -399,7 +398,7 @@ class IsolationAndArtifactsTests(unittest.TestCase):
         def fake_native(command, cwd, env, log, timeout):
             # The suite's own gate, as Swift Testing evaluates it.
             if "list" in command:
-                log.write_text(f"{LIVE}\n{other}\nMailCoreTests.Beta/testTwo()\n")
+                log.write_text(f"{LIVE}\n{other}\nOpalTests.Beta/testTwo()\n")
             else:
                 log.write_text("Synthetic result\n")
                 live = "" if "OPAL_SYNC_LIVE" in env else SKIPPED
@@ -420,16 +419,6 @@ class IsolationAndArtifactsTests(unittest.TestCase):
                 self.assertEqual(record["passed"], 2 if asked else 1)
                 self.assertEqual(record["opted_out"], [] if asked else [{"id": LIVE, "needs": "OPAL_SYNC_LIVE"}])
 
-    def test_development_mail_policy_rejects_unexpected_skip_and_usage_error(self):
-        known = next(iter(mail_development.KNOWN_OPT_INS))
-        record = {"blocked": True, "ok": False, "planned_exactly_once": True, "source_unchanged": True,
-                  "shards": [{"blocked": True, "observed": [{"id": known, "status": "skipped"}]}]}
-        self.assertTrue(mail_development.expected_block(record))
-        record["shards"][0]["observed"].append({"id": "MailCoreTests.Required/testNew()", "status": "skipped"})
-        self.assertFalse(mail_development.expected_block(record))
-        self.assertFalse(mail_development.expected_block({}))
-        self.assertFalse(mail_development.expected_block({"blocked": True}))
-
     def test_sigterm_uses_the_owned_process_interruption_path(self):
         import signal
         previous = signal.getsignal(signal.SIGTERM)
@@ -449,7 +438,7 @@ class IsolationAndArtifactsTests(unittest.TestCase):
             calls = []
             def discovery_only(command, cwd, env, log, timeout):
                 calls.append(command)
-                log.write_text("OpalTests.Alpha/testOne\nMailCoreTests.Beta/testTwo()\n")
+                log.write_text("OpalTests.Alpha/testOne\nOpalTests.Beta/testTwo()\n")
                 return {"exit_code": 0, "timed_out": False, "command": command}
             with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "false", "RUNNER_ENVIRONMENT": ""}), mock.patch.object(runner, "source_identity", return_value="frozen"), \
                     mock.patch.object(runner, "run_process", side_effect=discovery_only), \

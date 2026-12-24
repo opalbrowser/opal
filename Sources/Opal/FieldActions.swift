@@ -2,33 +2,27 @@ import SwiftUI
 import AppKit
 import EventKit
 import WebKit
-import MailCore
 import OpalStore
 
 // Every kind of request the field reads past the first few (FieldRequest):
-// finding what you saw, Opal's own things, mail, the calendar, sites, the
-// agent, answers and memory. Opal finds candidates in what it keeps on this
+// finding what you saw, Opal's own things, the calendar, sites, the
+// agent and memory. Opal finds candidates in what it keeps on this
 // Mac first (Candidates); the reader (Jev or the Mac's own model) picks among
 // them; what is built here says where each value came from. The plan and
 // the catalog: artifacts U4Q4nSmR and 2NWf9Q8U, docs/field-requests.md.
 
 /// What Opal found for some words on this Mac, before any model is asked:
-/// people, sites, open tabs, pages from the history's text, mail threads,
+/// sites, open tabs, pages from the history's text,
 /// downloads, clips, agent answers, spaces and settings.
 struct Candidates {
-    var people: [MailDesk.Contact] = []
     var hosts: [String] = []
     var tabs: [Tab] = []
     var pages: [Diary.Hit] = []
-    var threads: [MailDesk.Row] = []
     var files: [Keep] = []
     var clips: [Clips.Clip] = []
     var chats: [Chat] = []
     var spaces: [Space] = []
     var settings: [Setting] = []
-    /// A role the words ask for ("my lawyer") and who it is in your mail
-    /// (FieldRoles).
-    var role: FieldRoles.Found?
 
     /// A setting and one of its values, as the field can set it.
     struct Setting {
@@ -51,9 +45,8 @@ struct Candidates {
     }
 
     @MainActor
-    static func gather(_ words: String, browser: Browser, people: [MailDesk.Contact], hosts: [String],
-                       role: FieldRoles.Found? = nil) async -> Candidates {
-        var found = Candidates(people: people, hosts: hosts, role: role)
+    static func gather(_ words: String, browser: Browser, hosts: [String]) async -> Candidates {
+        var found = Candidates(hosts: hosts)
         // Words typed wrong are looked up mended too: "lawers" as "lawyers".
         let typed = content(words)
         let mended = FieldRoles.mended(typed)
@@ -67,8 +60,8 @@ struct Candidates {
         let open = browser.tabs.filter { !$0.isBlank }
         let named = open.filter { matches($0.title + " " + ($0.address?.host() ?? "")) }
         found.tabs = Array((named.isEmpty ? open.sorted { $0.touched > $1.touched } : named).prefix(16))
-        // Pages from the history's text: every meaningful word, then each
-        // person's name the words found in the mail.
+        // Pages from the history's text: every meaningful word together,
+        // then each alone.
         if !content.isEmpty {
             found.pages = await Diary.shared.pages(content.joined(separator: " "), limit: 8)
             if found.pages.isEmpty, content.count > 1 {
@@ -76,34 +69,6 @@ struct Candidates {
                     for hit in await Diary.shared.pages(word, limit: 4) where !found.pages.contains(hit) { found.pages.append(hit) }
                 }
             }
-        }
-        // Mail threads, from the local store only: from a person the words
-        // name first (or the role they say: "my lawyer"), then each
-        // meaningful word alone, a thread more words found ranking higher
-        // ("snooze the deel mail till monday" is Deel's).
-        if !content.isEmpty {
-            let said = people.filter { person in
-                let said = person.said.lowercased()
-                return tokens.contains { $0.count >= 3 && (said.hasPrefix($0) || said.contains(" " + $0)) }
-            }.prefix(2)
-            let named = Array(said) + (role?.people ?? []).filter { !said.contains($0) }.prefix(3)
-            let rest = content.filter { word in
-                !named.contains { $0.said.lowercased().contains(word) } && !(role?.words.contains(mended[word] ?? word) ?? false)
-            }
-            var queries = named.map { MailDesk.search(rest.joined(separator: " "), who: MailDesk.Filter(rel: "from", name: $0.name, address: $0.address)) }
-            queries += named.map { MailDesk.search("", who: MailDesk.Filter(rel: "from", name: $0.name, address: $0.address)) }
-            queries += rest.map { MailDesk.search($0, who: nil) }
-            var score: [String: Int] = [:]
-            var rows: [String: MailDesk.Row] = [:]
-            for (index, query) in queries.enumerated() {
-                let stores = MailDesk.beside(query, account: "all")
-                let found = await Task.detached { MailDesk.find(query, in: stores, limit: 6).rows }.value
-                for row in found {
-                    rows[row.id] = row
-                    score[row.id, default: 0] += index < named.count * 2 ? 10 : 1
-                }
-            }
-            found.threads = Array(rows.values.sorted { (score[$0.id] ?? 0, $0.at) > (score[$1.id] ?? 0, $1.at) }.prefix(8))
         }
         found.files = Array(browser.loot.kept.filter { matches($0.name + " " + ($0.was ?? "") + " " + ($0.page?.host() ?? "")) }
             .sorted { $0.date > $1.date }.prefix(6))
@@ -145,7 +110,6 @@ struct Candidates {
             if tabs.count > 1 { asked["other_tab"] = asked["tab"] }
         }
         if !pages.isEmpty { asked["page"] = pages.map { ($0.url, short($0.title + " · " + $0.host + ($0.passage.map { " · " + $0 } ?? ""))) } }
-        if !threads.isEmpty { asked["thread"] = threads.map { ($0.id, short($0.subject + " · from " + $0.who)) } }
         if !files.isEmpty { asked["file"] = files.map { ($0.path, short($0.name)) } }
         if !clips.isEmpty { asked["clip"] = clips.map { ($0.id.uuidString, short($0.title + " · copied in " + ($0.app ?? "an app"))) } }
         if !chats.isEmpty { asked["chat"] = chats.map { ($0.id, short($0.title)) } }
@@ -159,7 +123,6 @@ struct Candidates {
         "tab": "Which of these open tabs do the words mean, if any?",
         "other_tab": "If the words name two tabs, which is the second one?",
         "page": "Which of these pages from the person's history do the words mean, if any?",
-        "thread": "Which of these mail threads do the words mean, if any?",
         "file": "Which of these downloaded files do the words mean, if any?",
         "clip": "Which of these copied items do the words mean, if any?",
         "chat": "Which of these past agent answers do the words mean, if any?",
@@ -191,11 +154,6 @@ enum FieldActions {
         case "open_deep":
             let pages = reading.host.map { host in found.pages.filter { $0.host.hasSuffix(host) || host.hasSuffix($0.host) } } ?? found.pages
             return ordered(pages.isEmpty ? found.pages : pages, first: picks["page"]) { $0.url }.map { page(browser, $0) }
-        case "find_mail":
-            // Nothing here for the words: Mail's own search for them, which
-            // asks Gmail too, rather than no row.
-            guard !found.threads.isEmpty else { return searchMail(words) }
-            return ordered(found.threads, first: picks["thread"]) { $0.id }.map { thread($0) }
         case "find_file": return ordered(found.files, first: picks["file"]) { $0.path }.map { file(browser, $0) }
         case "find_clip": return ordered(found.clips, first: picks["clip"]) { $0.id.uuidString }.map { clip($0) }
         case "find_answer": return ordered(found.chats, first: picks["chat"]) { $0.id }.map { chat($0) }
@@ -214,23 +172,17 @@ enum FieldActions {
         case "zoom": return zoom(browser, words)
         case "archive_tabs": return archiveTabs(browser)
         case "site_perm": return sitePermission(reading, words)
-        // Mail
-        case "reply", "forward", "remind", "snooze", "unsubscribe", "archive_mail", "invite_answer", "track":
-            return mailAct(reading.kind, reading, words, browser)
-        case "send_file": return sendFile(browser, reading)
         // Calendar
         case "focus": return focus(words)
         case "join": return join()
-        case "free": return free(reading, browser)
         // Sites: an issue the words say is Linear's is Linear's, whatever
         // kind the reader called it.
         case "linear": return linear(words)
         case "issue" where words.lowercased().contains("linear"): return linear(words)
         case "new_doc": return newDoc(words)
         case "post": return post(words)
-        // Agent and answers
-        case "pay", "compare", "spend": return agentTask(reading.kind, reading, words)
-        case "who": return who(reading)
+        // Agent and memory
+        case "pay", "compare": return agentTask(reading.kind, reading, words)
         case "remember": return remember(reading, words)
         default: return nil
         }
@@ -288,32 +240,6 @@ enum FieldActions {
                             },
                             picture: FileManager.default.fileExists(atPath: Diary.shot(hit.key).path) ? Diary.shot(hit.key) : nil)
             .with(.page(hit, picture: FileManager.default.fileExists(atPath: Diary.shot(hit.key).path) ? Diary.shot(hit.key) : nil))
-    }
-
-    private static func thread(_ row: MailDesk.Row) -> FieldRequest {
-        FieldRequest(title: row.subject.isEmpty ? "(no subject)" : row.subject, site: "Mail · " + row.who, symbol: "envelope",
-                     tint: .systemRed, route: .opal,
-                     fields: [Field(label: "From", value: row.whoFull.isEmpty ? row.who : row.whoFull, source: "mail"),
-                              Field(label: "When", value: row.at.englishFormatted(date: .abbreviated, time: .shortened), source: "mail"),
-                              Field(label: "Says", value: String(row.line.prefix(140)), source: "mail")],
-                     button: "Open in Mail", act: .perform { browser in
-                         browser.showMail()
-                         MailDesk.shared.openThread(account: row.account, thread: row.thread)
-                     })
-            .with(.mail(row, note: nil))
-    }
-
-    private static func searchMail(_ words: String) -> [FieldRequest] {
-        let typed = Candidates.content(words)
-        let mended = FieldRoles.mended(typed)
-        let asked = typed.map { mended[$0] ?? $0 }.joined(separator: " ")
-        guard !asked.isEmpty else { return [] }
-        return [FieldRequest(title: "Search Mail for \u{201C}\(asked)\u{201D}", site: "Mail", symbol: "magnifyingglass",
-                             tint: .systemRed, route: .opal, fields: [], button: "Search Mail", act: .perform { browser in
-                                 browser.showMail()
-                                 MailSearch.shared.apply(words: asked, who: nil)
-                                 MailDesk.shared.searchAll()
-                             })]
     }
 
     private static func file(_ browser: Browser, _ keep: Keep) -> FieldRequest {
@@ -460,88 +386,6 @@ enum FieldActions {
         }]
     }
 
-    // MARK: mail
-
-    private static func mailAct(_ kind: String, _ reading: Reading, _ words: String, _ browser: Browser) -> [FieldRequest] {
-        guard let row = reading.found.threads.first(where: { $0.id == reading.picks["thread"] }) ?? reading.found.threads.first else { return [] }
-        let open: @MainActor (Browser) -> Void = { browser in
-            browser.showMail()
-            MailDesk.shared.openThread(account: row.account, thread: row.thread)
-        }
-        let after = RequestReader.saidAfter(words)
-        let when = RequestReader.day(words.lowercased())
-        var fields = [Field(label: "Thread", value: row.subject, source: "mail · " + row.who)]
-        let title: String, button: String, symbol: String, act: @MainActor (Browser) -> Void
-        var route = FieldRequest.Route.api
-        switch kind {
-        case "reply":
-            if let after { fields.append(Field(label: "Says", value: after, source: "your words")) }
-            title = "Reply to \(row.who)"; button = "Reply in Mail"; symbol = "arrowshape.turn.up.left"
-            act = { browser in
-                browser.showMail()
-                MailDesk.shared.openThread(account: row.account, thread: row.thread, reply: true)
-                if let after { MailDesk.shared.reply(after) }
-            }
-        case "forward":
-            title = "Forward \u{201C}\(row.subject)\u{201D}"; button = "Forward in Mail"; symbol = "arrowshape.turn.up.right"
-            act = { browser in
-                browser.showMail()
-                MailDesk.shared.openThread(account: row.account, thread: row.thread, forward: true)
-            }
-        case "remind":
-            let at = when ?? Date().addingTimeInterval(3 * 86400)
-            fields.append(Field(label: "Until", value: at.englishFormatted(date: .abbreviated, time: .shortened), source: when == nil ? "in 3 days" : "your words"))
-            title = "Remind if \(row.who) is quiet"; button = "Set Reminder"; symbol = "bell"
-            act = { browser in open(browser); MailDesk.shared.remindNoReply(at: at) }
-        case "snooze":
-            let at = when ?? Calendar.current.date(bySettingHour: 8, minute: 0, second: 0, of: Date().addingTimeInterval(86400))!
-            fields.append(Field(label: "Until", value: at.englishFormatted(date: .abbreviated, time: .shortened), source: when == nil ? "tomorrow" : "your words"))
-            title = "Snooze \u{201C}\(row.subject)\u{201D}"; button = "Snooze"; symbol = "moon"
-            act = { _ in MailDesk.shared.snooze(account: row.account, thread: row.thread, at: at, why: "Snoozed from the field") }
-        case "unsubscribe":
-            fields.append(Field(label: "Undo", value: "not possible once done", source: "", state: .check))
-            title = "Unsubscribe from \(row.who)"; button = "Unsubscribe"; symbol = "envelope.badge.minus"
-            act = { browser in open(browser); MailDesk.shared.unsubscribe() }
-        case "archive_mail":
-            title = "Archive \u{201C}\(row.subject)\u{201D}"; button = "Archive"; symbol = "archivebox"
-            act = { _ in MailDesk.shared.done(account: row.account, thread: row.thread) }
-        case "invite_answer":
-            title = "Accept \u{201C}\(row.subject)\u{201D}"; button = "Accept"; symbol = "calendar.badge.checkmark"
-            act = { browser in open(browser); MailDesk.shared.answer(.accepted) }
-        default: // track: the shipping mail, read back
-            fields.append(Field(label: "Latest", value: String(row.line.prefix(160)), source: "mail"))
-            title = row.subject; button = "Open in Mail"; symbol = "shippingbox"; route = .ask
-            act = open
-        }
-        let note: String? = switch kind {
-        case "snooze": "Back in your inbox " + (when ?? Calendar.current.date(bySettingHour: 8, minute: 0, second: 0, of: Date().addingTimeInterval(86400))!)
-            .formatted(AppDates.dateTime.weekday(.wide).month().day().hour().minute())
-        case "remind": "Reminds you " + (when ?? Date().addingTimeInterval(3 * 86400)).formatted(AppDates.dateTime.weekday(.wide).month().day()) + " if no reply comes"
-        case "reply": after.map { "Your reply: \u{201C}\($0)\u{201D}" }
-        case "unsubscribe": "Stops mail from \(row.who). It can't be undone."
-        case "invite_answer": "Accepts, and \(row.who) gets the reply"
-        default: nil
-        }
-        return [FieldRequest(title: title, site: "Mail", symbol: symbol, tint: .systemRed, route: route, fields: fields, button: button, act: .perform(act))
-            .with(.mail(row, note: note))]
-    }
-
-    private static func sendFile(_ browser: Browser, _ reading: Reading) -> [FieldRequest] {
-        guard let person = reading.person,
-              let keep = reading.found.files.first(where: { $0.path == reading.picks["file"] }) ?? reading.found.files.first else { return [] }
-        return [FieldRequest(title: "Send \(keep.name) to \(person.said)", site: "Mail", symbol: "paperclip", tint: .systemRed, route: .api,
-                             fields: [Field(label: "To", value: person.said, source: "mail · \(person.threads) threads"),
-                                      Field(label: "File", value: keep.name, source: "downloads"),
-                                      Field(label: "Body", value: "yours to write, or ⌘J drafts it", state: .choose)],
-                             button: "Write in Mail", act: .perform { browser in
-                                 browser.showMail()
-                                 var draft = MailDesk.fresh(person.address.contains("@") ? MailCenter.shared.accounts.first ?? "" : "")
-                                 draft.to = person.address
-                                 MailDesk.shared.compose(draft)
-                                 MailDesk.shared.attach([keep.url])
-                             }).with(.file(keep))]
-    }
-
     // MARK: calendar
 
     private static func focus(_ words: String) -> [FieldRequest] {
@@ -568,22 +412,13 @@ enum FieldActions {
                                      guard (try? store.save(event, span: .thisEvent)) != nil else { return }
                                      browser.toaster.pop("Focus added to your calendar", mark: "calendar", undo: { try? store.remove(event, span: .thisEvent) })
                                  }
-                             }).with(.day(person: nil, label: "Focus", start: start))]
+                             }).with(.day(label: "Focus", start: start))]
     }
 
     private static func join() -> [FieldRequest] {
         guard let meeting = Meetings.shared.next() else { return [] }
         return [FieldRequest(title: "Join \u{201C}\(meeting.title)\u{201D}", site: meeting.link?.host() ?? "Calendar", symbol: "video", tint: .systemGreen,
                              route: .opal, fields: [], button: "Join", act: .perform { $0.joinMeeting(meeting) })]
-    }
-
-    private static func free(_ reading: Reading, _ browser: Browser) -> [FieldRequest] {
-        let slots = FreeSlots.text(browser)
-        let who = reading.person.map { " with \($0.said)" } ?? ""
-        return [FieldRequest(title: "Free times\(who)", site: "Your calendar", symbol: "calendar", tint: .systemBlue, route: .ask,
-                             fields: [Field(label: "Free", value: slots ?? "reading your calendar…", source: "calendar"),
-                                      Field(label: "Theirs", value: reading.person == nil ? "" : "only if shared with you", source: "", state: .check)],
-                             button: "Copy Times", act: .copy(slots ?? "")).with(.answer(slots ?? "Reading your calendar…"))]
     }
 
     // MARK: sites
@@ -619,7 +454,7 @@ enum FieldActions {
             .with(.form(site: "X", tint: .labelColor, team: nil, title: text, lines: [], button: "Post"))]
     }
 
-    // MARK: the agent, answers, memory
+    // MARK: the agent, memory
 
     private static func agentTask(_ kind: String, _ reading: Reading, _ words: String) -> [FieldRequest] {
         let site = reading.host.map(Address.siteName)
@@ -628,69 +463,29 @@ enum FieldActions {
         let (title, button, plan): (String, String, [String])
         switch kind {
         case "pay":
-            if let thread = reading.found.threads.first(where: { $0.id == reading.picks["thread"] }) {
-                fields.append(Field(label: "Invoice", value: thread.subject, source: "mail · " + thread.who))
-            }
             fields.append(Field(label: "Pay", value: "the last button is yours", state: .choose))
             title = "Pay" + (site.map { " on \($0)" } ?? ""); button = "Go to Payment"
             plan = ["Open the invoice's page", "Fill what is known", "Stop on Pay: that one is yours"]
-        case "spend":
-            fields.append(Field(label: "Receipts", value: "\(reading.found.threads.count) found in your mail", source: "mail"))
-            title = "Add up" + (site.map { " \($0)" } ?? "") + " receipts"; button = "Add Up"
-            plan = ["Read the receipts in your mail", "Add them up by month", "Answer with the sum and the list"]
         default:
             fields.append(Field(label: "Prices", value: "will check on the sites", state: .check))
             title = "Compare: " + words; button = "Run Task"
             plan = ["Look on the sites that sell it", "A table of the best", "Book or buy nothing"]
         }
         let note = (reading.host.map { "Do it on \($0). " } ?? "") + "Ask me only to sign in, to pay, or if the words can be read two ways; stop before anything that pays."
-        let invoice = kind == "pay" ? reading.found.threads.first(where: { $0.id == reading.picks["thread"] }) : nil
         return [FieldRequest(title: title, site: site ?? "the web", symbol: "agent.face", tint: .systemPurple, route: .agent,
                              fields: fields, plan: plan, button: button, act: .task(words + "\n\n" + note), taskNote: note)
-            .with(.steps(mail: invoice, steps: plan, yours: kind == "pay" ? plan.count - 1 : nil))]
-    }
-
-    private static func who(_ reading: Reading) -> [FieldRequest] {
-        guard let person = reading.person else { return [] }
-        let latest = reading.found.threads.first
-        var fields = [Field(label: "Mail", value: "\(person.threads) threads · \(person.address)", source: "mail")]
-        if let latest { fields.append(Field(label: "Last", value: "\u{201C}\(latest.subject)\u{201D}, " + ago(latest.at), source: "mail")) }
-        return [FieldRequest(title: person.said, site: "Mail and memory", symbol: "person.crop.circle", tint: .systemGray, route: .ask,
-                             fields: fields, button: "Copy", act: .copy("\(person.said) <\(person.address)>"))
-            .with(.person(person, last: latest))]
+            .with(.steps(steps: plan, yours: kind == "pay" ? plan.count - 1 : nil))]
     }
 
     private static func remember(_ reading: Reading, _ words: String) -> [FieldRequest] {
         guard let fact = RequestReader.saidAfter(words) ?? Optional(words) else { return [] }
-        let page = reading.person.map { "people/" + $0.said.lowercased().replacingOccurrences(of: " ", with: "-") } ?? "MEMORY"
-        return [FieldRequest(title: "Remember: \(fact)", site: reading.person?.said ?? "Memory", symbol: "brain", tint: .systemPurple, route: .opal,
+        let page = "MEMORY"
+        return [FieldRequest(title: "Remember: \(fact)", site: "Memory", symbol: "brain", tint: .systemPurple, route: .opal,
                              fields: [Field(label: "In", value: page, source: "memory")], button: "Remember",
                              act: .perform { browser in
                                  let old = Memory.read(page)
                                  let error = Memory.write(page, text: (old.map { $0 + "\n" } ?? "") + "- " + fact, replacing: old)
                                  browser.toaster.pop(error == nil ? "Remembered" : "Couldn't remember: \(error!)", mark: "brain")
                              }).with(.memory(page: page, line: fact))]
-    }
-}
-
-/// Free times in the next working days, read once and kept a minute.
-@MainActor
-enum FreeSlots {
-    private static var said: (String, Date)?
-    private static var reading = false
-
-    static func text(_ browser: Browser) -> String? {
-        if let said, Date().timeIntervalSince(said.1) < 60 { return said.0 }
-        guard !reading else { return nil }
-        reading = true
-        Task { @MainActor [weak browser] in
-            let now = Date()
-            let busy = await Meetings.shared.busy(from: now, to: now.addingTimeInterval(7 * 86400)) ?? []
-            let slots = MailSlots.suggested(MailSlots.free(busy: busy, from: now), now: now)
-            said = (MailSlots.text(slots, now: now), Date())
-            reading = false
-            if let browser, case .request = browser.query.offers.first?.kind { browser.typed = browser.typed }
-        }
-        return nil
     }
 }

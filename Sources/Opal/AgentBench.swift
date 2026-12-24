@@ -93,8 +93,6 @@ extension Bench {
                 return
             }
         }
-        // While an agent sets up mail, the password it made is hidden from it.
-        let guarded = MailSetup.shared.guarded(verb, session: request["session"] as? String, answer)
         let protectedPages = pages
         // Navigation, showing, answering a dialog and handing the tab to the
         // person must remain available on a protected document: they are how
@@ -102,7 +100,7 @@ extension Bench {
         // separately. On 2026-11-14 a refused handoff left the agent no way
         // to give the person Apple's Identifiers page.
         if protectedPages.isEmpty || Self.escapeVerbs.contains(verb) {
-            handle(self, AgentCall(bench: self, verb: verb, request: request, browser: browser, answer: guarded))
+            handle(self, AgentCall(bench: self, verb: verb, request: request, browser: browser, answer: answer))
             return
         }
         // Resolve once, before yielding to the document guard. A replacement
@@ -111,8 +109,8 @@ extension Bench {
         // check after that load, retaining this turn and the original tab.
         if verb == "snapshot", request["woken"] == nil, let tab = protectedPages.first,
            tab.asleep || (!tab.bench && tab.hollow) {
-            guard admission?.valid ?? true else { guarded(AgentBoundaryRefusal.expired.reply); return }
-            handle(self, AgentCall(bench: self, verb: verb, request: request, browser: browser, answer: guarded,
+            guard admission?.valid ?? true else { answer(AgentBoundaryRefusal.expired.reply); return }
+            handle(self, AgentCall(bench: self, verb: verb, request: request, browser: browser, answer: answer,
                                   admittedTab: tab, admission: admission))
             return
         }
@@ -130,21 +128,21 @@ extension Bench {
                 && ((verb == "snapshot" && target.page != nil)
                     || self.find(["id": target.tab.id.uuidString], in: browser) === target.tab)
         }
-        guard allowed() else { guarded(expired); return }
-        if let waiting = AgentSecrets.nativeQuestionReply(protectedPages) { guarded(waiting); return }
+        guard allowed() else { answer(expired); return }
+        if let waiting = AgentSecrets.nativeQuestionReply(protectedPages) { answer(waiting); return }
         Task { @MainActor in
-            guard allowed() else { guarded(expired); return }
-            guard targets.allSatisfy(valid), verb == "snapshot" || resolvesOriginals() else { guarded(stale); return }
+            guard allowed() else { answer(expired); return }
+            guard targets.allSatisfy(valid), verb == "snapshot" || resolvesOriginals() else { answer(stale); return }
             // Unbuilt pages are made only after their original tab is still
             // current. Retain the exact page that the guard actually inspects.
             let inspected = targets.map { $0.page == nil ? AgentPageTarget($0.tab, page: $0.tab.page) : $0 }
             for target in inspected {
-                guard allowed() else { guarded(expired); return }
-                guard inspected.allSatisfy(valid), verb == "snapshot" || resolvesOriginals(), let page = target.page else { guarded(stale); return }
+                guard allowed() else { answer(expired); return }
+                guard inspected.allSatisfy(valid), verb == "snapshot" || resolvesOriginals(), let page = target.page else { answer(stale); return }
                 let safe = await AgentSecrets.check(page)
-                guard allowed() else { guarded(expired); return }
-                guard inspected.allSatisfy(valid), verb == "snapshot" || resolvesOriginals() else { guarded(stale); return }
-                guard safe else { guarded(["error": AgentSecrets.refusal(for: page)]); return }
+                guard allowed() else { answer(expired); return }
+                guard inspected.allSatisfy(valid), verb == "snapshot" || resolvesOriginals() else { answer(stale); return }
+                guard safe else { answer(["error": AgentSecrets.refusal(for: page)]); return }
             }
             // own() may claim a script-owned tab during dispatch. Capture
             // that admitted claim, then reject later handbacks/reassignments.
@@ -155,22 +153,22 @@ extension Bench {
             }
             let checked: ([String: Any]) -> Void = { out in
                 Task { @MainActor in
-                    guard allowed() else { guarded(expired); return }
-                    guard owned(), currentReply(out) else { guarded(stale); return }
-                    if let waiting = AgentSecrets.nativeQuestionReply(protectedPages) { guarded(waiting); return }
+                    guard allowed() else { answer(expired); return }
+                    guard owned(), currentReply(out) else { answer(stale); return }
+                    if let waiting = AgentSecrets.nativeQuestionReply(protectedPages) { answer(waiting); return }
                     for target in inspected {
                         // Actions may navigate their admitted tab. Check that
                         // resulting document, never a same-UUID replacement.
                         guard !target.tab.gone, let page = target.page, target.tab.builtPage === page,
-                              verb != "snapshot" || target.unchanged() else { guarded(stale); return }
+                              verb != "snapshot" || target.unchanged() else { answer(stale); return }
                         let replyTarget = AgentPageTarget(target.tab, page: page)
                         let safe = await AgentSecrets.check(page)
-                        guard allowed() else { guarded(expired); return }
+                        guard allowed() else { answer(expired); return }
                         guard owned(), currentReply(out), replyTarget.unchanged(),
-                              verb != "snapshot" || target.unchanged() else { guarded(stale); return }
-                        guard safe else { guarded(["error": AgentSecrets.refusal(for: page)]); return }
+                              verb != "snapshot" || target.unchanged() else { answer(stale); return }
+                        guard safe else { answer(["error": AgentSecrets.refusal(for: page)]); return }
                     }
-                    guarded(out)
+                    answer(out)
                 }
             }
             handle(self, AgentCall(bench: self, verb: verb, request: request, browser: browser, answer: checked,
@@ -219,7 +217,7 @@ extension Bench {
     /// Every verb agentCommand knows, by area, each in its own file.
     static let agentHandlers: [String: AgentHandler] = {
         var all: [String: AgentHandler] = [:]
-        for area in [pageVerbs, personVerbs, payVerbs, routinesVerbs, messagesVerbs, mailVerbs, otherMailVerbs, mailSpaceVerbs, hintsVerbs, keptVerbs,
+        for area in [pageVerbs, personVerbs, payVerbs, routinesVerbs, messagesVerbs, hintsVerbs, keptVerbs,
                      boostsVerbs, memoryVerbs, sessionsVerbs, assistantVerbs, artifactVerbs, watchVerbs, madeVerbs, shelfVerbs] {
             all.merge(area) { first, _ in first }
         }
@@ -511,43 +509,6 @@ extension Bench {
     }
 }
 
-/// The keys of the last `seq` (agent-mail-space), what stood as each came,
-/// and the screen a moment after the last.
-@MainActor
-enum MailSeq {
-    static var log: [[String: Any]] = []
-    static var after: [String: Any] = [:]
-
-    static func press(_ keys: [String], at n: Int, gap: Double, aloft waits: Bool, after: Double) {
-        guard let window = Links.window, keys.indices.contains(n), let (flags, name, typed) = Bench.chord(keys[n]) else { return }
-        let desk = MailDesk.shared
-        log.append(["key": keys[n], "aloft": MailMorph.shared.aloft, "open": desk.open?.thread ?? "", "view": "\(desk.screen)"])
-        Bench.send(flags, name, typed, to: window)
-        guard n + 1 < keys.count else {
-            DispatchQueue.main.asyncAfter(deadline: .now() + after) { MainActor.assumeIsolated { MailSeq.settled() } }
-            return
-        }
-        next(keys, at: n + 1, gap: gap, aloft: waits, after: after, until: CACurrentMediaTime() + gap, first: true)
-    }
-
-    /// The next key: `gap` on, or with `aloft` once a flight is up.
-    static func next(_ keys: [String], at n: Int, gap: Double, aloft waits: Bool, after: Double, until: CFTimeInterval, first: Bool = false) {
-        if !first, !waits || MailMorph.shared.aloft || CACurrentMediaTime() >= until {
-            return press(keys, at: n, gap: gap, aloft: waits, after: after)
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + (waits ? 0.005 : gap)) {
-            MainActor.assumeIsolated { MailSeq.next(keys, at: n, gap: gap, aloft: waits, after: after, until: until) }
-        }
-    }
-
-    /// The screen a moment after the last key.
-    static func settled() {
-        let desk = MailDesk.shared
-        after = ["view": "\(desk.screen)", "subject": desk.open?.subject ?? "", "drafting": desk.draft != nil,
-                 "aloft": MailMorph.shared.aloft, "hidden": Array(desk.flying)]
-    }
-}
-
 /// What `agent-row-watch` sees: each turn of the main run loop, as it goes
 /// to wait, which is when the column is drawn, the agents' tabs that belong
 /// in a folder (their task has two, or is a task asked in words) yet have no
@@ -591,7 +552,7 @@ enum RowWatch {
 
 extension Bench {
     /// Why a task may not send something in the person's name: only a chat
-    /// they are in sends (mail_send, send_message), never a subagent or a
+    /// they are in sends (send_message), never a subagent or a
     /// task nobody watches, whatever the asking mode. Nil when it may.
     static func sendRefusal(_ asker: Agents.Session?, what: String) -> String? {
         guard let asker else { return "no task to send for" }

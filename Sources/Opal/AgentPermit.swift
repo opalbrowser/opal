@@ -65,23 +65,6 @@ struct AgentPermit: Equatable {
         case messages
         /// To send this text through Messages to someone: the text is the draft.
         case sendMessage(to: String)
-        /// To send this mail from opal's mail page (mail_send): whom, in
-        /// words, and what the yes is for (MailAgent.Outgoing.key); its
-        /// words are the draft, its addresses and subject the detail.
-        case sendMail(to: String, mail: String)
-        /// To send these mails together (mail_send's mails): how many, and
-        /// what the one yes is for (every mail's key); the draft lists each
-        /// one's addresses and words.
-        case sendMails(count: Int, mail: String)
-        /// To search and read the person's mail beyond what they gave the
-        /// chat, once a chat (Bench.mailAsks); the detail says what it looks for.
-        case mailRead
-        /// To change mail this way for the rest of the chat: its word
-        /// ("Archive") and mail_act's act or the label change it is for.
-        case mailChange(label: String, act: String)
-        /// To go to a site the person has never been to, in a chat that read
-        /// their mail (Bench.mailLeaves): prompt injection's way out.
-        case mailSite(host: String)
         /// To fill a kept address into this site's form (Autofill).
         case address(host: String)
         /// A native effect bound to one journalled operation, approved in Opal.
@@ -107,17 +90,12 @@ struct AgentPermit: Equatable {
     /// A payment however it is labeled: the press sends a form that takes
     /// a card, Continue or Next included.
     var pays = false
-    /// Asked of another app's agent, whose yes to reading mail covers its
-    /// whole session, every connection of it (Agents.mailGrants): the yes
-    /// says so.
-    var forSession = false
 
     // Arrival is presentation metadata. Cause matching deliberately rebuilds
     // a permit, so its fresh clock value must not create a different question.
     static func == (left: AgentPermit, right: AgentPermit) -> Bool {
         left.kind == right.kind && left.session == right.session && left.detail == right.detail
             && left.draft == right.draft && left.amount == right.amount && left.pays == right.pays
-            && left.forSession == right.forSession
     }
 
     /// The press a rule can be kept for, Always here or Never here: not a
@@ -143,11 +121,6 @@ struct AgentPermit: Equatable {
         case .unlockManager(let provider): return "Unlock \(PasswordManagers.name(provider))?"
         case .messages: return "Read the code from Messages?"
         case .sendMessage(let to): return "Send to \(to)?"
-        case .sendMail(let to, _): return "Send this mail to \(to)?"
-        case .sendMails(let count, _): return "Send these \(count) mails?"
-        case .mailRead: return "Search your mail?"
-        case .mailChange(_, let act): return Bench.changeWords(act).question
-        case .mailSite(let host): return "Go to \(host)?"
         case .address(let host): return "Fill your address on \(host)?"
         case .native(let label, _): return "\(label)?"
         case .saveSkill(let name, _): return "Save the skill \(name)?"
@@ -166,8 +139,8 @@ struct AgentPermit: Equatable {
     /// Return that was meant for the page.
     var weighty: Bool {
         switch kind {
-        case .computer, .press, .upload, .messages, .sendMessage, .sendMail, .sendMails, .native, .saveSkill: return true
-        case .use, .signIn, .unlockManager, .address, .folder, .mailRead, .mailChange, .mailSite: return false
+        case .computer, .press, .upload, .messages, .sendMessage, .native, .saveSkill: return true
+        case .use, .signIn, .unlockManager, .address, .folder: return false
         }
     }
 
@@ -182,11 +155,7 @@ struct AgentPermit: Equatable {
             return users.prefix(3).map { Answer(title: $0, user: $0) }
         case .unlockManager: return [Answer(title: "Unlock")]
         case .messages: return [Answer(title: "Read")]
-        case .sendMessage, .sendMail: return [Answer(title: "Send")]
-        case .sendMails: return [Answer(title: "Send All")]
-        case .mailRead: return [Answer(title: forSession ? "Allow for This Session" : "Search")]
-        case .mailChange(let label, _): return [Answer(title: label)]
-        case .mailSite: return [Answer(title: "Go")]
+        case .sendMessage: return [Answer(title: "Send")]
         case .address: return [Answer(title: "Fill")]
         case .native(let label, _): return [Answer(title: label)]
         case .saveSkill: return [Answer(title: "Save")]
@@ -210,11 +179,6 @@ struct AgentPermit: Equatable {
         case .unlockManager(let provider): return "unlock:" + provider
         case .messages: return "messages"
         case .sendMessage(let to): return "imessage:" + to
-        case .sendMail(_, let mail): return "mail:" + mail
-        case .sendMails(_, let mail): return "mails:" + mail
-        case .mailRead: return "mail.read"
-        case .mailChange(_, let act): return "mail.change:" + act
-        case .mailSite(let host): return "mail.site:" + host
         case .address(let host): return "address:" + host
         case .native(_, let operation): return "native:" + operation
         case .saveSkill(_, let key): return key
@@ -224,19 +188,6 @@ struct AgentPermit: Equatable {
 }
 
 extension Agents {
-    /// The person approves this exact mail once, in every mode: Bypass too,
-    /// since a sent mail can't come back (docs/casa.md, Consent). The
-    /// caller checks the task and mail access before reaching here.
-    func sendMail(_ out: MailAgent.Outgoing, in tab: Tab, session: String, mode: AgentAsking, hold: TimeInterval? = nil) async -> [String: Any] {
-        await queueMail([out], session: session, hold: hold)
-    }
-
-    /// An explicit batch shares one decision, and each outgoing operation
-    /// still has one owner. A one-item batch has the single-mail card.
-    func sendMails(_ outs: [MailAgent.Outgoing], in tab: Tab, session: String, hold: TimeInterval? = nil) async -> [String: Any] {
-        await queueMail(outs, session: session, hold: hold)
-    }
-
     /// Where a task asks for its yes: its own latest tab; else the tab of
     /// yours its question, its last answer or its send is on, so the call
     /// that comes again finds the answer whatever is in front by then;
@@ -367,7 +318,7 @@ extension Agents {
         }
     }
 
-    /// A question for the whole chat (AgentPermit.Place.chat), its mail:
+    /// A question for the whole chat (AgentPermit.Place.chat):
     /// kept on the chat and said by the Mac's notification, with its
     /// buttons, Opal in front or not; in the chat's field too while the
     /// column shows it. No tab of yours wears it, its face, a mark or the
@@ -375,7 +326,7 @@ extension Agents {
     /// comes again after a yes finds the chat allowed and goes on.
     func askChat(_ permit: AgentPermit, root: Session, browser: Browser?, answer: ([String: Any]) -> Void) -> Bool {
         if root.declined.remove(permit.key) != nil {
-            answer(["error": Bench.declinedWords(permit.kind)])
+            answer(["error": "the person said not now to that change: don't make it another way; say in your answer what you would change"])
             return true
         }
         let waits: [String: Any] = ["error": "this waits for the person's yes; asking them now", "asking": true, "chat": root.id]
@@ -384,7 +335,7 @@ extension Agents {
         // Nobody there to say yes (`--no-person`, opal's quiet work): no,
         // at once, as if said, rather than a question on no screen.
         if Headless.nobody || root.unattended || session(permit.session)?.unattended == true {
-            answer(["error": Bench.declinedWords(permit.kind)])
+            answer(["error": "the person said not now to that change: don't make it another way; say in your answer what you would change"])
             return true
         }
         root.permit = permit
@@ -414,14 +365,7 @@ extension Agents {
     /// it, so a late button on one already answered does nothing.
     func answer(chat id: String, yes: Bool, key: String? = nil) {
         guard let root = session(id), let permit = root.permit, key == nil || key == permit.key else { return }
-        if yes {
-            switch permit.kind {
-            case .mailRead: grantMail(root)
-            case .mailChange(_, let act): root.mailChanges.insert(act)
-            case .mailSite(let host): root.mailSites.insert(host)
-            default: break
-            }
-        } else {
+        if !yes {
             root.declined.insert(permit.key)
         }
         AssistantApprovals.shared.settled(chat: root.id, permit, yes: yes)
@@ -458,7 +402,6 @@ extension Agents {
     /// A task over: its face leaves your tabs, and what it was allowed there
     /// goes with it.
     func leave(_ session: Session) {
-        forgetMailCaller(session.id)
         AssistantApprovals.shared.left(session: session.id)
         Payments.shared.left(session: session.id)
         if let root = self.session(root(of: session.id)), root !== session, root.permit?.session == session.id {
@@ -515,7 +458,7 @@ extension AgentPermit {
     var sends: Bool {
         switch kind {
         case .press: return !pays && amount.isEmpty
-        case .upload, .sendMessage, .sendMail, .sendMails: return true
+        case .upload, .sendMessage: return true
         default: return false
         }
     }
@@ -552,12 +495,12 @@ extension Agents {
         }
     }
 
-    /// The yes taken by the call it was for. A mail or a message says how
+    /// The yes taken by the call it was for. A message says how
     /// it went itself (sent); anything else has gone with the press.
     func consumed(_ tab: Tab) {
         guard let sending = tab.sending, sending.failure == nil else { return }
         switch sending.permit.kind {
-        case .sendMail, .sendMails, .sendMessage: return
+        case .sendMessage: return
         default: sent(tab, trouble: nil)
         }
     }
@@ -603,7 +546,7 @@ extension Agents {
 extension AgentPermit {
     /// Where a question is asked, by what it gives (docs/chat-asks.md).
     enum Place: Equatable {
-        /// For the whole chat, its mail: in the Mac's notification, with
+        /// For the whole chat: in the Mac's notification, with
         /// its buttons, and in the chat's field while the column shows it.
         /// No tab of yours is touched.
         case chat
@@ -618,9 +561,8 @@ extension AgentPermit {
 
     var place: Place {
         switch kind {
-        case .mailRead, .mailChange, .mailSite: return .chat
         case .press: return pays || !amount.isEmpty ? .send : .page
-        case .sendMail, .sendMails, .sendMessage, .messages, .saveSkill: return .send
+        case .sendMessage, .messages, .saveSkill: return .send
         case .computer, .folder, .native: return .mac
         case .use, .upload, .signIn, .address, .unlockManager: return .page
         }

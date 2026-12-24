@@ -42,7 +42,6 @@ final class NativeControl {
     /// The ⌘Z step each tabs.close left in its window, taken out once undone.
     private var closeSteps: [String: UUID] = [:]
     private var nestWatches: [UUID: [AnyCancellable]] = [:]
-    private var mailOwners: [String: UUID] = [:]
     /// The folder a live.add or live.follow_repo made or found, by operation.
     private var liveMade: [String: UUID] = [:]
     private var zoomWatch: AnyCancellable?
@@ -65,13 +64,11 @@ final class NativeControl {
     /// Refresh from the saved model and distribute native edits to open windows.
     private func synchronizeApplication(_ browser: Browser) {
         let fonts = PageFonts.read()
-        let mail = MailExperiment.enabled()
         for target in BrowserWindows.shared.browsers + [browser] {
             for setting in NativeSetting.all where setting.scope == "application" {
                 if let saved = setting.saved, setting.read(target.prefs) != saved { try? setting.write(target.prefs, saved) }
             }
             if target.prefs.pageFonts != fonts { target.prefs.pageFonts = fonts }
-            if target.prefs.usesMail != mail { target.prefs.usesMail = mail }
         }
     }
 
@@ -159,7 +156,6 @@ final class NativeControl {
             watches.append(browser.prefs.changes(\.backdropColors).dropFirst().sink { [weak self, weak browser] _ in
                 if let browser { self?.changes.changed("space:" + browser.spaceID.uuidString) }
             })
-            watches.append(browser.prefs.changes(\.usesMail).dropFirst().sink { [weak self] _ in self?.changes.changed("mail-enabled") })
             watches.append(browser.changes(\.spaceID).dropFirst().sink { [weak self] _ in self?.changes.changed("active-space") })
             var layout = browser.tabs.filter { !$0.shy && !$0.bench }.map(\.id)
             let layoutResource = "layout:" + windowID(browser)
@@ -301,8 +297,8 @@ final class NativeControl {
     }
 
     private func switchSpace(_ id: String, browser: Browser) throws {
-        let destination = id == Space.mailID.uuidString ? Space.mail : try space(id, browser: browser)
-        guard destination.id == browser.spaceID || browser.prefs.usesSpaces || browser.inMail || destination.id == Space.mailID else {
+        let destination = try space(id, browser: browser)
+        guard destination.id == browser.spaceID || browser.prefs.usesSpaces else {
             throw NativeFailure("spaces_disabled", "Turn on Spaces before switching to another space")
         }
         browser.switchSpace(to: destination.id)
@@ -324,9 +320,6 @@ final class NativeControl {
     private func pinState(_ tab: Tab, browser: Browser) throws -> NativeValue {
         guard browser.tabs.contains(where: { $0 === tab }), !tab.bench else {
             throw NativeFailure("invalid_arguments", "Pin a user tab in the current space")
-        }
-        guard !MailPage.isMail(tab.pending ?? tab.address) else {
-            throw NativeFailure("unsupported", "Use Mail's own Pin or Unpin control; it also changes Mail's door")
         }
         guard browser.partner(of: tab)?.shy != true else { throw NativeFailure("conflict", "This split cannot be changed safely") }
         let order = NativeValue.array(browser.tabs.map { .string($0.id.uuidString) }).fingerprint
@@ -430,17 +423,10 @@ final class NativeControl {
             let host = try darkHost(arguments["site"])
             return ("site-dark:" + host, .string(DarkPages.choice(host) ?? ""))
         case "site.keep_awake": return ("awake-sites", .array(AwakeSites.shared.sites.map(NativeValue.string)))
-        case "mail.set_enabled": return ("mail-enabled", .bool(browser.prefs.usesMail))
-        case "mail.set_notify": return ("mail-notify:" + target, .string(MailNotify.shared.mode(try mailAccount(target)).rawValue))
-        case "mail.set_read_statuses":
-            guard let store = MailCenter.shared.engines[try mailAccount(target)]?.store else { throw NativeFailure("not_found", "This account's mail isn't open yet") }
-            return ("mail-reads:" + target, .bool(MailReads.on(store)))
         case "live.add", "live.follow_repo": return ("live-folders:" + windowID(browser), liveList(browser))
         case "live.set", "live.update", "live.stop":
             let nest = try liveNest(target, browser: browser)
             return ("live:" + nest.id.uuidString, liveState(nest))
-        case "mail.connect", "mail.reconnect", "mail.disconnect":
-            return ("mail:" + target, .object(["accounts": .array(MailCenter.shared.accounts.sorted().map(NativeValue.string)), "connecting": .bool(MailCenter.shared.connecting)]))
         default: throw NativeFailure("unsupported", "This action is not supported by this build")
         }
     }
@@ -489,19 +475,10 @@ final class NativeControl {
                     "authStoreId": space.ownSignIns ? Spaces.signIn(of: space.id).uuidString : Space.firstID.uuidString,
                     "separateSignIns": space.ownSignIns, "showsSharedPins": browser.showsShared(space.id), "appearance": state.any, "resourceVersion": changes.version("space:" + space.id.uuidString, state)]
         }
-        let accounts = MailCenter.shared.accounts.map { account -> [String: Any] in
-            let status = MailCenter.shared.status[account]
-            return ["id": account, "provider": "gmail", "connected": true, "signedOut": status?.signedOut ?? false,
-                    "lastSynced": status?.synced?.ISO8601Format() ?? "", "trouble": status?.trouble ?? "",
-                    "calendarGranted": Store.settings.bool(forKey: "mail.calendar." + account),
-                    "notify": MailNotify.shared.mode(account).rawValue,
-                    "readStatuses": MailCenter.shared.engines[account].map { MailReads.on($0.store) } ?? false]
-        }
         var out: [String: Any] = ["catalogVersion": NativeActions.version, "appVersion": Guide.version,
                                   "windowId": windowID(browser),
                                   "build": Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "dev", "canWrite": Self.writable(session),
-                                  "settings": settings, "spaces": spaces, "mailAccounts": accounts,
-                                  "mailEnabled": browser.prefs.usesMail, "mailConfigured": MailClient.configured != nil,
+                                  "settings": settings, "spaces": spaces,
                                   "sync": ["on": SyncCenter.shared.on, "devices": SyncCenter.shared.devices.map(\.name),
                                            "note": "The devices tool lists each device's open tabs; history with device reads what was opened there"] as [String: Any],
                                   "tabs": visible.dropFirst(offset).prefix(limit).map(metadata), "hasMoreTabs": visible.count > offset + limit,
@@ -517,7 +494,7 @@ final class NativeControl {
         out["selectionCount"] = selection.count
         out["hasMoreSelectedTabs"] = selection.count > 50
         out["permissions"] = ["asking": browser.prefs.agentsAsking.rawValue, "nativeWrite": Self.writable(session),
-                              "userConfirmation": ["space.delete", "mail.disconnect", "mail.connect", "mail.reconnect", "mail.set_read_statuses"],
+                              "userConfirmation": ["space.delete"],
                               "macAccessRequired": false, "policyChangesAllowed": false] as [String: Any]
         out["unresolvedOperations"] = changes.receipts.filter { $0.status == "unknown_outcome" }.suffix(10).map {
             ["action": $0.action, "target": $0.target, "status": $0.status, "message": "Read actual state before attempting this effect again"]
@@ -531,7 +508,7 @@ final class NativeControl {
                                   ["id": $0.id, "title": $0.title, "brings": LiveFoldersSettings.what($0.id), "lists": $0.lists.map { ["id": $0.id, "title": $0.title] }]
                               },
                               "note": "Folders update with their space's sign-ins while that space is open. Change one of another space after space.switch."] as [String: Any]
-        out["surface"] = SettingsWindow.shared.window?.isVisible == true ? "settings" : browser.inMail ? "mail" : "website"
+        out["surface"] = SettingsWindow.shared.window?.isVisible == true ? "settings" : "website"
         if SettingsWindow.shared.window?.isVisible == true { out["settingsPage"] = SettingsWindow.shared.front.rawValue }
         out["taskTargets"] = ["tabId": session.nativeOriginTab?.uuidString ?? "", "spaceId": session.nativeOriginSpace?.uuidString ?? "", "undoChangeId": session.nativeUndoChange ?? ""]
         out["activeSpaceVersion"] = changes.version("active-space", .string(browser.spaceID.uuidString))
@@ -600,25 +577,8 @@ final class NativeControl {
         if let previous = try changes.existing(session: session.id, request: requestID, fingerprint: fingerprint) {
             return previous.result?.any as? [String: Any] ?? ["status": previous.status, "operationId": previous.id]
         }
-        if action == "space.switch", target != Space.mailID.uuidString { _ = try space(target, browser: browser) }
+        if action == "space.switch" { _ = try space(target, browser: browser) }
         if action == "tabs.move_to_folder" || action == "folder.ungroup" { _ = try folder(target, browser: browser) }
-        if action == "mail.reconnect" || action == "mail.disconnect" {
-            guard MailCenter.shared.accounts.contains(target) else { throw NativeFailure("not_found", "No such mail account") }
-        }
-        if action == "mail.connect" || action == "mail.reconnect" {
-            let email = string(arguments["email"]) ?? (target == "app" ? nil : target)
-            let alreadyConnected = email.map {
-                MailCenter.shared.accounts.contains($0.lowercased())
-                    && MailCenter.shared.status[$0.lowercased()]?.signedOut != true && action != "mail.reconnect"
-            } ?? false
-            if !alreadyConnected, let problem = MailCenter.shared.gmailConnectionProblem(expectedAccount: email) {
-                throw NativeFailure("connection_unavailable", problem)
-            }
-            guard MailClient.configured != nil else { throw NativeFailure("not_configured", "This build has no Google client for Mail") }
-            if let email = string(arguments["email"]) {
-                guard MailDesk.address(email) else { throw NativeFailure("invalid_arguments", "Give the Gmail account's email address") }
-            }
-        }
         let (resource, before) = try snapshot(action: action, target: target, arguments: arguments, browser: browser)
         let version = changes.version(resource, before)
         if let expected = request["expectedVersion"] as? String, expected != version { throw NativeFailure("conflict", "The target changed. Read its current state before trying again") }
@@ -631,7 +591,6 @@ final class NativeControl {
                 let now = try snapshot(action: action, target: target, arguments: arguments, browser: browser)
                 guard changes.version(resource, now.1) == version else { throw NativeFailure("conflict", "The target changed while waiting. Request the action again with its current state") }
                 try ensureIdle(action, target: target, arguments: arguments, browser: browser, operation: receipt.id)
-                if action == "mail.connect" || action == "mail.reconnect" { try connect(receipt, arguments: arguments, browser: browser, session: session); return }
                 try mutate(action, target: target, arguments: arguments, browser: browser, operation: receipt.id)
                 synchronizeApplication(browser)
                 observe(browser)
@@ -654,7 +613,6 @@ final class NativeControl {
                         + (closing.rested.isEmpty ? "" : "Put \(Self.tabCount(closing.rested.count)) pinned or kept to sleep; they stay in the sidebar, as ⌘W leaves them. ")
                         + "Answer in plain words, like “Closed 9 YouTube tabs.”, with no list of them and no mention of Undo: Opal's corner notice carries it."
                 }
-                if action == "mail.disconnect" { result["remoteRevocation"] = "requested_unverified"; result["message"] = "The account was removed from Opal. Google's access revocation was requested separately." }
                 try changes.update(receipt.id, status: "verified", result: result, after: after, version: undoable ? changes.version(resource, after) : nil)
                 if action == "tabs.close" {
                     // Pins and kept tabs put down, as ⌘W puts them, say
@@ -715,8 +673,7 @@ final class NativeControl {
 
     private func needsConfirmation(_ action: String, target: String, arguments: [String: NativeValue], browser: Browser, session: Agents.Session) throws -> Bool {
         try ensureIdle(action, target: target, arguments: arguments, browser: browser)
-        if ["space.delete", "mail.disconnect", "mail.connect", "mail.reconnect"].contains(action) { return true }
-        if action == "mail.set_read_statuses" { return boolean(arguments["value"]) == true }
+        if action == "space.delete" { return true }
         if action == "tabs.move" {
             let destination = try space(target, browser: browser)
             if destination.id == browser.spaceID { return false }
@@ -765,9 +722,6 @@ final class NativeControl {
     private func confirmationLabel(_ action: String, arguments: [String: NativeValue]) -> String {
         switch action {
         case "space.delete": return "Delete space"
-        case "mail.disconnect": return "Disconnect Gmail"
-        case "mail.connect": return "Connect Gmail"
-        case "mail.reconnect": return "Reconnect Gmail"
         case "tabs.move": return "Move tabs"
         case "tabs.reorder": return "Reorder tabs"
         case "tabs.close": return "Close " + Self.tabCount(strings(arguments["tabs"]).count)
@@ -781,17 +735,11 @@ final class NativeControl {
         case "live.add": return "Add live folder"
         case "live.follow_repo": return "Follow repository"
         case "live.stop": return "Stop updating folder"
-        case "mail.set_read_statuses": return "Turn on read statuses"
         default: return "Apply change"
         }
     }
 
     private func confirmationDetail(_ action: String, target: String, arguments: [String: NativeValue], browser: Browser) -> String {
-        if action == "mail.disconnect" { return "Disconnect \(target), request revocation of Opal's Google access and remove its local mail and draft files. Calendar may also require sign-in again. Mail at Gmail stays." }
-        if action == "mail.connect" || action == "mail.reconnect" {
-            return "Connect \(string(arguments["email"]) ?? (target == "app" ? "a Gmail account" : target)). Choose the account and grant access yourself in the sign-in window."
-                + (MailClient.underReview ? " Google may warn that Opal Mail has not been verified." : "")
-        }
         if action == "space.delete", let space = try? space(target, browser: browser) { return "Delete \(space.name), its tabs and any separate sign-ins. This cannot be undone." }
         if action == "tabs.move", let destination = try? space(target, browser: browser) {
             let what = string(arguments["folder"]).flatMap { id in try? folder(id, browser: browser) }.map { "the folder “\($0.name)” and its tabs" }
@@ -802,7 +750,6 @@ final class NativeControl {
         if action == "live.add", let source = string(arguments["source"]).flatMap(LiveSource.of) {
             return "Add a live folder of \(source.title) in “\(browser.space.name)”. It reads the site with this space's sign-ins."
         }
-        if action == "mail.set_read_statuses" { return "Put a tiny picture in mail sent from \(target), so Opal can tell when it was opened. Some mail apps send such mail to spam." }
         if action == "live.follow_repo" { return "Follow \(LiveFolders.repo(string(arguments["repository"]) ?? "") ?? "the repository")'s open pull requests in a live folder of its own." }
         if action == "live.stop", let nest = try? liveNest(target, browser: browser) {
             return "Stop updating “\(nest.name)”. Its tabs stay in \(browser.space.name), as a plain folder."
@@ -1036,17 +983,6 @@ final class NativeControl {
             if let value = string(arguments["sans"]) { fonts.sans = value }
             if let value = string(arguments["fixed"]) { fonts.fixed = value }
             if fonts != browser.prefs.pageFonts { browser.prefs.pageFonts = fonts }
-        case "mail.set_enabled":
-            let enabled = boolean(arguments["value"]) ?? false
-            if browser.prefs.usesMail != enabled { browser.prefs.usesMail = enabled }
-        case "mail.set_notify":
-            guard let raw = string(arguments["value"]), let mode = MailNotify.Mode(rawValue: raw) else { throw NativeFailure("invalid_arguments", "off, needs or inbox") }
-            let account = try mailAccount(target)
-            if MailNotify.shared.mode(account) != mode { MailNotify.shared.setMode(mode, for: account) }
-        case "mail.set_read_statuses":
-            guard let store = MailCenter.shared.engines[try mailAccount(target)]?.store else { throw NativeFailure("not_found", "This account's mail isn't open yet") }
-            let on = boolean(arguments["value"]) ?? false
-            if MailReads.on(store) != on { MailReads.set(on, in: store) }
         case "live.add":
             guard let id = string(arguments["source"]), NativeActions.liveSources.contains(id) else { throw NativeFailure("invalid_arguments", "Choose a listed source") }
             var host: String? = nil
@@ -1106,9 +1042,6 @@ final class NativeControl {
             if nest.live?.source == "routine", let id = nest.live?.host { Routines.shared.stopKeeping(id) }
             LiveFolders.shared.stop(nest, in: browser)
             guard nest.live == nil else { throw NativeFailure("verification_failed", "The folder still updates") }
-        case "mail.disconnect":
-            MailCenter.shared.disconnect(target)
-            guard !MailCenter.shared.accounts.contains(target) else { throw NativeFailure("verification_failed", "Gmail could not be disconnected") }
         default: throw NativeFailure("unsupported", "This action is not supported")
         }
     }
@@ -1118,14 +1051,6 @@ final class NativeControl {
     private func remember(_ operation: String, tabs: [Tab], folders: [Nest]) {
         groups[operation] = Dictionary(tabs.map { ($0.id, ($0.kept, $0.nest)) }, uniquingKeysWith: { a, _ in a })
         if !folders.isEmpty { folderParents[operation] = folders.map { ($0, $0.parent) } }
-    }
-
-    /// A connected mail account by its address.
-    private func mailAccount(_ id: String) throws -> String {
-        guard let account = MailCenter.shared.accounts.first(where: { $0.caseInsensitiveCompare(id) == .orderedSame }) else {
-            throw NativeFailure("not_found", "No such mail account")
-        }
-        return account
     }
 
     /// The corner Undo of the tabs this task closed last, while it still has
@@ -1149,13 +1074,12 @@ final class NativeControl {
 
     /// Why a tab may not be closed for the user, nil when it may: their
     /// tabs of the space on screen, a pinned or kept one only when they
-    /// named it (`pinned`), never an agent's, mail's pin, a pin of every
+    /// named it (`pinned`), never an agent's, a pin of every
     /// space, a live folder's or one with no page to bring back.
     static func closeRefusal(_ tab: Tab, pinned: Bool, in browser: Browser) -> String? {
         let name = "“\(tab.label)”"
         if !browser.tabs.contains(where: { $0 === tab }) { return "\(name) is in another space; show it with space.switch first" }
         if tab.bench || Agents.shared.sealed(tab) { return "\(name) is an agent's tab; close your own with close" }
-        if MailPage.isMail(tab.pending ?? tab.address) { return "\(name) is Mail's pin; the user takes it away with Unpin" }
         if tab.everywhere != nil { return "\(name) is pinned in every space; the user unpins it there" }
         if tab.nest?.live != nil { return "\(name) is in a live folder, which brings it back; stop the folder with live.stop" }
         if tab.address == nil { return "\(name) has no page to bring back" }
@@ -1361,7 +1285,6 @@ final class NativeControl {
                 if folders { browser.writeSession(now: true) }
             case "pages.set_fonts":
                 browser.prefs.pageFonts = try JSONDecoder().decode(PageFonts.self, from: JSONSerialization.data(withJSONObject: receipt.before.any))
-            case "mail.set_enabled": browser.prefs.usesMail = boolean(receipt.before) ?? false
             case "site.set_engine":
                 let host = String(receipt.resource.dropFirst("site-engine:".count))
                 switch string(receipt.before) {
@@ -1382,10 +1305,6 @@ final class NativeControl {
                     return LinkRoute(site: site, space: space, opensInMain: boolean(rule["skipSmallWindow"]) == true ? true : nil)
                 }
                 LinkRoutes.shared.restore(rules, defaultSpace: string(state["defaultSpace"]).flatMap(Self.routeID))
-            case "mail.set_notify":
-                if let raw = string(receipt.before), let mode = MailNotify.Mode(rawValue: raw) { MailNotify.shared.setMode(mode, for: try mailAccount(receipt.target)) }
-            case "mail.set_read_statuses":
-                if let store = MailCenter.shared.engines[try mailAccount(receipt.target)]?.store { MailReads.set(boolean(receipt.before) ?? false, in: store) }
             case "live.set":
                 guard case .object(let state) = receipt.before else { throw NativeFailure("failed", "The previous folder is unavailable") }
                 let nest = try liveNest(receipt.target, browser: browser)
@@ -1407,38 +1326,9 @@ final class NativeControl {
         return result
     }
 
-    private func connect(_ receipt: NativeChanges.Receipt, arguments: [String: NativeValue], browser: Browser, session: Agents.Session) throws {
-        let email = string(arguments["email"]) ?? (receipt.target == "app" ? nil : receipt.target)
-        if let email, MailCenter.shared.accounts.contains(email.lowercased()), MailCenter.shared.status[email.lowercased()]?.signedOut != true, receipt.action != "mail.reconnect" {
-            try changes.update(receipt.id, status: "verified", result: ["status": "verified", "operationId": receipt.id, "account": email.lowercased(), "alreadyConnected": true]); return
-        }
-        if let problem = MailCenter.shared.gmailConnectionProblem(expectedAccount: email) {
-            throw NativeFailure("connection_unavailable", problem)
-        }
-        guard MailClient.configured != nil else { throw NativeFailure("not_configured", "This build has no Google client for Mail") }
-        guard !MailCenter.shared.connecting else { throw NativeFailure("busy", "Another Gmail connection is already in progress") }
-        let attempt = UUID()
-        mailOwners[receipt.id] = attempt
-        try changes.update(receipt.id, status: "running", result: ["status": "running", "operationId": receipt.id, "step": "waiting_for_user", "message": "Choose your Google account and grant access in the sign-in window"])
-        browser.prefs.usesMail = true
-        MailCenter.shared.connect(in: browser, hint: email, outside: true, expectedAccount: email, attempt: attempt,
-                                  authorized: { [weak self] in Self.writable(session) && self?.mailOwners[receipt.id] == attempt }) { [weak self] result in
-            guard let self, mailOwners.removeValue(forKey: receipt.id) == attempt,
-                  changes.receipt(receipt.id, session: receipt.session)?.status != "cancelled" else { return }
-            switch result {
-            case .success(let account):
-                try? changes.update(receipt.id, status: "verified", result: ["status": "verified", "operationId": receipt.id,
-                    "account": account, "connected": true, "syncing": MailCenter.shared.status[account]?.synced == nil,
-                    "message": "Gmail is connected. Mail may still be downloading."])
-            case .failure: finishFailure(receipt, NativeFailure("connection_failed", "Gmail was not connected. The account or granted access may differ from the request"))
-            }
-        }
-    }
-
     private func cancel(_ receipt: NativeChanges.Receipt, browser: Browser) {
         guard ["prepared", "running", "needs_user"].contains(receipt.status) else { return }
         pending.removeValue(forKey: receipt.id)
-        if let attempt = mailOwners.removeValue(forKey: receipt.id) { MailCenter.shared.cancelConnect(in: browser, attempt: attempt) }
         for tab in (BrowserWindows.shared.browsers + [browser]).flatMap(\.tabs) {
             if case .native(_, let id) = tab.permit?.kind, id == receipt.id { Agents.shared.answer(tab, yes: false) }
         }

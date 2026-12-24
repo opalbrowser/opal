@@ -12,7 +12,7 @@ struct DarkPagesSettings: View {
     @State private var moving = 0
 
     var body: some View {
-        SettingsRow("Dark pages", detail: "Use dark mode on sites without a dark theme.") {
+        SettingsRow("Dark pages") {
             HStack(spacing: 8) {
                 DropMenu("Dark pages", options: DarkMode.allCases.map { (title: $0.title, value: $0) }, selection: $prefs.darkPages)
                     .fixedSize()

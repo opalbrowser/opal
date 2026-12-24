@@ -16,7 +16,6 @@ final class ChatFieldSurfacesTests: XCTestCase {
     }
 
     func testOnlyWhatSendsSaysSending() {
-        XCTAssertTrue(AgentPermit(kind: .sendMail(to: "Anna", mail: "m"), session: "s", detail: "").sends)
         XCTAssertTrue(AgentPermit(kind: .sendMessage(to: "Anna"), session: "s", detail: "").sends)
         XCTAssertTrue(AgentPermit(kind: .press(label: "Send", ref: "e1"), session: "s", detail: "").sends)
         // A payment has its own sheet; a sign-in or a tab's use sends nothing.

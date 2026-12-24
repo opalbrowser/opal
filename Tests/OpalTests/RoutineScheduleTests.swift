@@ -42,10 +42,9 @@ struct RoutineScheduleTests {
         #expect(Routines.schedule("every 2h") == .every(7200))
         #expect(Routines.schedule("every 30m") == .every(1800))
         #expect(Routines.schedule("on open") == .opens)
-        #expect(Routines.schedule("on mail receipts") == .mail("receipts"))
         // And what didn't read still doesn't.
         for words in ["daily", "weekdays", "every 10m", "every 2", "whenever", "mon 9", "9:00", "daily 25:00", "daily 9:60",
-                      "every morning", "on mail", "mon,xyz 9:00", "daily 9:00 extra"] {
+                      "every morning", "on mail", "on mail receipts", "mon,xyz 9:00", "daily 9:00 extra"] {
             #expect(Routines.schedule(words) == nil, "\(words)")
         }
         // Routines kept before read and are said as they were.

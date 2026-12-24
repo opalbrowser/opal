@@ -40,8 +40,8 @@ final class SiteControlsState: ObservableObject {
 extension Browser {
     /// Developer Mode adds its workbench band without taking away the
     /// column's search plate. The explicit address bar and Split View
-    /// still put the address over the page; Mail has its own column.
-    var sidePlated: Bool { (windowPurpose == .privateOnly || !prefs.addressBar) && !splitShown && !inMail }
+    /// still put the address over the page.
+    var sidePlated: Bool { (windowPurpose == .privateOnly || !prefs.addressBar) && !splitShown }
 
     /// The same choice for an incoming space, before it is selected.
     /// Its pins, rows and pictured plate must reserve the same room.
@@ -1457,8 +1457,8 @@ struct SidePlate: View {
     }
 }
 
-/// The plate as a space's page draws it while the spaces slide to or from
-/// Mail (PagedSpace): the address on its ground, as SidePlate stands with
+/// The plate as a space's page draws it while the spaces slide
+/// (PagedSpace): the address on its ground, as SidePlate stands with
 /// the pointer away, no doors. Only looked at.
 struct StillPlate: View {
     let tab: Tab?

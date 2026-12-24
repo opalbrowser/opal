@@ -1102,15 +1102,6 @@ final class SelectionCommands: ObservableObject {
                 parts.append("Pages from their history that the words find; use them only if the question is about something they read:\n\(found)")
             }
         }
-        // Spending, subscriptions, an order: what the receipts in their mail
-        // say, only while they let agents read their mail (Purchases).
-        if Purchases.asks(words), MailCenter.agentsAllowed, MailCenter.shared.connected {
-            let book = Purchases.shared
-            if book.version == 0 { book.refresh(force: true) }
-            for _ in 0..<40 where book.version == 0 { try? await Task.sleep(nanoseconds: 250_000_000) }
-            let kept = [book.describe(kind: "subscriptions", query: ""), book.describe(kind: "orders", query: "")].joined(separator: "\n\n")
-            parts.append("What they pay for and have coming, read from the receipts and shipping mail on this Mac; use it only if the question is about their spending, subscriptions, orders or deliveries:\n\(kept)")
-        }
         parts.append("Question: \(words)")
         return parts.joined(separator: "\n\n")
     }

@@ -3,7 +3,6 @@ import Security
 import LocalAuthentication
 import Testing
 @testable import Opal
-@testable import MailCore
 @testable import OpalStore
 
 struct KeychainPolicyTests {

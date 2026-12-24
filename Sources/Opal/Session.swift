@@ -96,13 +96,18 @@ enum Session {
     /// Whether a tab at this address is written down: a web page, or a page
     /// on this Mac, as a start page of your own pinned (feedback #214),
     /// which Arc keeps and syncs as it is. Never about:blank, a data: or
-    /// one of Opal's own pages, except an explicitly pinned Mail door.
-    /// Mail's loose page is recreated in its own space, not restored here.
+    /// one of Opal's own pages.
     static func writes(_ url: URL) -> Bool { writes(url, pinned: false) }
 
     static func writes(_ url: URL, pinned: Bool) -> Bool {
         url.scheme?.hasPrefix("http") == true || url.isFileURL
-            || pinned && (url == MailPage.url || url.absoluteString == MailPage.url.absoluteString + "/")
+    }
+
+    /// The address the built-in mail page had, opal://mail. A row written
+    /// before it was removed may still name it, loose or as a pin: it is
+    /// never restored, and the row comes back without it.
+    static func retiredMail(_ url: URL) -> Bool {
+        url.scheme == DiaryPage.scheme && url.host() == "mail"
     }
 
     /// The first space's is the session there always was; another space's

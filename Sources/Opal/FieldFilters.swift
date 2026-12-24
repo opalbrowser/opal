@@ -12,12 +12,11 @@ extension FieldPlace {
     /// Each of `filters`' marks, in their order.
     var filterSymbols: [String] {
         switch self {
-        case .downloads: return ["doc", "arrow.down.circle", "envelope", "arrow.up.circle", "photo", "doc.text"]
+        case .downloads: return ["doc", "arrow.down.circle", "arrow.up.circle", "photo", "doc.text"]
         case .passwords: return ["key", "clock", "number", "exclamationmark.triangle", "square.on.square", "lock.open"]
         case .autofill: return ["square.2.layers.3d", "person", "creditcard", "house"]
         case .history: return ["clock", "calendar.today", "calendar", "opal.threads"]
-        case .now: return ["clock.circle", "checklist", "envelope", "calendar", "agent.face", "link", "devices"]
-        case .purchases: return ["arrow.triangle.2.circlepath", "shippingbox", "doc.text"]
+        case .now: return ["clock.circle", "checklist", "calendar", "agent.face", "link", "devices"]
         default: return []
         }
     }

@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-// Settings › Assistants › an assistant: a page further in, as Mail's
-// account is, not a sheet. Where it works and what it may use, the sites it
+// Settings › Assistants › an assistant: a page further in,
+// not a sheet. Where it works and what it may use, the sites it
 // may or may not open as one table, what it did lately in words, and
 // Disconnect at the end. Every change is kept as it is made.
 
@@ -48,10 +48,6 @@ struct AssistantDetailPage: View {
                 if grant.allSpaces == true { SettingsNote("Access all spaces using each space's sign-ins.") }
             }
             Section {
-                SettingsRow("Mail", detail: "Search, read and draft mail. Sending requires approval.") {
-                    Toggle("Mail", isOn: binding(\.mail, false)).labelsHidden().toggleStyle(.switch).controlSize(.small)
-                        .disabled(!MailCenter.shared.connected)
-                }
                 SettingsRow("Codes from Messages") {
                     Toggle("Codes from Messages", isOn: binding(\.messages, false)).labelsHidden().toggleStyle(.switch).controlSize(.small)
                 }

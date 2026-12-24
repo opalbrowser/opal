@@ -50,7 +50,7 @@ final class SyncInstalls: ObservableObject {
     @Published private(set) var waiting: [String: Waiting] = [:]
     /// The one being put in now.
     private var current: String?
-    private var network: MailNetwork?
+    private var network: NetworkBack?
     private var timer: Timer?
     private var bag = Set<AnyCancellable>()
     private var generation = 0
@@ -259,7 +259,7 @@ final class SyncInstalls: ObservableObject {
             timer?.invalidate(); timer = nil
         }
         if failed, network == nil {
-            network = MailNetwork { [weak self] in DispatchQueue.main.async { MainActor.assumeIsolated { self?.again { $0.state == .failed || $0.catalog } } } }
+            network = NetworkBack { [weak self] in DispatchQueue.main.async { MainActor.assumeIsolated { self?.again { $0.state == .failed || $0.catalog } } } }
         } else if !failed {
             network?.stop(); network = nil
         }

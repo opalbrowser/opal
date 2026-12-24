@@ -40,14 +40,15 @@ enum Memory {
     /// The folders a page may live in, as the taxonomy has them.
     static let kinds = ["users", "agent", "people", "companies", "sites", "projects", "concepts", "episodic"]
 
-    /// Under what a task that read mail kept: a page, or a diary entry,
+    /// From when Opal had a mail client, and kept so what it marked stays
+    /// on this Mac. Under what a task that read mail kept: a page, or a diary entry,
     /// sync leaves on this Mac (docs/casa.md, Sync).
     static let mailMark = "<!-- kept from mail -->"
 
     /// Written from Gmail's data: kept by a task that read mail, or a
-    /// person's page mail wrote (MailPeople). Sync never sends it.
+    /// person's page mail wrote. Sync never sends it.
     static func fromMail(_ text: String) -> Bool {
-        text.contains(mailMark) || text.contains(MailPeople.mailMark) || text.contains("\n## From mail\n")
+        text.contains(mailMark) || text.contains("<!-- from mail -->") || text.contains("\n## From mail\n")
     }
 
     /// A page a task that read mail can't write: a brief, or one that says
@@ -150,7 +151,7 @@ enum Memory {
     }
 
     /// A page for an AI that Opal itself hands the notes to: a routine, a
-    /// command's {memory}, a mail's draft. Nothing while memory is off.
+    /// command's {memory}. Nothing while memory is off.
     static func forAgents(_ name: String) -> String? { remembering ? read(name) : nil }
 
     /// Settings › AI › Memory is on (Preferences.agentsRemember).

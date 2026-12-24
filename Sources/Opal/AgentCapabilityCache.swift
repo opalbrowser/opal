@@ -10,7 +10,6 @@ final class AgentCapabilityCache {
         var grant: AssistantGrant
         var space: String
         var spaces: [String]
-        var connected: Bool
         var approvalDevices: [String]
         var tasks: Bool
         var started: [String]
@@ -19,7 +18,7 @@ final class AgentCapabilityCache {
         @MainActor var answer: [String: Any] {
             ["id": grant.id, "name": grant.name, "client": grant.client,
              "space": space, "allSpaces": grant.allSpaces == true, "spaces": spaces,
-             "mode": grant.mode.rawValue, "mail": grant.mail && connected,
+             "mode": grant.mode.rawValue,
              "messages": grant.messages, "cards": grant.cards, "paused": grant.paused,
              "never": grant.never, "allowedSites": grant.allowedSites ?? [], "only": grant.only,
              "approvalDevices": approvalDevices, "tasks": tasks, "mac": Self.mac, "started": started]
@@ -29,7 +28,6 @@ final class AgentCapabilityCache {
             let space = browser.spaces.first { $0.id == grant.space } ?? browser.spaces.first
             return Self(grant: grant, space: grant.spaceName(in: browser.spaces),
                         spaces: grant.allSpaces == true ? browser.spaces.map(\.name) : [space?.name].compactMap { $0 },
-                        connected: MailCenter.shared.connected,
                         approvalDevices: SyncCenter.shared.assistantAnswererNames,
                         tasks: AgentSetupModel.shared.canRunTasks(), started: Agents.shared.assistantStarted(grant.id))
         }
@@ -40,16 +38,12 @@ final class AgentCapabilityCache {
         var boost: Bool
         var messages: Bool
         var mail: Bool
-        var mailbox: Bool
-        var mailAgents: Bool
-        var recall: Bool
         var asking: String
         var knowing: Bool
         var assistant: Assistant?
 
         @MainActor var answer: [String: Any] {
             ["folder": folder, "boost": boost, "messages": messages, "mail": mail,
-             "mailbox": mailbox, "mailAgents": mailAgents, "recall": recall,
              "asking": asking, "knowing": knowing,
              "assistant": assistant.map { $0.answer as Any } ?? NSNull()]
         }

@@ -519,9 +519,8 @@ enum FileRows {
         return out
     }
 
-    /// Before Recent: what this site was given before, then the files mail
-    /// brought in the last two months that are on this Mac (FileShelf).
-    static func shelfRows(given: [FileShelf.Upload], mail: [ShelfFile], host: String, accept: [String], now: Date) -> [PlaceItem] {
+    /// Before Recent: what this site was given before (FileShelf).
+    static func shelfRows(given: [FileShelf.Upload], host: String, accept: [String], now: Date) -> [PlaceItem] {
         var seen: Set<String> = []
         var out: [PlaceItem] = []
         let site = Vault.registrable(host)
@@ -529,14 +528,6 @@ enum FileRows {
             out.append(PlaceItem(id: "file." + one.path, section: "Sent to \(site) Before", title: one.name,
                                  source: "Sent " + ago(one.date, now), tile: .file(one.path), what: .file(URL(fileURLWithPath: one.path))))
             if out.count >= 3 { break }
-        }
-        var mailed = 0
-        for one in mail where !one.sent && now.timeIntervalSince(one.date) <= 60 * 86_400 {
-            guard mailed < 5, let path = one.path, FileManager.default.fileExists(atPath: path),
-                  RecentFiles.accepts(URL(fileURLWithPath: path), accept), seen.insert(path).inserted else { continue }
-            mailed += 1
-            out.append(PlaceItem(id: "file." + path, section: "From Mail", title: one.name,
-                                 source: one.said + (one.subject.map { " · " + $0 } ?? ""), tile: .file(path), what: .file(URL(fileURLWithPath: path))))
         }
         return out
     }
@@ -734,7 +725,6 @@ extension Browser {
             return
         }
         let host = query.form?.host ?? ""
-        FileShelf.shared.refresh()
         let take: ([PlaceItem]) -> Void = { [weak self] rows in self?.takeRecentFiles(rows, host: host) }
         FileRows.recent(kept: loot.kept, host: host, accept: file.accept, again: take, done: take)
     }
@@ -743,7 +733,7 @@ extension Browser {
     private func takeRecentFiles(_ found: [PlaceItem], host: String) {
         guard query.place == .files, query.form?.host == host else { return }
         let shelf = FileShelf.shared
-        let first = FileRows.shelfRows(given: shelf.given(to: host), mail: shelf.mail, host: host, accept: query.form?.file?.accept ?? [], now: Date())
+        let first = FileRows.shelfRows(given: shelf.given(to: host), host: host, accept: query.form?.file?.accept ?? [], now: Date())
         let firstIDs = Set(first.map(\.id))
         let rows = first + found.filter { !firstIDs.contains($0.id) }
         query.stock.fileLooks[""] = rows

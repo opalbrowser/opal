@@ -2086,7 +2086,6 @@ final class Folders: ObservableObject {
     /// there to unfold it: in the column, with spaces on.
     func isShut(_ space: UUID, in browser: Browser) -> Bool {
         shutSpaces.contains(space) && browser.prefs.sidebar && browser.namesSpaces
-            && space != Space.mailID
     }
 
     /// The space's name clicked: its kept tabs fold away under it, or come

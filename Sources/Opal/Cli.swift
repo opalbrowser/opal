@@ -62,7 +62,9 @@ enum Cli {
             // morning check my mail" is a task.
             let when = Routines.leading(rest) != nil
             return fits(["list", "remove", "run", "pause", "resume"]) || when ? "every" : ""
-        case "mail": return rest.first?.lowercased() == "flush" || CliFiles.mailWords(words) ? first : ""
+        // Only the call an older version's LaunchAgent still makes; "opal
+        // mail my landlord" is a task.
+        case "mail": return rest.map { $0.lowercased() } == ["flush"] ? first : ""
         // "opal files search lease"; "opal files from last week" is a task.
         case "files": return CliFiles.filesWords(words) ? first : ""
         // "opal settings show theme"; "opal settings make it dark" is a task.
@@ -94,13 +96,13 @@ enum Cli {
 
     /// Every first word `command` or the agent answers, for near misses.
     static let commandWords: Set = ["help", "version", "status", "quit", "serve", "import", "guide", "session",
-                                    "sessions", "memory", "skills", "skill", "every", "routines", "mail", "files",
+                                    "sessions", "memory", "skills", "skill", "every", "routines", "files",
                                     "settings", "setup", "remove", "agent", "exec", "plugin", "list", "stop", "steer", "queue"]
 
     /// A word one slip from `command` (two for a long one), and not it: a
     /// letter added, dropped, changed or two swapped. Beside a short
-    /// command only a changed or swapped letter counts, so `email` stays a
-    /// task beside `mail`, and `save` beside `serve`.
+    /// command only a changed or swapped letter counts, so `save` stays a
+    /// task beside `serve`.
     static func nearMiss(_ word: String, of command: String) -> Bool {
         guard word != command, word.count >= 3 else { return false }
         let a = Array(word), b = Array(command)
@@ -130,11 +132,11 @@ enum Cli {
         guard !args.isEmpty else { print(usage); exit(0) }
         switch word {
         case "mail":
-            // A thread and its files (CliFiles), or the sends set for
-            // later while opal itself is closed: the LaunchAgent's call
-            // (MailLater).
-            if rest.first?.lowercased() != "flush" { CliFiles.run("mail", rest) }
-            exit(MailLater.flushHeadless())
+            // `opal mail flush`: a LaunchAgent an older version left calls
+            // it every two minutes. There is no mail to send now, so the
+            // agent goes, and the line never reads as a task.
+            MailRemoval.dropAgent()
+            exit(0)
         case "files":
             CliFiles.run("files", rest)
         case "settings":
@@ -218,8 +220,6 @@ enum Cli {
           \(c) memory setup                  ask an agent to build the user's memory
           \(c) skills list                   list site and system skills
           \(c) skills show NAME              read a skill; skills path prints its folder
-          \(c) mail read THREAD              read mail and list its attachments
-          \(c) mail file THREAD [N|NAME] [--path]  retrieve an attachment
           \(c) files search [WORDS]          find downloaded, attached or uploaded files
           \(c) files read ID_OR_PATH [--path]  print a file's path and extracted text
           \(c) every "weekdays 9:00" "task"  schedule a task while Opal is open
@@ -414,7 +414,8 @@ enum Cli {
         if !Memory.remembering, !["path", "setup"].contains(verb) {
             fail("Memory is off in Settings › AI › Memory.")
         }
-        let mail = Store.settings.bool(forKey: MailConsent.agentsKey)
+        // What an older version kept from mail stays out of a terminal's reach.
+        let mail = false
         switch verb {
         case "path":
             print(Memory.folder.path)

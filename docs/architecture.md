@@ -9,7 +9,6 @@ Opal is a Swift app. SwiftUI draws most of it, AppKit handles what SwiftUI can't
 | `Sources/Opal` | The app itself |
 | `Sources/OpalDesign` | Colors, type, spacing, motion and buttons |
 | `Sources/OpalStore` | Saving things: files, settings, the keychain |
-| `Sources/MailCore` | The mail engine, for Gmail and IMAP |
 | `Sources/SyncKit` | Merging changes from several Macs |
 | `Resources` | Scripts that run in pages, icons, translations |
 | `Skills` | Instructions that help the agent use particular sites |

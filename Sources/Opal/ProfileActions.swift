@@ -56,7 +56,7 @@ extension Browser {
     @discardableResult
     func moveSpace(_ space: UUID, toProfile profile: UUID) -> Bool {
         let saved = Profiles.saved()
-        guard let moving = spaces.first(where: { $0.id == space }), space != Space.mailID, space != Space.pinsID,
+        guard let moving = spaces.first(where: { $0.id == space }), space != Space.retiredMailID, space != Space.pinsID,
               Profiles.listed(spaces, saved: saved).contains(where: { $0.id == profile }) else { return false }
         guard moving.profileID != profile else { return true }
         let list = named([moving.profileID, profile], in: saved)
@@ -67,7 +67,7 @@ extension Browser {
 
     /// A profile gone: its spaces into the first one, signed in as that
     /// one is, and its own sign-ins and extensions erased from this Mac a
-    /// day later. Never the first, which Mail and every space without
+    /// day later. Never the first, which every space without
     /// sign-ins of its own use. False, with nothing moved, when the list
     /// could not be saved.
     @discardableResult

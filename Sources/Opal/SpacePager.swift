@@ -23,7 +23,7 @@ import SwiftUI
 // the window onto the row then starts under them, at the space's name, so
 // only the space's own part is seen sliding; the pages' drawing of the
 // pins is out of it, and the column's own, live, is left unmasked. To or
-// from a space with pins of its own, Mail, the pins go with their
+// from a space with pins of its own, the pins go with their
 // pages, as every space's did before they were shared (`hold`).
 
 @MainActor
@@ -60,7 +60,7 @@ final class SpacePager {
     /// still. Zero with no pins over it.
     private(set) var band: CGRect = .zero
     private var underPins: CGFloat = 0
-    /// The band takes in the plate: Mail, or spaces with different plate heights.
+    /// The band takes in the plate: spaces with different plate heights.
     private var plate = false
     /// What each page's grid shows, by its place in the order.
     private var pins: [Int: [Tab.ID]] = [:]
@@ -141,7 +141,6 @@ final class SpacePager {
         // The pins stand still when every space the row goes past shows
         // the same ones.
         hold(same(min(home, now, target)...max(home, now, target)))
-        doors(toward: Array(min(home, now, target)...max(home, now, target)))
         SpaceShown.shared.pulled = true
         pendingTarget = target
         return true
@@ -189,7 +188,6 @@ final class SpacePager {
         // one with others, or none, they go with their page; past the first
         // or the last space, where the row only gives, they stay.
         if x != 0 { hold(!order.indices.contains(toward) || same(toward...toward)) }
-        if x != 0 { doors(toward: [toward]) }
         set(x)
         // The window takes on that space's color as far as the row has gone,
         // and a card's ground with it (SpaceWash's grounds).
@@ -234,8 +232,8 @@ final class SpacePager {
         animate(to: target, velocity: velocity)
         // The color goes on with it, on its spring, from as far over as the
         // fingers took it: sent with the row, not after the switch, where it
-        // stood still while the row landed and came 100 to 200 ms after it,
-        // more out of Mail (wash_matrix.py).
+        // stood still while the row landed and came 100 to 200 ms after it
+        // (wash_matrix.py).
         var went = false
         if old != nil, let new = paint(home + to, browser) {
             browser.spaceWash.go(new, from: shown, velocity: pace)
@@ -361,13 +359,9 @@ final class SpacePager {
     /// gone with that change: the rows faded out and nothing came until
     /// the fingers lifted. A column put away and brought out by the edge
     /// is how many keep it; it slides as the docked one does.
-    ///
-    /// With spaces off, Mail and the one space slide too, into Mail as well
-    /// as out of it: only Mail on screen was let slide, so going in by the
-    /// envelope or two fingers had no row under it (feedback #158).
     static func allowed(_ browser: Browser) -> Bool {
         guard let column = browser.column, !SpaceTurn.still else { return false }
-        return SpacePaging.slides(place(browser, column), spaces: browser.prefs.usesSpaces || withMail(browser, toward: nil),
+        return SpacePaging.slides(place(browser, column), spaces: browser.prefs.usesSpaces,
                                   reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
 
@@ -379,20 +373,9 @@ final class SpacePager {
         SpacePaging.ground(backdrop: browser.prefs.backdrop, place: .docked) == .row && SpaceWash.grounded(in: browser) != nil
     }
 
-    /// Whether Mail is in this change of space: on screen, the space it
-    /// goes to, or with fingers, beside the one on screen.
-    static func withMail(_ browser: Browser, toward target: Int?) -> Bool {
-        if browser.inMail { return true }
-        let order = browser.turnOrder.map(\.id)
-        guard order.contains(Space.mailID), let home = order.firstIndex(of: browser.spaceID) else { return false }
-        let near = SpacePlateRouting.places(home: home, count: order.count, toward: target)
-        return near.contains { order.indices.contains($0) && order[$0] == Space.mailID }
-    }
-
     /// Nil until setup has restored an unknown row. Diagnostics and
     /// picture-ahead checks never restore tabs or their configurations.
     private static func movesPlate(_ browser: Browser, toward target: Int?, load: Bool = false) -> Bool? {
-        if withMail(browser, toward: target) { return true }
         guard ColumnKit.on else { return false }
         let order = browser.turnOrder.map(\.id)
         guard let home = order.firstIndex(of: browser.spaceID) else { return nil }
@@ -427,7 +410,6 @@ final class SpacePager {
     /// The pages up over the column: the space on screen pictured, its live
     /// drawing masked out.
     private func raise(_ browser: Browser, toward target: Int? = nil, movingPlate: Bool? = nil) -> Bool {
-        let mail = Self.withMail(browser, toward: target)
         let carriesPlate = movingPlate ?? Self.movesPlate(browser, toward: target) ?? true
         if ColumnKit.on && !carriesPlate { return raiseLive(browser) }
         // Out over the page as a card, the column stands in from the
@@ -440,7 +422,7 @@ final class SpacePager {
         let floating = browser.prefs.sideShut && browser.sideCard
         guard let column = browser.column, var band = column.spaceBand(browser), band.width > 20, band.height > 20 else { return false }
         let top = (floating ? Metrics.floatInset : 0) + browser.menuDown
-        // Different plate heights travel with their pages, as Mail's do:
+        // Different plate heights travel with their pages:
         // the native rows and the stationary SwiftUI plate share one mask.
         if carriesPlate { band = Self.plateBand(band, top: top) }
         let height = column.bounds.height - top - (floating ? Metrics.floatInset : 0)
@@ -487,26 +469,6 @@ final class SpacePager {
             // space's, as it does the card around it.
             let paint = SpaceWash.grounded(in: browser)
             stage.ground(PagedGround(browser: browser, prefs: browser.prefs, paint: paint), paint: paint, wash: browser.spaceWash)
-        }
-        // The head's doors go with their pages too, over the band: Mail's
-        // New Mail where a space has back, forward and reload. Not with
-        // the column out as a card, whose ground the doors' window would
-        // cut a hole in.
-        if mail, !floating, band.minY > top {
-            // Clear of the lights by a door's gap, the fade (doorsFade)
-            // over it: the doors went out through the green light.
-            let lights = browser.flank == .left ? Metrics.sideLights + SideBar.margin + 6 : 0
-            let rect = CGRect(x: band.minX + lights, y: top, width: band.width - lights, height: band.minY - top)
-            if let doors = column.pictureAll(rect, bare: own && shared) {
-                stage.doorsRow(rect, picture: doors, scale: column.window?.backingScaleFactor ?? 2,
-                               ground: own && shared ? SpaceWash.grounded(in: browser) : nil, wash: browser.spaceWash)
-                // Every space's it may go to, drawn now: the one beside it
-                // either way for fingers, every one on the way for a key.
-                let places = target.map { Array(min(home, $0)...max(home, $0)) } ?? [home - 1, home + 1]
-                for index in places where index != home {
-                    if let made = doorsPicture(index, browser: browser) { stage.adoptDoors(made.image, scale: made.scale, at: index - home, index: index) }
-                }
-            }
         }
         column.raise(stage)
         // A row's card was over the space that slides away: gone with it.
@@ -557,7 +519,7 @@ final class SpacePager {
         var hidden = floating ? band.insetBy(dx: PagerStage.rim, dy: 0) : band
         hidden.origin.y += stage.cut
         hidden.size.height -= stage.cut
-        browser?.column?.maskSpace(hidden, also: stage.hasDoors && stage.doorsGo ? stage.doorsFrame : nil)
+        browser?.column?.maskSpace(hidden)
     }
 
     /// The pins over the row stand still, or go with their pages. Still
@@ -565,7 +527,7 @@ final class SpacePager {
     /// space shares: the window onto the row starts under them, the pages'
     /// own drawing of them out of it, and the column's own, live, let
     /// through. With their pages to or from a space with pins of its own,
-    /// Mail, as every space's pins went before they were shared.
+    /// as every space's pins went before they were shared.
     private func hold(_ still: Bool) {
         if let live {
             live.holdPins(still)
@@ -577,16 +539,6 @@ final class SpacePager {
         let cut = still && !plate ? underPins : 0
         guard cut != stage.cut else { return }
         stage.hold(cut)
-        mask()
-    }
-
-    /// The head's doors go with the row when Mail is on screen or among
-    /// the places it goes to, and stand still otherwise.
-    private func doors(toward places: [Int]) {
-        guard let stage, stage.hasDoors else { return }
-        let go = ([home] + places).contains { order.indices.contains($0) && order[$0] == Space.mailID }
-        guard go != stage.doorsGo else { return }
-        stage.doors(go: go)
         mask()
     }
 
@@ -613,28 +565,25 @@ final class SpacePager {
             guard let stage, stage.pages[index] == nil else { return }
         }
         let id = order[index]
-        let mail = id == Space.mailID
         var row: Parked?
-        if !mail {
-            if id == browser.spaceID {
-                // On screen already, the switch made: its row is the browser's own.
-                row = Parked(tabs: browser.tabs.filter { !browser.travels($0) }, active: browser.activeID, pairs: browser.pairs)
-            } else {
-                if browser.parked[id] == nil { browser.parked[id] = browser.loadRow(id) }
-                row = browser.parked[id].map { browser.withShared($0, in: id) }
-                // Its page in front, and the other of two side by side,
-                // woken now: by the time the row lands they are drawn.
-                if let row, let front = row.tabs.first(where: { $0.id == row.active }) {
-                    if !front.wake() { front.revive() }
-                    if let pair = row.pairs.first(where: { $0.first == front.id || $0.second == front.id }),
-                       let other = row.tabs.first(where: { $0.id == (pair.first == front.id ? pair.second : pair.first) }) {
-                        if !other.wake() { other.revive() }
-                    }
+        if id == browser.spaceID {
+            // On screen already, the switch made: its row is the browser's own.
+            row = Parked(tabs: browser.tabs.filter { !browser.travels($0) }, active: browser.activeID, pairs: browser.pairs)
+        } else {
+            if browser.parked[id] == nil { browser.parked[id] = browser.loadRow(id) }
+            row = browser.parked[id].map { browser.withShared($0, in: id) }
+            // Its page in front, and the other of two side by side,
+            // woken now: by the time the row lands they are drawn.
+            if let row, let front = row.tabs.first(where: { $0.id == row.active }) {
+                if !front.wake() { front.revive() }
+                if let pair = row.pairs.first(where: { $0.first == front.id || $0.second == front.id }),
+                   let other = row.tabs.first(where: { $0.id == (pair.first == front.id ? pair.second : pair.first) }) {
+                    if !other.wake() { other.revive() }
                 }
             }
         }
         let travelling = browser.tabs.filter(browser.travels)
-        pins[index] = mail ? [] : ((row?.tabs ?? []) + travelling).filter { $0.pin != nil }.map(\.id)
+        pins[index] = ((row?.tabs ?? []) + travelling).filter { $0.pin != nil }.map(\.id)
         if let live {
             livePages.insert(index)
             let kept = live.build(index, row: row, travelling: travelling)
@@ -665,7 +614,6 @@ final class SpacePager {
     /// frame it is first shown in is whole.
     private func page(_ id: UUID, row: Parked?, travelling: [Tab], paint: SpaceWash.Paint?, band: CGRect, floating: Bool, shared: Bool,
                       plate: Bool = false, browser: Browser) -> (host: NSView, kept: Bool) {
-        let mail = id == Space.mailID
         let scrollOffset = PagedSpace.savedOffset(in: browser, space: id)
         let rows = Int(((band.height + scrollOffset) / (SideBar.row + SideBar.gap)).rounded(.up)) + 1
         // Made before and still what the space shows: shown again, at no
@@ -673,7 +621,7 @@ final class SpacePager {
         let key = pageKey(id, row: row, travelling: travelling, paint: paint, band: band, floating: floating, shared: shared,
                           plate: plate, browser: browser)
         if let key, let page = made[id], page.key == key { return (page.host, true) }
-        let view = PagedSpace(browser: browser, prefs: browser.prefs, mail: mail, row: row,
+        let view = PagedSpace(browser: browser, prefs: browser.prefs, row: row,
                               travelling: travelling, space: browser.spaces.first { $0.id == id }, empty: browser.folderBook.empties(in: id),
                               rows: rows, scrollOffset: scrollOffset, plate: plate)
         let host = PagerStage.page(PagedSpaceRoot(browser: browser, prefs: browser.prefs, content: view, paint: paint,
@@ -683,51 +631,13 @@ final class SpacePager {
     }
 
     /// What a page shows, as `page` keeps it (`made`) and its picture
-    /// made ahead (`snaps`). Nil for Mail's.
+    /// made ahead (`snaps`).
     private func pageKey(_ id: UUID, row: Parked?, travelling: [Tab], paint: SpaceWash.Paint?, band: CGRect, floating: Bool, shared: Bool,
                          plate: Bool, browser: Browser) -> String? {
-        guard id != Space.mailID else { return nil }
         let rows = Int((band.height / (SideBar.row + SideBar.gap)).rounded(.up)) + 1
         return Self.key(id, row: row, travelling: travelling, rows: rows, paint: paint,
                         size: CGSize(width: band.width, height: band.height), floating: floating, shared: shared, browser: browser)
             + " \(plate) \(SlidePointer.shared.near) \(PagedSpace.savedOffset(in: browser, space: id))"
-    }
-
-    /// A space's head doors as a picture, for the doors' row: drawn at
-    /// once, in its own words, as PagedSpaceRoot's swatch has them (Worn
-    /// drew nothing in a picture made at once).
-    private func doorsPicture(_ index: Int, browser: Browser) -> (image: CGImage, scale: CGFloat)? {
-        guard order.indices.contains(index) else { return nil }
-        let id = order[index]
-        let mail = id == Space.mailID
-        var row: Parked?
-        if !mail {
-            if id == browser.spaceID {
-                row = Parked(tabs: browser.tabs, active: browser.activeID, pairs: browser.pairs)
-            } else {
-                if browser.parked[id] == nil { browser.parked[id] = browser.loadRow(id) }
-                row = browser.parked[id]
-            }
-        }
-        let front = row.flatMap { row in row.tabs.first { $0.id == row.active } }
-        let paired = row.map { row in row.pairs.contains { $0.first == row.active || $0.second == row.active } } ?? false
-        let window = browser.column?.window
-        let appearance = window?.effectiveAppearance ?? NSApp.effectiveAppearance
-        let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        let prefs = browser.prefs
-        // Edge to edge, the space's look the column wears (SpaceWash.grounded).
-        let tone: Tone? = paint(index, browser).map { Tone($0.color, lifted: true, glass: $0.glass) }
-            ?? (prefs.backdrop == .none && !prefs.edgeBackdrop ? nil : Tone(prefs.swatch.color(dark: dark, custom: prefs.backdropColor), lifted: true, glass: prefs.wearsGlass))
-        let renderer = ImageRenderer(content: PagedDoors(browser: browser, mail: mail, tab: front, paired: paired)
-            .modifier(SidebarTypography())
-            .toned(tone)
-            .frame(width: band.width, height: Metrics.strip)
-            .environment(\.colorScheme, dark ? .dark : .light))
-        renderer.scale = window?.backingScaleFactor ?? 2
-        renderer.isOpaque = false
-        var image: CGImage?
-        appearance.performAsCurrentDrawingAppearance { image = renderer.cgImage }
-        return image.map { ($0, renderer.scale) }
     }
 
     // MARK: - pages made ahead
@@ -755,7 +665,6 @@ final class SpacePager {
             // one before; round the ends, as ⌃⇥ does (stepSpace).
             wanted = [1, -1].map { order[(here + $0 + order.count) % order.count] }.filter { $0 != browser.spaceID }
         }
-        wanted.removeAll { $0 == Space.mailID }
         guard !wanted.isEmpty else { return }
         let travelling = browser.tabs.filter(browser.travels)
         for id in wanted {
@@ -798,7 +707,7 @@ final class SpacePager {
         let order = browser.turnOrder.map(\.id)
         guard let here = order.firstIndex(of: browser.spaceID) else { return }
         var wanted = only.map { [$0] } ?? [1, -1].map { order[(here + $0 + order.count) % order.count] }
-        wanted.removeAll { $0 == browser.spaceID || $0 == Space.mailID }
+        wanted.removeAll { $0 == browser.spaceID }
         let travelling = browser.tabs.filter(browser.travels)
         for id in wanted {
             if browser.parked[id] == nil { browser.parked[id] = browser.loadRow(id) }
@@ -1056,7 +965,6 @@ final class SpacePager {
     private func paint(_ index: Int, _ browser: Browser) -> SpaceWash.Paint? {
         let id = order[index]
         // Edge to edge, a card's spaces wear their own looks (SpaceWash.card).
-        if id == Space.mailID { return SpaceWash.grounded(Space.mail.paint, in: browser) }
         guard let space = browser.spaces.first(where: { $0.id == id }) else { return nil }
         return SpaceWash.grounded(space.paint, in: browser)
     }
@@ -1144,7 +1052,7 @@ final class SpacePager {
         if !browser.prefs.sidebar { return "tabs on top" }
         if browser.prefs.sideShut, !browser.sidePeek { return "column put away" }
         if place(browser, column) == .away { return "column not in a window" }
-        if !(browser.prefs.usesSpaces || withMail(browser, toward: nil)) { return "no spaces" }
+        if !browser.prefs.usesSpaces { return "no spaces" }
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { return "reduce motion" }
         if SpaceTurn.still { return "still" }
         if browser.turnOrder.count < 2 { return "one space" }
@@ -1424,117 +1332,8 @@ final class PagerStage: NSView {
 
     private let shadows = Clip()
 
-    /// The head's doors, a row of their own over the band, on the way to
-    /// or from Mail: back, forward and reload in a space, New Mail in Mail,
-    /// each going with its page. The lights beside them stay.
-    private let doors = Clip()
-    private var doorsRect: CGRect = .zero
-    private var doorPages: [Int: CALayer] = [:]
-
-    /// The doors' row up over `rect` (the column's space), the space on
-    /// screen's as it was drawn: a window onto it, as the pages have, and
-    /// in it a view hosting a layer of its own, the pictures plain layers
-    /// in that. As views of AppKit's, or layers in a view's layer, the
-    /// pictures laid past the row's edge were drawn again with nothing,
-    /// or dropped, before they came into sight.
-    ///
-    /// `ground`: docked edge to edge the column's own ground, left out of
-    /// the doors' pictures (as of the band's) and laid under them, whole
-    /// and unfaded, turning with the window. Mail's doors are drawn on
-    /// nothing, and with the column masked there the head went the
-    /// window's plain gray until the row landed.
-    func doorsRow(_ rect: CGRect, picture: CGImage, scale: CGFloat, ground: SpaceWash.Paint? = nil, wash: SpaceWash? = nil) {
-        doorsRect = rect
-        if let ground {
-            doorsGround.wantsLayer = true
-            doorsGround.layer?.masksToBounds = true
-            doorsGround.frame = rect
-            addSubview(doorsGround, positioned: .below, relativeTo: nil)
-            // Laid as the band's ground is, from the column's top, so its
-            // grain and drawings meet the band's with no step.
-            let frame = CGRect(x: band.minX - rect.minX, y: top - rect.minY, width: band.width, height: height)
-            if ground.transparency > 0 {
-                let frost = CardFrostView(frame: frame)
-                frost.wear(ground.color, colors: ground.colors, transparency: ground.transparency)
-                frost.group = Self.frostGroup
-                doorsGround.addSubview(frost)
-            }
-            let color = CardGroundView(frame: frame)
-            color.bind(to: wash)
-            color.given(ground)
-            doorsGround.addSubview(color)
-        }
-        doors.wantsLayer = true
-        doors.layer?.masksToBounds = true
-        doors.frame = rect
-        addSubview(doors, positioned: .above, relativeTo: nil)
-        let row = CALayer()
-        doorsRowView.layer = row
-        doorsRowView.wantsLayer = true
-        doorsRowView.frame = CGRect(origin: .zero, size: rect.size)
-        doors.addSubview(doorsRowView)
-        row.addSublayer(Self.picture(picture, scale: scale, frame: CGRect(origin: .zero, size: rect.size)))
-        // Gone out by the lights rather than cut against them: the doors
-        // fade over their row's first points, the lights left alone.
-        let fade = CAGradientLayer()
-        fade.frame = CGRect(origin: .zero, size: rect.size)
-        fade.startPoint = CGPoint(x: 0, y: 0.5)
-        fade.endPoint = CGPoint(x: min(1, Self.doorsFade / max(rect.width, 1)), y: 0.5)
-        fade.colors = [NSColor.clear.cgColor, NSColor.black.cgColor]
-        doors.layer?.mask = fade
-    }
-
-    private let doorsRowView = NSView()
-    private let doorsGround = Clip()
-
-    private static func picture(_ image: CGImage, scale: CGFloat, frame: CGRect) -> CALayer {
-        let layer = CALayer()
-        layer.contents = image
-        layer.contentsScale = scale
-        layer.contentsGravity = .resize
-        layer.frame = frame
-        return layer
-    }
-
-    /// How far in from their row's edge by the lights the doors fade.
-    static let doorsFade: CGFloat = 28
-
-    var hasDoors: Bool { doors.superview != nil }
-    var doorsFrame: CGRect { doorsRect }
-    /// The doors go with the row only toward Mail or from it: between two
-    /// spaces, whose doors are the same, the column's own stand still.
-    private(set) var doorsGo = true
-
-    func doors(go: Bool) {
-        guard hasDoors, go != doorsGo else { return }
-        doorsGo = go
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        doors.isHidden = !go
-        doorsGround.isHidden = !go
-        doorsRowView.layer?.removeAllAnimations()
-        doorsRowView.layer?.sublayerTransform = go ? (clip.layer?.presentation() ?? clip.layer)?.sublayerTransform ?? CATransform3DIdentity : CATransform3DIdentity
-        CATransaction.commit()
-    }
-
-    /// A space's doors, `place` pages from the one on screen, drawn from
-    /// the column's top and edge as the head draws them.
-    func adoptDoors(_ picture: CGImage, scale: CGFloat, at place: Int, index: Int) {
-        guard hasDoors, doorPages[index] == nil, let row = doorsRowView.layer else { return }
-        // The row's layer is y up: the strip from the column's top.
-        let y = row.bounds.height - (top - doorsRect.minY) - Metrics.strip
-        let layer = Self.picture(picture, scale: scale,
-                                 frame: CGRect(x: CGFloat(place) * band.width - (doorsRect.minX - band.minX), y: y,
-                                               width: band.width, height: Metrics.strip))
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        row.addSublayer(layer)
-        CATransaction.commit()
-        doorPages[index] = layer
-    }
-
-    /// The windows that slide: the row, and the doors' when they go too.
-    private var sliding: [CALayer] { [clip.layer, hasDoors && doorsGo ? doorsRowView.layer : nil].compactMap { $0 } }
+    /// The windows that slide: the row.
+    private var sliding: [CALayer] { [clip.layer].compactMap { $0 } }
 
     /// The window onto the row from `cut` points down the band, the pages
     /// where they were: over it, the pins every space it goes past shows
@@ -1690,9 +1489,8 @@ final class PagerStage: NSView {
             let spring = SpacePaging.animation(keyPath: "sublayerTransform.translation.x", from: delta, to: 0,
                                                velocity: -velocity / delta)
             spring.isAdditive = true
-            // The row's own are named for the bench (slideBegan); the
-            // doors' go with them, one spring the same.
-            each.add(spring, forKey: (each === layer ? "pager." : "doors.") + UUID().uuidString)
+            // The row's own are named for the bench (slideBegan).
+            each.add(spring, forKey: "pager." + UUID().uuidString)
         }
         CATransaction.commit()
     }

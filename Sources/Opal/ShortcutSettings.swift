@@ -1,14 +1,13 @@
 import SwiftUI
 
 /// Settings › Shortcuts: one search and two independent filters above the
-/// existing table. Browser groups come first and Mail comes last. Drawn as
+/// existing table. Drawn as
 /// the Form's groups are, but as one lazy list: a Form keeps every row of a
 /// 12,000 point page alive and works them all out as it scrolls.
 @MainActor
 struct ShortcutsPage: View {
     @ObservedObject var selection: ShortcutFilter.Selection
     @StateObject private var changes = ShortcutFilter.Changes()
-    @AppStorage(MailExperiment.key, store: Store.settings) private var mailExperiment = false
     @ObservedObject private var snippets = MailSnippets.shared
     @ObservedObject private var here = ExtensionsHere.shared
 
@@ -39,7 +38,7 @@ struct ShortcutsPage: View {
 
     var body: some View {
         let _ = changes
-        let groups = Shortcut.all.filter { mailExperiment || $0.title != "Mail" }
+        let groups = Shortcut.all
         let entries = ShortcutFilter.catalog(groups: groups, snippets: snippets.ordered)
         let visible = ShortcutFilter.visible(entries, search: selection.search, modifications: selection.modifications,
                                              categories: selection.chosen)
@@ -72,7 +71,7 @@ struct ShortcutsPage: View {
                 part(group.title, group.items.filter { ids.contains($0.id) }.map { ("key:" + $0.id, .shortcut($0)) })
             }
         }
-        core(groups.filter { !$0.title.hasPrefix("Mail") })
+        core(groups)
         part("Commands", CommandHotkeys.commands.filter { ids.contains($0.shortcutID) }.map { ("key:" + $0.shortcutID, .command($0)) })
         part(SettingsWords.text("Snippets"), snippets.ordered.filter { ids.contains("snippet." + $0.id) }
             .map { ("key:snippet." + $0.id, .snippet($0)) })
@@ -84,7 +83,6 @@ struct ShortcutsPage: View {
             part(short, commands.map { ("key:ext." + $0.id, .extensionCommand($0, item)) })
         }
         if !extensions.isEmpty { lines.append(.note("Aliases run commands from ⌘T. Hotkeys work while Opal is active.")) }
-        core(groups.filter { $0.title.hasPrefix("Mail") })
         if none { lines.append(.row(id: "none", .nothing, first: true, last: true)) }
         return lines
     }

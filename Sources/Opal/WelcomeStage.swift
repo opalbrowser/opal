@@ -612,9 +612,7 @@ final class WelcomeStage: ObservableObject {
         guard let browser, !pretended, browser.spaceID != heldSpace else { return }
         let lent = WelcomeYours.unlend(self)
         if let left = heldSpace, held.colorDiffers(from: takenLook) {
-            if left == Space.mailID {
-                browser.setSpacePaint(left, to: held.paint(over: Space.mail.paint))
-            } else if let stored = browser.spaces.first(where: { $0.id == left }) {
+            if let stored = browser.spaces.first(where: { $0.id == left }) {
                 browser.setSpacePaint(left, to: held.paint(over: stored.paint))
             }
         }
@@ -647,7 +645,7 @@ final class WelcomeStage: ObservableObject {
     func landingUndone() {
         guard let browser, !pretended, let from = cameFrom else { return }
         cameFrom = nil
-        if from != browser.spaceID, from == Space.mailID || browser.spaces.contains(where: { $0.id == from }) {
+        if from != browser.spaceID, browser.spaces.contains(where: { $0.id == from }) {
             browser.switchSpace(to: from)
         }
         followSpace()
@@ -802,8 +800,8 @@ final class WelcomeStage: ObservableObject {
     /// under the overlay before Finish's motion starts. The held color is
     /// the space in front's (`followSpace`, caught up here first): a color
     /// picked on a space left since was kept there as the window left it,
-    /// and the person stays where they are. Begun in Mail, it is Mail's
-    /// look. On the bench's stage the held color stays the space's it was
+    /// and the person stays where they are. On the bench's stage the held
+    /// color stays the space's it was
     /// taken on: gone to another, it is kept there, the space on screen
     /// keeps its own, and a space deleted since gets none.
     func writeHeld() {
@@ -817,9 +815,7 @@ final class WelcomeStage: ObservableObject {
             return
         }
         held.writeWindow(to: prefs)
-        if space == Space.mailID {
-            browser.setSpacePaint(space, to: held.paint(over: Space.mail.paint))
-        } else if let stored = browser.spaces.first(where: { $0.id == space }) {
+        if let stored = browser.spaces.first(where: { $0.id == space }) {
             browser.setSpacePaint(space, to: held.paint(over: stored.paint))
         }
         // A space deleted since: its color goes with it, onto no other.

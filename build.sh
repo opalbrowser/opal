@@ -645,7 +645,7 @@ cat > "$TILE/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# Mail's Google client (docs/mail.md, Getting the Google keys), from the
+# The Google sign-in client (MailAccount.swift), from the
 # build's environment or ~/.config/opal/google-client.env, into the plist:
 # an app opened from the Finder never sees a shell's variables.
 if [ -z "${OPAL_GOOGLE_CLIENT_ID:-}" ] && [ -f "$HOME/.config/opal/google-client.env" ]; then
@@ -689,13 +689,6 @@ cat > "$APP/Contents/Info.plist" <<PLIST
       <key>CFBundleURLName</key><string>Web address</string>
       <key>CFBundleURLSchemes</key>
       <array><string>http</string><string>https</string></array>
-    </dict>
-    <!-- mailto: what lets macOS offer it as the mail app (Settings › Mail,
-         Default mail app), and a mail link in another app then opens a new
-         mail here (MailtoPeek.swift). -->
-    <dict>
-      <key>CFBundleURLName</key><string>Mail address</string>
-      <key>CFBundleURLSchemes</key><array><string>mailto</string></array>
     </dict>
     <dict>
       <key>CFBundleURLName</key><string>Shared Opal Boost</string>

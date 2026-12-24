@@ -1,6 +1,5 @@
 import SwiftUI
 import AppKit
-import MailCore
 import QuickLookThumbnailing
 
 // The places' list and what the chosen row is, as Clipboard History has
@@ -592,7 +591,7 @@ struct PlacePreview: View {
                         .truncationMode(.middle)
                 }
             }
-        case .hint, .purchase:
+        case .hint:
             HStack(spacing: 12) {
                 PlaceTileView(tile: item.tile, meter: browser.hoard.meter)
                     .scaleEffect(1.6)
@@ -845,14 +844,6 @@ struct PlacePreview: View {
         case .shelf(let one):
             var out: [Fact] = []
             switch one.origin {
-            case .mail(_, _, _, let from, let to, let subject, let sent):
-                if sent {
-                    out.append(Fact("To", to.map(ShelfFile.person).joined(separator: ", ")))
-                } else {
-                    out.append(Fact("From", ShelfFile.person(from), copy: .text(from.address)))
-                }
-                if !subject.isEmpty { out.append(Fact("Mail", subject, copy: .run("page"), link: true)) }
-                out.append(Fact(sent ? "Sent" : "Received", PlacePreview.when(one.date)))
             case .upload(let host):
                 out.append(Fact("Sent to", Browser.siteName(host)))
                 out.append(Fact("Sent", PlacePreview.when(one.date)))
@@ -934,9 +925,6 @@ struct PlacePreview: View {
             return StoreHead.facts(id)
         case .storeMake:
             return []
-        case .purchase(let id):
-            guard let item = Purchases.shared.item(id) else { return [] }
-            return PlacePreview.purchaseFacts(item)
         case .hint(let id):
             guard let hint = Hints.shared.row(id) else { return [] }
             let kind = Noticing.Kind.of(hint)
@@ -985,12 +973,6 @@ struct PlacePreview: View {
             guard let snippet = MailSnippets.shared.snippet(id) else { return [] }
             var out = [Fact("Name", snippet.name), Fact("Type", ";" + snippet.name, copy: .text(";" + snippet.name))]
             if let key = Hotkey(stored: snippet.hotkey) { out.append(Fact("Shortcut", key.caps.joined())) }
-            out.append(Fact("Works", snippet.whereSaid))
-            if snippet.mailOnly {
-                if !snippet.subject.isEmpty { out.append(Fact("Subject", snippet.subject)) }
-                if !snippet.to.isEmpty { out.append(Fact("To", snippet.to)) }
-                if !snippet.files.isEmpty { out.append(Fact("Files", snippet.files.map(\.name).joined(separator: ", "))) }
-            }
             out.append(Fact("Times used", "\(snippet.uses)"))
             if let used = snippet.used { out.append(Fact("Last used", PlacePreview.when(used))) }
             out.append(Fact("Created", PlacePreview.when(snippet.made)))
@@ -1007,40 +989,6 @@ struct PlacePreview: View {
 
     /// A file's size, read once a path: the preview is drawn on every step.
     @MainActor static var sizes: [String: Int64] = [:]
-    /// A purchase's lines: what it costs and how, when it comes again or
-    /// arrives, whether its site is used, and its mail.
-    @MainActor static func purchaseFacts(_ item: Purchases.Item) -> [Fact] {
-        let p = item.purchase
-        var out: [Fact] = []
-        let day = { (date: Date) in date.englishFormatted(date: .abbreviated, time: .omitted) }
-        switch p.kind {
-        case .order:
-            if let status = Purchases.status(p) { out.append(Fact("Status", status)) }
-            if let arrives = p.arrives { out.append(Fact("Arrives", day(arrives))) }
-            if let tracking = p.tracking { out.append(Fact(p.carrier ?? "Tracking", tracking, copy: .text(tracking), style: .mono)) }
-            if let order = p.order { out.append(Fact("Order", order, copy: .text(order))) }
-            if let price = item.price { out.append(Fact("Paid", price)) }
-        case .subscription:
-            if let price = item.price { out.append(Fact("Price", price)) }
-            if p.canceled {
-                out.append(Fact("Canceled", p.ends.map { "Yours until " + day($0) } ?? "Yes"))
-            } else if let renews = p.renews {
-                out.append(Fact("Next charge", day(renews)))
-            }
-            if let card = item.card { out.append(Fact("Card", card)) }
-            if let idle = item.idle(now: Date()) {
-                out.append(Fact("Last opened", idle >= Purchases.window ? "Not this year" : idle == 0 ? "Today" : "\(idle) days ago"))
-            }
-        case .receipt:
-            if let price = item.price { out.append(Fact("Paid", price)) }
-            if let card = item.card { out.append(Fact("Card", card)) }
-            if let order = p.order { out.append(Fact("Order", order, copy: .text(order))) }
-        }
-        out.append(Fact(p.kind == .order ? "Mail" : "Receipt", p.date.englishFormatted(date: .abbreviated, time: .omitted), copy: .run("page"), link: true))
-        if let host = p.host { out.append(Fact("Site", Browser.siteName(host), copy: .text("https://" + host), link: true)) }
-        return out
-    }
-
     @MainActor static func size(_ path: String) -> Int64 {
         if let hit = sizes[path] { return hit }
         let size = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int64) ?? 0

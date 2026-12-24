@@ -137,7 +137,7 @@ extension Mcp {
             return done(got) { text(got["text"] as? String ?? "") }
         },
         McpTool("calendar", .read("Read Calendar"),
-                "The user's calendar: each Google account connected in Opal and the Mac's calendars Opal may read. Events by day with their times (local), whether the user said yes, and today's and tomorrow's call links. Free time is what isn't listed.",
+                "The user's calendar: the Mac's calendars Opal may read. Events by day with their times (local), whether the user said yes, and today's and tomorrow's call links. Free time is what isn't listed.",
                 ["from": ["type": "string", "description": "The first day, 2026-10-15; today when absent"],
                   "days": ["type": "integer", "minimum": 1, "maximum": 31, "description": "How many days from it, 1 when absent"]]) { name, input, id in
             var request: [String: Any] = ["do": "agent-calendar"]
@@ -146,10 +146,10 @@ extension Mcp {
             return done(got) { text(got["text"] as? String ?? "") }
         },
         McpTool("calendar_free", .read("Find Free Time"),
-                "The user's free time on the working days ahead, in their working hours (Settings › Mail › Calendar), from the same calendars as `calendar`: each day's free stretches long enough for `minutes`. For finding a meeting time: offer a few, as only the user's own calendars are known.",
+                "The user's free time on the working days ahead, in working hours (9:00 to 18:00), from the same calendars as `calendar`: each day's free stretches long enough for `minutes`. For finding a meeting time: offer a few, as only the user's own calendars are known.",
                 ["from": ["type": "string", "description": "The first day, 2026-10-15; now when absent"],
                   "days": ["type": "integer", "minimum": 1, "maximum": 20, "description": "How many working days, 5 when absent"],
-                  "minutes": ["type": "integer", "minimum": 5, "maximum": 480, "description": "How long the meeting is; the slot length Settings keeps when absent"]]) { name, input, id in
+                  "minutes": ["type": "integer", "minimum": 5, "maximum": 480, "description": "How long the meeting is; 30 when absent"]]) { name, input, id in
             var request: [String: Any] = ["do": "agent-calendar-free"]
             for key in ["from", "days", "minutes"] { if let v = input[key] { request[key] = v } }
             let got = ask(request)
@@ -249,24 +249,20 @@ extension Mcp {
             return done(got) { text(got["text"] as? String ?? "") }
         },
         McpTool("snippets", .read("Read Snippets"),
-                "The user's snippets that work in any box on a page: words kept to type again with ; and the snippet's name, or picked from ⌘;. Mail's own, with whom they are to or files, are mail_snippets'.",
+                "The user's snippets that work in any box on a page: words kept to type again with ; and the snippet's name, or picked from ⌘;.",
                 [:]) { name, input, id in
             let got = ask(["do": "agent-snippets"])
             return done(got) { text(got["text"] as? String ?? "") }
         },
         McpTool("snippet_save", .overwrite("Save a Snippet"),
-                "Keep words the user asked to keep as a snippet, or change one of theirs by its name: in any box they then type ; and the name. {{place}} marks a place for them to fill; {date}, {first_name} and {clipboard} are filled in. With to, cc, bcc or subject it is a mail snippet, for mail_draft's snippet (a mail snippet's files stay as they are: Settings › Snippets adds them).",
-                ["name": ["type": "string", "description": "Short, what they will type after ;"], "body": ["type": "string"],
-                 "to": ["type": "string", "description": "A mail snippet's addresses, a comma between"], "cc": ["type": "string"], "bcc": ["type": "string"],
-                 "subject": ["type": "string", "description": "A mail snippet's subject"]],
+                "Keep words the user asked to keep as a snippet, or change one of theirs by its name: in any box they then type ; and the name. {{place}} marks a place for them to fill; {date}, {first_name} and {clipboard} are filled in.",
+                ["name": ["type": "string", "description": "Short, what they will type after ;"], "body": ["type": "string"]],
                 required: ["name", "body"], subs: false) { name, input, id in
-            var request: [String: Any] = ["do": "agent-snippet-save", "name": input["name"] as? String ?? "", "body": input["body"] as? String ?? ""]
-            for key in ["to", "cc", "bcc", "subject"] { if let value = input[key] as? String { request[key] = value } }
-            let got = ask(request)
+            let got = ask(["do": "agent-snippet-save", "name": input["name"] as? String ?? "", "body": input["body"] as? String ?? ""])
             return done(got) { text(got["text"] as? String ?? "") }
         },
         McpTool("snippet_delete", .risky("Delete a Snippet", outside: false),
-                "Delete one of the user's snippets by its name, a mail snippet too, only when they asked for that one to go.",
+                "Delete one of the user's snippets by its name, only when they asked for that one to go.",
                 ["name": ["type": "string"]],
                 required: ["name"], subs: false) { name, input, id in
             let got = ask(["do": "agent-snippet-delete", "name": input["name"] as? String ?? ""])
@@ -346,11 +342,9 @@ extension Mcp {
                     "subscription": ["type": "string", "enum": ["trial", "renewal"], "description": "A free trial that starts charging, or a paid plan that renews, on due"],
                     "service": ["type": "string", "description": "A subscription's own site (figma.com), not the mail it came in"]],
                     "required": ["title"]]],
-                  "resolved": ["type": "array", "items": ["type": "string"], "description": "Ids of rows already on the new tab that are dealt with now"],
-                  "quiet": ["type": "array", "items": ["type": "string"], "description": "Mail threads read that wait on no one, as <account>|<thread id> from mail_triage"]],
+                  "resolved": ["type": "array", "items": ["type": "string"], "description": "Ids of rows already on the new tab that are dealt with now"]],
                 required: ["items"]) { name, input, id in
-            let got = ask(["do": "agent-suggest", "items": input["items"] as? [[String: Any]] ?? [], "resolved": input["resolved"] as? [String] ?? [],
-                           "quiet": input["quiet"] as? [String] ?? []])
+            let got = ask(["do": "agent-suggest", "items": input["items"] as? [[String: Any]] ?? [], "resolved": input["resolved"] as? [String] ?? []])
             return done(got) { text("Kept \(got["kept"] as? Int ?? 0).") }
         },
         McpTool("boost", .change("Try a Boost", outside: true),

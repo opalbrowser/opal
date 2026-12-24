@@ -889,8 +889,8 @@ final class ColumnPage: NSView {
     /// that keeps the rows from reading as the grid's next row.
     var nameBlock: CGFloat {
         guard let browser else { return 0 }
-        let named = (browser.namesSpaces || browser.windowPurpose == .privateOnly) && !browser.inMail
-        return named ? SideBar.row + SideBar.gap : SideBar.unnamedGap(pins: browser.pinnedCount > 0, named: named || browser.inMail)
+        let named = browser.namesSpaces || browser.windowPurpose == .privateOnly
+        return named ? SideBar.row + SideBar.gap : SideBar.unnamedGap(pins: browser.pinnedCount > 0, named: named)
     }
 
     /// The row or pin at `point`, in the page's own space.

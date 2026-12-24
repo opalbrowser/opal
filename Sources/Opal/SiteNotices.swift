@@ -351,7 +351,7 @@ enum SiteNotices {
             record(note)
             return
         }
-        guard await MailNotify.shared.center.permission() == .allowed else { return record(note) }
+        guard await MacNotices.shared.center.permission() == .allowed else { return record(note) }
         let content = Self.content(note)
         await addButtons(note, to: content)
         var shown: UNNotificationContent = content
@@ -664,8 +664,8 @@ enum SiteNotices {
     /// What macOS says about Opal, asked now: only after Allow on a site's
     /// card. A test world's answer is the bench's (os-yes, os-no).
     static func askMac() async -> Bool {
-        let notify = MailNotify.shared
-        if Store.testing, let record = notify.center as? MailNotify.Record {
+        let notify = MacNotices.shared
+        if Store.testing, let record = notify.center as? MacNotices.Record {
             let yes = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in macAnswer = { done.resume(returning: $0) } }
             record.state = yes ? .allowed : .denied
         } else {
@@ -730,7 +730,7 @@ enum SiteNotices {
     /// in a test world os:unasked|allowed|denied for what macOS says, and
     /// os-yes or os-no for its answer to the question.
     static func bench(_ command: String, browser: Browser) -> [String: Any] {
-        let record = MailNotify.shared.center as? MailNotify.Record
+        let record = MacNotices.shared.center as? MacNotices.Record
         let pick = { (prefix: String) -> Note? in
             let index = Int(command.dropFirst(prefix.count + 1)) ?? (shown.count - 1)
             return shown.indices.contains(index) ? shown[index] : nil
@@ -740,8 +740,8 @@ enum SiteNotices {
             macAnswer?(command == "os-yes")
             macAnswer = nil
         case let set where set.hasPrefix("os:"):
-            if let state = MailNotify.Permission(rawValue: String(set.dropFirst(3))) { record?.state = state }
-            Task { await MailNotify.shared.refresh() }
+            if let state = MacNotices.Permission(rawValue: String(set.dropFirst(3))) { record?.state = state }
+            Task { await MacNotices.shared.refresh() }
         case let seed where seed.hasPrefix("allow:"): remember(String(seed.dropFirst(6)), true)
         case let seed where seed.hasPrefix("block:"): remember(String(seed.dropFirst(6)), false)
         case "forget":
@@ -762,7 +762,7 @@ enum SiteNotices {
             if let note = pick("dismiss") { answer(UNNotificationDismissActionIdentifier, info(note)) }
         default: break
         }
-        return ["os": record?.state.rawValue ?? MailNotify.shared.permission.rawValue, "working": working, "faces": faces,
+        return ["os": record?.state.rawValue ?? MacNotices.shared.permission.rawValue, "working": working, "faces": faces,
                 "shown": shown.map { ["id": String($0.id), "worker": $0.worker, "origin": $0.origin, "title": $0.title, "body": $0.body,
                                       "tag": $0.tag, "icon": $0.icon, "look": $0.look, "request": $0.request,
                                       "from": $0.from, "sender": $0.sender, "category": content($0).categoryIdentifier,

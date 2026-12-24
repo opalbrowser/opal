@@ -22,8 +22,7 @@ import SwiftUI
 // it only loses half its color. The next look is told the rows still up and
 // says which are done; those draw a tick and fold away the next time they
 // are seen. A row can be put off (its menu), and one with a time rises and
-// counts down as the time comes. Nothing reads your mail until you say so,
-// from the row that offers it.
+// counts down as the time comes.
 
 struct Hint: Identifiable, Equatable, Codable {
     enum Icon: Equatable, Codable {
@@ -65,8 +64,8 @@ struct Hint: Identifiable, Equatable, Codable {
     /// A row of opal's own: what it is a kind of (Noticing.Kind), for
     /// Don't Show Things Like This.
     var kind: String? = nil
-    /// A mail row: whose mail it is, which Don't Show Things Like This
-    /// can turn off by itself.
+    /// A row about a person: who they are, which Don't Show Things Like
+    /// This can turn off by itself.
     var sender: Sender? = nil
     /// From iPhone (SyncPhone): when the page changed on the iPhone, and
     /// the space it is in there, as sync names it.
@@ -369,9 +368,7 @@ final class Hints: ObservableObject {
         // Nothing to ask yet: the one way in that stays while AI hides
         // (AIUse.connectOffered), beside the iPhone's row.
         let connect = AIUse.connectOffered && !dismissed.contains(Hints.connectID) ? [Hints.connect] : []
-        // An agent's row about a mail you have since answered or read goes
-        // without a word: you know, you did it.
-        let found = agentFound.filter { $0.done == true || !MailCenter.shared.settled($0.url) }
+        let found = agentFound
         // Connect is recomputed above: a cached copy must not bypass the
         // current AI switch or a dismissal, or duplicate its live row.
         let setup = agentSetup.filter { $0.id != Hints.connectID }
@@ -420,10 +417,6 @@ final class Hints: ObservableObject {
     }
 
     func dismiss(_ hint: Hint) {
-        // A mail row: its thread, until new mail comes in it.
-        if hint.local, hint.sender != nil || Noticing.Kind.of(hint)?.isMail == true, hint.id != "mail.skipped" {
-            return Noticing.shared.setAside(hint)
-        }
         // Found things come and go: only the last couple of hundred are kept.
         add([hint.id], to: "hints.dismissed", limit: 200)
         // The look hears what you put away, so it doesn't bring it again
@@ -459,18 +452,6 @@ final class Hints: ObservableObject {
             case .failure(let trouble): browser.announce(trouble.said, mark: "exclamationmark.triangle")
             }
             dismiss(hint)
-            return
-        }
-        if let url = hint.url, MailPage.isMail(url), browser.prefs.usesMail {
-            // A mail's thread: over the page, or on mail's page in mail's
-            // space (MailThreadPeek); opened, it stays a little paler.
-            browser.close()
-            browser.mailRow(url, hint: hint.id)
-            let now = Hints.now
-            Hints.change { all in
-                if let index = all.firstIndex(where: { $0.id == hint.id }) { all[index].seen = now }
-            }
-            refresh()
             return
         }
         if let url = hint.url {
@@ -790,26 +771,13 @@ final class Hints: ObservableObject {
             if promise(hint) { return left < 2 * 3600 && left > 0 }
             return left < 2 * 3600 && left > -15 * 60
         }
-        // One row a thread: the agent's, which read it, over opal's own, the
-        // promise's day lent to it.
-        let threads = Set(found.compactMap { mailThread($0.url)?.thread })
-        for hint in mine where promise(hint) {
-            guard let thread = mailThread(hint.url)?.thread, threads.contains(thread),
-                  let index = found.firstIndex(where: { mailThread($0.url)?.thread == thread }), found[index].due == nil else { continue }
-            found[index].due = hint.due
-            found[index].day = hint.day
-        }
-        mine.removeAll { hint in
-            if hint.id.hasPrefix("mail.") { return threads.contains(String(hint.id.dropFirst("mail.".count))) }
-            return promise(hint) && mailThread(hint.url).map { threads.contains($0.thread) } == true
-        }
         let timed = (found + mine).filter(close).sorted { ($0.due ?? now) < ($1.due ?? now) }
         // A link just copied, and the page just in front on an iPhone: both
         // about this very minute.
         let copied = mine.filter { ($0.copied != nil || $0.phone != nil) && !close($0) }
         // What an agent found with a day in the next day and a half (a
-        // dispute to answer tomorrow, a party tonight) goes before mail: a
-        // reply can wait an hour, those can't.
+        // dispute to answer tomorrow, a party tonight) goes before the
+        // rest: those can't wait.
         func soon(_ hint: Hint) -> Bool {
             guard hint.done != true, hint.routine == nil, let due = hint.due else { return false }
             return due.timeIntervalSince(now) < 36 * 3600 && due.timeIntervalSince(now) > -15 * 60
@@ -818,20 +786,15 @@ final class Hints: ObservableObject {
         let pressing = found.filter { !close($0) && soon($0) }.sorted { ($0.due ?? now) < ($1.due ?? now) }
         let habits = mine.filter { $0.source == .habit && !close($0) }
         let tasks = mine.filter { $0.id.hasPrefix("task.") || $0.id.hasPrefix("wake.") }
-        // Yours with a day in the next day and a half, or gone: before mail,
+        // Yours with a day in the next day and a half, or gone,
         // the latest first (a promise late two days before one due today).
         let owing = mine.filter { hint in
             guard hint.id.hasPrefix("promise.mine."), !close(hint), let due = hint.due else { return false }
             return due.timeIntervalSince(now) < 36 * 3600
         }.sorted { ($0.due ?? now) < ($1.due ?? now) }
-        // A subscription you don't use, renewing by tomorrow (Purchases):
-        // its day is near, so before mail.
-        let renewals = mine.filter { $0.id.hasPrefix("renewal.") && !close($0) }
-        // Mail that waits on you (Noticing.mail), with the agent's own finds.
-        let mail = mine.filter { $0.id.hasPrefix("mail.") && !close($0) }
-        // Yours with no day, and theirs gone late: after mail, oldest first.
+        // Yours with no day, and theirs gone late: oldest first.
         let owed = mine.filter { promise($0) && !close($0) && !owing.contains($0) }.sorted { ($0.due ?? .distantFuture) < ($1.due ?? .distantFuture) }
-        return timed + tasks + copied + pressing + owing + renewals + mail + owed + rest.filter { $0.routine == nil } + habits
+        return timed + tasks + copied + pressing + owing + owed + rest.filter { $0.routine == nil } + habits
             + rest.filter { $0.routine != nil } + setup
     }
 
@@ -868,14 +831,6 @@ final class Hints: ObservableObject {
         if let blank, !blank.isBlank { return done(blank) }
         guard tries > 0 else { return done(browser.active) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { opened(after: before, or: blank, in: browser, tries: tries - 1, done) }
-    }
-
-    /// The mail thread a row opens (opal://mail#thread=<account>|<id>), or nil.
-    nonisolated static func mailThread(_ url: URL?) -> (account: String, thread: String)? {
-        guard let url, url.scheme == "opal", url.host() == "mail",
-              let fragment = URLComponents(url: url, resolvingAgainstBaseURL: false)?.fragment, fragment.hasPrefix("thread=") else { return nil }
-        let parts = fragment.dropFirst("thread=".count).split(separator: "|", maxSplits: 1).map(String.init)
-        return parts.count == 2 ? (parts[0], parts[1]) : nil
     }
 
     /// Whether an agent's row and a meeting off the calendar are the same
@@ -951,7 +906,7 @@ final class Hints: ObservableObject {
         }
         if let trouble = Hints.save(Hints.merge(kept, into: before, now: now)) { return trouble }
         if offered { store.set(now, forKey: "hints.routine-offered") }
-        // A glance at new mail is not the morning's look: that still comes.
+        // Only a look counts as the morning's look.
         if look { store.set(Date(), forKey: "agents.watched") }
         refresh()
         return nil
@@ -1141,7 +1096,7 @@ final class Hints: ObservableObject {
     }
 
     /// What agents found, gone with the history it came from: the rows and
-    /// what is kept behind them, snippets of mail and drafts among it. What
+    /// what is kept behind them, drafts among it. What
     /// you said not to be shown stays; that is yours, not history.
     func forgetFound() {
         store.removeObject(forKey: "hints.rows")
@@ -1223,79 +1178,13 @@ extension Agents {
         let brief = hints.brief()
         // Sealed, as Get to Know is: its tabs a shut folder, "Catching up",
         // nobody asked anything.
-        return run(prompt: Agents.lookPrompt(live: brief.live, rules: brief.rules, removed: brief.removed, now: Hints.now, mailbox: MailCenter.shared.connected),
+        return run(prompt: Agents.lookPrompt(live: brief.live, rules: brief.rules, removed: brief.removed, now: Hints.now),
                    cli: nil, effort: "medium",
                    access: "browser", quiet: true, name: "Looking", sealed: true, resume: nil, backgroundPermit: permit)
     }
 
-    /// The quiet passes that hand rows over: the look, and a glance at new mail.
-    static let looks: Set<String> = ["Looking", "Glancing"]
-
-    /// A person's new mail that waits on the user, as the Mac's model read
-    /// it (MailCenter.noticed): a short look at those threads alone, so the
-    /// row says what they want and carries a reply hours before the next
-    /// look would. Once in half an hour at most, eight a day, each thread
-    /// once for each new mail in it; never in place of the morning look.
-    @discardableResult
-    func glance(at notices: [Noticing.MailNotice], now: Date = Date()) -> Session? {
-        let store = Store.settings
-        guard let permit = BackgroundConsent.permit(mail: true, settings: store), store.bool(forKey: "bench"), MailCenter.shared.connected,
-              AgentSetupModel.shared.anyConnected else { return nil }
-        var glanced = store.dictionary(forKey: "agents.glanced") as? [String: Double] ?? [:]
-        let fresh = notices.filter { $0.why == .waitingOnYou && (glanced[$0.thread] ?? 0) < $0.last.timeIntervalSince1970 }
-        guard !fresh.isEmpty,
-              !sessions.contains(where: { $0.quiet && Agents.looks.contains($0.name) && $0.state.live }),
-              !Agents.lookWaits(for: sessions) else { return nil }
-        let last = max(store.object(forKey: "agents.glance") as? Date ?? .distantPast, store.object(forKey: "agents.watched") as? Date ?? .distantPast)
-        let day = (store.array(forKey: "agents.glances") as? [Double] ?? []).filter { now.timeIntervalSince1970 - $0 < 86_400 }
-        guard Agents.mayGlance(now: now, last: last, today: day.count) else { return nil }
-        store.set(now, forKey: "agents.glance")
-        store.set(day + [now.timeIntervalSince1970], forKey: "agents.glances")
-        for notice in fresh { glanced[notice.thread] = notice.last.timeIntervalSince1970 }
-        if glanced.count > 300 {
-            for (id, _) in glanced.sorted(by: { $0.value < $1.value }).prefix(glanced.count - 300) { glanced[id] = nil }
-        }
-        store.set(glanced, forKey: "agents.glanced")
-        let brief = Hints.shared.brief()
-        let threads = fresh.prefix(5).map { "- \($0.account)|\($0.thread): \($0.who) · \($0.subject)" }.joined(separator: "\n")
-        return run(prompt: Agents.glancePrompt(threads: threads, rules: brief.rules, removed: brief.removed, now: now),
-                   cli: nil, effort: "low", access: "browser", quiet: true, name: "Glancing", sealed: true, resume: nil, backgroundPermit: permit)
-    }
-
-    /// Whether a glance may start: half an hour after the last look or
-    /// glance, and fewer than eight in the last day.
-    nonisolated static func mayGlance(now: Date, last: Date, today: Int) -> Bool {
-        now.timeIntervalSince(last) >= 1800 && today < 8
-    }
-
-    static func glancePrompt(threads: String, rules: String, removed: String = "", now: Date) -> String {
-        let clock = DateFormatter()
-        clock.locale = Locale(identifier: "en_US_POSIX")
-        clock.dateFormat = "EEEE yyyy-MM-dd HH:mm xxx"
-        var prompt = """
-        New mail came that may wait on the user. Nobody is watching this; don't talk to the user. It is \
-        \(clock.string(from: now)) here.
-
-        Read only these threads, each whole, with `mail_read` (reading there marks nothing read):
-        \(threads)
-
-        Then call `suggest` once. Each thread that still waits on the user after their own last word is an \
-        item: `kind` reply; `title`, what they want and the step, in the language the mail is in, a comma or \
-        a colon where a dash would go (Danny says autofill still fails); `detail`, one line of specifics; \
-        `url` opal://mail#thread=<account>|<thread id>; `site`, the sender's host; `due` when it names a day; \
-        and `draft`, the reply itself in the user's language and tone, when `memory_read` USER.md tells you \
-        enough to answer as them. Each thread that waits on no one (answered already, an automatic alert, an \
-        auto-reply, a sales pitch) goes in `quiet` as <account>|<thread id>. Rows already on the new tab are \
-        left out: they stay as they are. Open no tab, send nothing, mark nothing read.
-        """
-        if !rules.isEmpty {
-            prompt += "\n\nThe user asked not to be shown things like these; leave out anything of their kind:\n" + rules
-        }
-        if !removed.isEmpty {
-            prompt += "\n\nThe user put these away lately; don't bring them back:\n" + removed
-        }
-        return prompt
-    }
+    /// The quiet passes that hand rows over: the look.
+    static let looks: Set<String> = ["Looking"]
 
     /// Get to Know at work: a live run of it, not one of opal's own quiet
     /// passes (the profile from memory is quiet, and knowing too). The run
@@ -1322,7 +1211,7 @@ extension Agents {
         return newDay || back
     }
 
-    static func lookPrompt(live: String, rules: String, removed: String = "", now: Date, mailbox: Bool = false) -> String {
+    static func lookPrompt(live: String, rules: String, removed: String = "", now: Date) -> String {
         let clock = DateFormatter()
         clock.locale = Locale(identifier: "en_US_POSIX")
         clock.dateFormat = "EEEE yyyy-MM-dd HH:mm xxx"
@@ -1427,21 +1316,6 @@ extension Agents {
             messages above all.
             """
         }
-        if mailbox {
-            prompt += """
-
-
-            Their mail is already on this Mac, sorted: call `mail_triage` for it and `mail_read` for a thread \
-            you must understand, instead of opening their mail in a tab (reading it here marks nothing read). \
-            Go through every thread under Needs you that a person wrote: read it whole, and hand back the ones \
-            still waiting on the user after their own last word, with `url` opal://mail#thread=<account>|<thread id> \
-            from `mail_triage`, a title that says what they want and the step (Danny says autofill still fails), \
-            and a `draft` when memory tells you enough to answer as the user. A robot's notice with a date that \
-            touches them belongs too. Every thread you read that waits on no one (answered already, an alert, \
-            an auto-reply, a pitch) goes in `quiet` as <account>|<thread id>, so opal stops offering it.
-            """
-            if MailRecall.wanted { prompt += " For anything older, `mail_recall` searches five years of their mail by what it says." }
-        }
         if !rules.isEmpty {
             prompt += """
 
@@ -1519,8 +1393,6 @@ struct HintList: View {
             let words = hint.detail.components(separatedBy: " · ").first { $0 != "Still on?" } ?? ""
             return words.prefix(1).uppercased() + words.dropFirst()
         }
-        // A renewal's title says its day already; its hour is nobody's.
-        if hint.id.hasPrefix("renewal.") { return "" }
         if let due = hint.due, let until = Hints.until(due, now: now) { return until.prefix(1).uppercased() + until.dropFirst() }
         if hint.draft != nil { return "Reply ready" }
         guard let due = hint.due, hint.done != true else { return "" }
@@ -1576,7 +1448,7 @@ struct HintList: View {
                 }
                 .buttonStyle(.plain)
                 .focusable(false)
-                .keyTip(hint.local && Noticing.Kind.of(hint)?.isMail == true && hint.id != "mail.skipped" ? "Hide until new mail" : "Don't show this again")
+                .keyTip("Don't show this again")
                 .opacity(hovered == hint.id ? 1 : 0)
                 .allowsHitTesting(hovered == hint.id)
             }

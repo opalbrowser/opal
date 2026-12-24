@@ -76,15 +76,6 @@ extension Bench {
         let agents = c.agents
         let session = c.session
         let limit = Date().addingTimeInterval(request["seconds"] as? Double ?? 20)
-        if let mail = request["mailAsk"] as? String {
-            func heard() {
-                let status = agents.mailStatus(mail, session: session)
-                if status["state"] as? String != "waiting" || Date() >= limit { answer(status); return }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { heard() }
-            }
-            heard()
-            return
-        }
         // A question for the whole chat (Agents.askChat): waiting while the
         // chat still asks it, answered once it doesn't.
         if let chat = request["chat"] as? String {
@@ -440,12 +431,6 @@ extension Bench {
         let agents = c.agents
         // Allow or Not now on a permit's card, without a hand, a --test run only.
         guard Store.testing else { answer(["error": "agent-answer only works on a --test run"]); return }
-        if let mail = request["mailAsk"] as? String {
-            guard agents.mailRequest(mail) != nil else { answer(["error": "nothing asked there"]); return }
-            agents.answerMail(mail, yes: request["yes"] as? Bool ?? true)
-            answer(["ok": true])
-            return
-        }
         // A chat's own question (Agents.askChat), as its notification's buttons answer it.
         if let chat = request["chat"] as? String {
             guard agents.session(chat)?.permit != nil else { answer(["error": "nothing asked there"]); return }
@@ -466,9 +451,9 @@ extension Bench {
 
     /// The page's bottom right (AskStand), a --test run only
     /// (evals/mail/ask_stand.py): what stands there, the one in front's
-    /// card as it reads, the Undo toasts and a card's last words; with
-    /// `act`, its buttons: yes, no, undo, or elsewhere (answered on another
-    /// device, as AssistantApprovals.answerFromSync answers).
+    /// card as it reads and a card's last words; with `act`, its buttons:
+    /// yes, no, or elsewhere (answered on another device, as
+    /// AssistantApprovals.answerFromSync answers).
     func handleAskStand(_ c: AgentCall) {
         guard Store.testing else { c.answer(["error": "agent-ask-stand only works on a --test run"]); return }
         let agents = c.agents, browser = c.browser, stand = AskStand.shared
@@ -476,7 +461,6 @@ extension Bench {
         func front() -> (AgentPermit, Tab?, String?)? {
             switch held.first {
             case .chat(let id): return agents.session(id)?.permit.map { ($0, nil, id) }
-            case .mail(let id): return agents.mailRequest(id).map { ($0.permit, nil, nil) }
             case .tab(let id):
                 guard let tab = browser.everyTab.first(where: { $0.id == id }), let permit = tab.permit ?? tab.sending?.permit else { return nil }
                 return (permit, tab, nil)
@@ -485,11 +469,6 @@ extension Bench {
         }
         if let act = c.request["act"] as? String {
             switch act {
-            case "undo":
-                c.answer(["ok": stand.undoLast()])
-            case "open", "back", "all":
-                AgentAskCard.pressed.send(act == "open" ? String(c.request["index"] as? Int ?? 0) : act)
-                c.answer(["ok": true])
             case "yes", "no", "elsewhere":
                 guard let (permit, tab, chat) = front() else { c.answer(["error": "nothing stands there"]); return }
                 let yes = act != "no"
@@ -497,12 +476,11 @@ extension Bench {
                 if let shown = stand.presented[ObjectIdentifier(browser)], !shown.actionable || shown.key != permit.key {
                     c.answer(["error": "the answered card is still leaving"]); return
                 }
-                if case .mail(let id) = held.first { agents.answerMail(id, yes: yes) }
-                else if let chat { agents.answer(chat: chat, yes: yes, key: permit.key) }
+                if let chat { agents.answer(chat: chat, yes: yes, key: permit.key) }
                 else if let tab { agents.answer(tab, yes: yes) }
                 c.answer(["ok": true])
             default:
-                c.answer(["error": "act is yes, no, undo, elsewhere, open, back or all"])
+                c.answer(["error": "act is yes, no or elsewhere"])
             }
             return
         }
@@ -524,8 +502,6 @@ extension Bench {
                              "verb": permit.answers.last?.title ?? "", "weighty": permit.weighty,
                              "sending": tab?.sending != nil, "failure": tab?.sending?.failure ?? ""]
         }
-        said["toasts"] = stand.toasts.map { ["id": $0.id, "title": $0.title, "subject": $0.subject, "done": $0.done ?? "",
-                                              "left": max(0, $0.until.timeIntervalSinceNow)] as [String: Any] }
         said["ghosts"] = stand.ghosts.map { ["id": $0.id, "words": $0.words] }
         said["drawn"] = (stand.drawn[ObjectIdentifier(browser)] ?? 0) > 0
         c.answer(said)
@@ -541,10 +517,7 @@ extension Bench {
         guard Store.testing else { c.answer(["error": "agent-notice-click only works on a --test run"]); return }
         let agents = c.agents
         var info: [String: String] = [:]
-        if let mail = c.request["mailAsk"] as? String {
-            guard agents.mailRequest(mail) != nil else { c.answer(["error": "mail request asks nothing"]); return }
-            info = ["mailAsk": mail]
-        } else if let chat = c.request["chat"] as? String, !chat.isEmpty {
+        if let chat = c.request["chat"] as? String, !chat.isEmpty {
             guard let permit = agents.session(chat)?.permit else { c.answer(["error": "chat \(chat) asks nothing"]); return }
             info = ["permit": permit.key, "chat": chat]
         } else if let prefix = (c.request["tab"] as? String)?.lowercased(), !prefix.isEmpty {
@@ -595,10 +568,9 @@ extension Bench {
         }
         c.answer(["chat": chat, "state": root?.state.rawValue ?? "", "permit": root?.permit?.key ?? "",
                   "column": c.browser.chatOpen && c.browser.chatShown == chat,
-                  "question": root?.permit?.question ?? "", "reading": root?.mailReading ?? false,
+                  "question": root?.permit?.question ?? "",
                   "notices": AgentNotices.shared.asked.filter { $0.info["chat"] == chat }.map { ["category": $0.category, "body": $0.body] },
                   "cleared": AgentNotices.shared.cleared.filter { $0 == "agent.permit." + chat }.count,
-                  "mailAsks": agents.mailRequests.map { ["id": $0.id, "permit": $0.permit.key] },
                   "tabs": tabs])
     }
 
@@ -672,10 +644,6 @@ extension Bench {
             return
         case "answer":
             tab.answer = ("foot-preview", request["text"] as? String ?? "The page is ready to review.")
-        case "mail-permit":
-            agents.ask(tab, AgentPermit(kind: .sendMail(to: request["to"] as? String ?? "person@example.com", mail: "foot-preview"),
-                                       session: request["session"] as? String ?? "foot-preview", detail: request["detail"] as? String ?? "Preview only",
-                                       draft: request["text"] as? String ?? "A draft to review."))
         case "permit":
             // The other cards, for a chat's field (`session` its chat).
             let session = request["session"] as? String ?? "foot-preview"
@@ -706,7 +674,7 @@ extension Bench {
             tab.handoff = nil
             tab.sending = nil
         default:
-            answer(["error": "state must be answer, mail-permit, permit, sending, failed, sent or clear"])
+            answer(["error": "state must be answer, permit, sending, failed, sent or clear"])
             return
         }
         answer(["ok": true])

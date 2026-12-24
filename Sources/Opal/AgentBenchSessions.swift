@@ -41,24 +41,9 @@ extension Bench {
         let session = c.session
         // An assistant in the cloud's, or a task one started: what it may do.
         let mine = agents.assistant(of: session).map { AgentCapabilityCache.Assistant.read($0, browser: browser) }
-        // Another app's agent through `opal mcp` gets mail tools only once the
-        // person gave them to other apps (MailConsent.others).
-        // Opal's own chat gets them with Mail you hand to Claude off too: its
-        // first call asks the chat for the person's yes (Bench.mailAsks),
-        // rather than the agent going to Gmail's pages for want of them.
-        let asker = session.flatMap { agents.session($0) }
-        let own = asker != nil && asker?.cli != "external"
-        let mailHere = !agents.offMail(session)
-            && (own || (MailCenter.agentsAllowed && (MailConsent.others || Store.testing)))
         // Getting to know the user: only then its own two tools.
         let state = AgentCapabilityCache.State(folder: Routines.shared.running(session)?.folder == true, boost: Boosts.shared.mayCreate(session: session),
                 messages: browser.prefs.agentsMessages, mail: browser.prefs.mailCodes,
-                // With Mail on, before any account is in too:
-                // an agent setting one up needs mail_probe (docs/mail-providers.md, M3).
-                mailbox: (MailCenter.shared.connected || MailExperiment.otherAccounts()) && mailHere,
-                // Mail on, or an account in: mail_accounts connects one.
-                mailAgents: (MailExperiment.enabled() || MailCenter.shared.connected) && mailHere && MailCenter.agentsAllowed,
-                recall: MailRecall.wanted && mailHere,
                 asking: browser.prefs.asking(session).rawValue, knowing: agents.session(session)?.knowing == true,
                 assistant: mine)
         answer(agentCapabilities.answer(session: session, state: state))
@@ -121,7 +106,6 @@ extension Bench {
         let answer = c.answer
         let agents = c.agents
         let made = agents.attach(name: request["name"] as? String ?? "agent", client: request["client"] as? String)
-        if request["mail"] as? Bool == true { made.mail = true }
         // Working for an assistant in the cloud (a --test run's grant):
         // its tabs stay in the grant's space instead of going with you.
         if Store.testing, let assistant = request["assistant"] as? String { made.assistant = assistant }

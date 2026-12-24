@@ -6,10 +6,10 @@ import Testing
 extension QuestionKeysTests {
     @MainActor @Suite(.serialized)
     struct FieldPlaceShortcutTests {
-        private let additions: [FieldPlace] = [.clipboard, .emoji, .autofill, .chats, .routines, .store, .now, .purchases]
+        private let additions: [FieldPlace] = [.clipboard, .emoji, .autofill, .chats, .routines, .store, .now]
 
         @Test func everyStandaloneDestinationHasARecordableShortcut() throws {
-            for place in FieldPlace.allCases where !place.names.isEmpty && place != .mail {
+            for place in FieldPlace.allCases where !place.names.isEmpty {
                 let action = try #require(place.shortcut, "Missing shortcut for \(place)")
                 #expect(Shortcut.byAction[action] != nil)
                 #expect(Shortcut.context(action) == .browser)
@@ -17,7 +17,6 @@ extension QuestionKeysTests {
             }
             // These are entered with a page selection or a file request.
             for place in FieldPlace.allCases where place.names.isEmpty { #expect(place.shortcut == nil) }
-            #expect(Shortcut.byAction[.mail] != nil, "Mail keeps its space toggle")
         }
 
         @Test func newDestinationsStartUnboundAndSavedKeysCanBeChangedRemovedAndReset() throws {
@@ -96,10 +95,6 @@ extension QuestionKeysTests {
                 #expect(view.take(event))
                 #expect(browser.query.place == nil)
                 map.reset(action)
-            }
-            if !FieldPlace.purchases.offered {
-                #expect(!browser.openPlace(shortcut: .purchases))
-                #expect(browser.query.place == nil)
             }
         }
     }

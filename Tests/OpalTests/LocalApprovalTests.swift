@@ -16,7 +16,7 @@ import Testing
     @Test func aPayOrSendOfAnAttachedAgentGoesElsewhere() {
         let agents = Agents()
         let session = agents.attach(name: "claude-code")
-        for kind: AgentPermit.Kind in [.press(label: "Pay", ref: "e1"), .sendMail(to: "ann@example.com", mail: "k"),
+        for kind: AgentPermit.Kind in [.press(label: "Pay", ref: "e1"),
                                        .sendMessage(to: "Ann"), .upload(files: [], ref: "e2"), .use, .messages,
                                        .address(host: "example.com"), .saveSkill(name: "s", key: "k"),
                                        .signIn(host: "example.com", users: ["a", "b"])] {

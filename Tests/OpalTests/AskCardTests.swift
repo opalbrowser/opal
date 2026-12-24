@@ -23,30 +23,6 @@ struct AskCardTests {
         #expect(first.askOrder <= second.askOrder)
     }
 
-    @Test func mailSearchIsASearchFieldWithItsReach() {
-        let asker = session()
-        var permit = AgentPermit(kind: .mailRead, session: asker.id, detail: "Looks for \u{201C}boarding pass\u{201D}")
-        ApprovalDetails.shared.searching[ApprovalDetails.changeKey(session: asker.id, permit: permit)] = "Looks for \u{201C}boarding pass\u{201D}\nReads subjects and senders"
-        let content = AskContent.make(permit, tab: nil)
-        #expect(content.mark == .mail)
-        #expect(content.name == "Your mail")
-        #expect(content.question == "Let Claude search your mail?")
-        #expect(content.body == .search(words: "boarding pass", opens: false, scope: "And any search after it, until this chat ends."))
-        #expect(content.terms == "Reads subjects and senders")
-        // Another app's agent: its yes reaches its session, and says so.
-        permit.forSession = true
-        let session = AskContent.make(permit, tab: nil)
-        if case .search(_, _, let scope) = session.body { #expect(scope.contains("session")) } else { Issue.record("not a search") }
-    }
-
-    @Test func openingAMailReadsInsteadOfSearching() {
-        let asker = session()
-        let permit = AgentPermit(kind: .mailRead, session: asker.id, detail: "Opens \u{201C}Invoice #4471\u{201D}")
-        let content = AskContent.make(permit, tab: nil)
-        #expect(content.question == "Let Claude read your mail?")
-        #expect(content.body == .search(words: "Invoice #4471", opens: true, scope: "And any mail after it, until this chat ends."))
-    }
-
     @Test func aMessageIsItsBubbleUnderThePerson() {
         let asker = session()
         let permit = AgentPermit(kind: .sendMessage(to: "Mom"), session: asker.id, detail: "Messages", draft: "Landing at 18:40")
@@ -74,13 +50,6 @@ struct AskCardTests {
         #expect(content.sub == "Claude \u{00B7} Plan Lisbon trip")
         #expect(content.mark == .mac)
         #expect(content.body == .lines(["Files and terminal for this task."]))
-    }
-
-    @Test func snippetSkipsAShortGreeting() {
-        #expect(AskContent.snippet("Hi Dane,\nAs promised, meet Ilya.") == "As promised, meet Ilya.")
-        #expect(AskContent.snippet("The deck comes Friday.") == "The deck comes Friday.")
-        #expect(AskContent.quoted("Looks for \u{201C}Opal 0.32\u{201D}") == "Opal 0.32")
-        #expect(AskContent.quoted("Looks at what needs you") == nil)
     }
 
     @Test func initialsAndTintsAreStable() {

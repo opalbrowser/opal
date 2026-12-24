@@ -37,6 +37,9 @@ struct SettingsAnchorTests {
         }
         // Settings › Shortcuts anchors each row by its id ("key:" + a shortcut's).
         starts.insert("key:")
+        // A row that opens a sheet wears its page's anchor (SettingsSheetRow),
+        // named in the page table rather than at the row.
+        for page in SettingsPage.allCases where page.inSheet { whole.insert(page.openAnchor) }
         return (whole, starts)
     }
 

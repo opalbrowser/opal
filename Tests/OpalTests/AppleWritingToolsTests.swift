@@ -139,22 +139,15 @@ extension NativeAppleModelTests {
             try withChoice {
                 AppleModelAccess.enabled = true
                 let addressBehavior = AddressEditor.make().writingToolsBehavior
-                let mailBehavior = MailWordsView.make().writingToolsBehavior
                 AppleModelAccess.enabled = false
                 let address = AddressEditor.make()
-                let mail = MailWordsView.make()
                 #expect(address.writingToolsBehavior == .none)
-                #expect(mail.writingToolsBehavior == .none)
                 #expect(address.isFieldEditor)
-                #expect(mail.isEditable)
                 AppleModelAccess.enabled = true
                 #expect(address.writingToolsBehavior == addressBehavior)
-                #expect(mail.writingToolsBehavior == mailBehavior)
                 AppleModelAccess.enabled = false
                 AppleWritingTools.shared.apply(to: address)
-                AppleWritingTools.shared.apply(to: mail)
                 #expect(address.writingToolsBehavior == .none)
-                #expect(mail.writingToolsBehavior == .none)
             }
         }
 

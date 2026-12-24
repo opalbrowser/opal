@@ -1,11 +1,10 @@
 import SwiftUI
 import AppKit
-import MailCore
 
 // What stands beside the list for a request (FieldRequest): the thing
-// itself, drawn as it is, not a form about it. A page as its last look, a
-// mail as Mail shows it, the tabs that close struck through, a file's first
-// page, a person, the day a meeting lands in, the steps the agent takes with
+// itself, drawn as it is, not a form about it. A page as its last look,
+// the tabs that close struck through, a file's first
+// page, the day a meeting lands in, the steps the agent takes with
 // the one that is yours, the site's own form, the memory line. What Return
 // does is the foot's button: nothing under the object says it again. The
 // obvious kinds (a setting, the theme, a pin) have no object and no preview.
@@ -13,13 +12,11 @@ import MailCore
 
 enum RequestObject {
     case page(Diary.Hit, picture: URL?)
-    case mail(MailDesk.Row, note: String?)
     case tabs(closing: [Tab], kept: [Tab])
     case moving([Tab], to: String)
     case file(Keep)
-    case person(MailDesk.Contact, last: MailDesk.Row?)
-    case day(person: MailDesk.Contact?, label: String, start: Date)
-    case steps(mail: MailDesk.Row?, steps: [String], yours: Int?)
+    case day(label: String, start: Date)
+    case steps(steps: [String], yours: Int?)
     case form(site: String, tint: NSColor, team: String?, title: String, lines: [(String, String)], button: String)
     case memory(page: String, line: String)
     case answer(String)
@@ -31,13 +28,11 @@ struct RequestObjectView: View {
     var body: some View {
         switch object {
         case .page(let hit, let picture): page(hit, picture)
-        case .mail(let row, let note): mail(row, note)
         case .tabs(let closing, let kept): tabs(closing, kept)
         case .moving(let tabs, let to): moving(tabs, to)
         case .file(let keep): file(keep)
-        case .person(let contact, let last): person(contact, last)
-        case .day(let person, let label, let start): DayStrip(person: person, label: label, start: start)
-        case .steps(let row, let steps, let yours): plan(row, steps, yours)
+        case .day(let label, let start): DayStrip(label: label, start: start)
+        case .steps(let steps, let yours): plan(steps, yours)
         case .form(let site, let tint, let team, let title, let lines, let button): form(site, tint, team, title, lines, button)
         case .memory(let page, let line): memory(page, line)
         case .answer(let text): answer(text)
@@ -50,14 +45,6 @@ struct RequestObjectView: View {
         content()
             .frame(maxWidth: .infinity, alignment: .leading)
             .cardFrame()
-    }
-
-    private func initials(_ said: String, side: CGFloat = 28) -> some View {
-        Text(MailDesk.initials(said))
-            .font(.system(size: side * 0.4, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: side, height: side)
-            .background(Circle().fill(Color(nsColor: .systemGray)))
     }
 
     private func title(_ text: String) -> some View {
@@ -86,27 +73,6 @@ struct RequestObjectView: View {
                 Text("\u{201C}\(passage.prefix(160))\u{201D}").font(.system(size: 12.5)).foregroundStyle(Palette.ink).lineLimit(3)
             }
             small("You were here " + hit.at.englishFormatted(date: .abbreviated, time: .shortened))
-        }
-    }
-
-    private func mail(_ row: MailDesk.Row, _ note: String?) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            card {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 10) {
-                        initials(row.who)
-                        VStack(alignment: .leading, spacing: 1) {
-                            HStack(spacing: 6) {
-                                Text(row.who).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
-                                Text(row.at.englishFormatted(date: .abbreviated, time: .shortened)).font(.system(size: 11.5)).foregroundStyle(Palette.muted)
-                            }
-                            Text(row.subject.isEmpty ? "(no subject)" : row.subject).font(.system(size: 13)).foregroundStyle(Palette.ink).lineLimit(1)
-                        }
-                    }
-                    Text(row.line).font(.system(size: 12.5)).foregroundStyle(Palette.muted).lineLimit(3)
-                }
-            }
-            if let note { Text(note).font(.system(size: 13.5)).foregroundStyle(Palette.ink) }
         }
     }
 
@@ -150,29 +116,8 @@ struct RequestObjectView: View {
         }
     }
 
-    private func person(_ contact: MailDesk.Contact, _ last: MailDesk.Row?) -> some View {
+    private func plan(_ steps: [String], _ yours: Int?) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                initials(contact.said, side: 44)
-                VStack(alignment: .leading, spacing: 2) {
-                    title(contact.said)
-                    small("\(contact.threads) threads · \(contact.address)")
-                }
-            }
-            if let last {
-                card {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Last: " + last.subject).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Palette.ink).lineLimit(1)
-                        Text(last.line).font(.system(size: 12.5)).foregroundStyle(Palette.muted).lineLimit(2)
-                    }
-                }
-            }
-        }
-    }
-
-    private func plan(_ row: MailDesk.Row?, _ steps: [String], _ yours: Int?) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let row { mail(row, nil) }
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -255,7 +200,6 @@ struct RequestObjectView: View {
 /// The day a meeting lands in, from 9 to 6: what is already there, and the
 /// new one where it goes. The calendar is read once per day asked about.
 struct DayStrip: View {
-    let person: MailDesk.Contact?
     /// What the new block says: "You + Taro", "Focus".
     let label: String
     let start: Date
@@ -267,19 +211,6 @@ struct DayStrip: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let person {
-            HStack(spacing: 10) {
-                Text(MailDesk.initials(person.said))
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 28, height: 28)
-                    .background(Circle().fill(Color(nsColor: .systemGray)))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(person.said).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
-                    Text("\(person.threads) threads with you").font(.system(size: 11.5)).foregroundStyle(Palette.muted)
-                }
-            }
-            }
             Text(start.formatted(AppDates.dateTime.weekday(.wide).month().day()))
                 .font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.ink)
             ZStack(alignment: .topLeading) {

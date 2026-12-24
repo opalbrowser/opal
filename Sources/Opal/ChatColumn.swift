@@ -308,7 +308,6 @@ extension Browser {
             case .page, .tab: return item.tab.map(ChatAttachment.tab)
             case .selection: return item.text.map(ChatAttachment.quote)
             case .file: return item.url.map(ChatAttachment.file)
-            case .mail: return item.mail.map(ChatAttachment.mail)
             case .item: return item.text.map(ChatAttachment.quote)
             }
         })
@@ -754,7 +753,7 @@ final class ChatFeed: ObservableObject {
     static var bodies = 0
     @Published private(set) var chat: Chat?
     @Published private(set) var live = false
-    /// What the chat asks of itself, its mail (Agents.askChat): in the
+    /// What the chat asks of itself (Agents.askChat): in the
     /// field's place while the column shows it.
     @Published private(set) var permit: AgentPermit?
     private(set) var id: String?
@@ -1454,10 +1453,10 @@ struct ChatHead: View {
     private var list: some View {
         HStack(spacing: 4) {
             Text(archive ? "Archived Chats" : unreadOnly ? "Unread Chats" : "Chats")
-                .font(.system(size: 20, weight: .semibold)) // as mail's heading and a chat's own screen
+                .font(.system(size: 20, weight: .semibold)) // as a chat's own screen
                 .lineLimit(1)
             Spacer(minLength: 8)
-            // A new chat (mail's new letter) and the list's commands on one
+            // A new chat and the list's commands on one
             // glass, as a pair; away on its own. The ×'s glass, untinted, so
             // the three read as one row.
             HStack(spacing: 8) {
@@ -1745,7 +1744,7 @@ enum ChatQuestions {
         }
     }
 
-    /// Every chat under a row at once, as Mail's Archive Below.
+    /// Every chat under a row at once.
     static func archive(below count: Int, then: @escaping () -> Void) {
         let question = Question(title: count == 1 ? "Archive the chat below?" : "Archive \(count) chats below?",
                                 detail: "They leave your chats and stay in Archived Chats. Pinned and working chats stay.",
@@ -2964,16 +2963,14 @@ extension Agents {
         var tabs = browser.map { ChatAttachment.tabs(attached, in: $0) } ?? []
         if let tab, !tabs.contains(where: { $0.id == tab.id }) { tabs.insert(tab, at: 0) }
         let quotes = attached.compactMap(\.quote)
-        let mail = attached.compactMap(\.mail).map(MailChat.filled)
         let folders = attached.compactMap(\.folder).compactMap { id in browser?.nests.first { $0.id == id } }
-        let given = ChatAttachment.said(tabs: tabs, files: attached.compactMap(\.file), quotes: quotes, mail: mail, folders: folders, in: browser)
+        let given = ChatAttachment.said(tabs: tabs, files: attached.compactMap(\.file), quotes: quotes, folders: folders, in: browser)
         let message = given + (words.isEmpty ? ChatAttachment.noWords : words)
-        let carried = ChatAttachment.labels(tabs: tabs, files: attached.compactMap(\.file), quotes: quotes, mail: mail, folders: folders, in: browser)
+        let carried = ChatAttachment.labels(tabs: tabs, files: attached.compactMap(\.file), quotes: quotes, folders: folders, in: browser)
         let sent = tabs.map { ChatAttachment.tab($0.id) } + attached.filter { if case .tab = $0 { return false } else { return true } }
         // Asleep, its page loads while the agent starts: read by a tool
         // before it had, it was empty.
         for tab in tabs where tab.asleep { tab.wake() }
-        if let root = session(root(of: id)) { MailChat.took(mail, by: root) }
         // The tabs it went with are what this message is about: the chat's
         // target from now on (native_context's taskTargets), and its to
         // work in without a "use this tab?" first, as a new chat's are.

@@ -50,7 +50,6 @@ struct ColumnPointedTests {
         let prefs = browser.prefs
         let old = (prefs.sidebar, prefs.sideShut, prefs.sideFlank)
         prefs.sidebar = true; prefs.sideShut = false
-        browser.lookForMailSignInLink = {}
         let tabs = (0..<40).map { number in
             let tab = Tab()
             tab.restore(url: URL(string: "https://column-pointed.invalid/\(number)")!, title: "Row \(number)")

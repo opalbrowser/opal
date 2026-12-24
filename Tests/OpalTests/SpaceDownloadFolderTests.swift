@@ -104,7 +104,6 @@ struct SpaceDownloadFolderTests {
             try #require(Store.testing && Store.world != nil && Store.settings !== UserDefaults.standard)
             _ = NSApplication.shared
             let browser = Browser(windowID: UUID())
-            browser.lookForMailSignInLink = {}
             browser.dropSpare()
             let prefs = browser.prefs
             let root = FileManager.default.temporaryDirectory.appendingPathComponent("space-download-" + UUID().uuidString)

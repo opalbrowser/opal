@@ -29,7 +29,6 @@ struct PinHomePeekTests {
         Store.settings.set(false, forKey: "mail")
         Store.settings.set(false, forKey: "search.suggest")
         let id = UUID(), browser = Browser(windowID: id)
-        browser.lookForMailSignInLink = {}
         browser.dropSpare()
         var made: [Tab] = []
         func page(_ url: URL) -> Tab {

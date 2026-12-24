@@ -92,12 +92,11 @@ enum LibrarySettings {
     // MARK: - what the header shows
 
     /// A page's one switch, or nil where it has none to show: Agents'
-    /// only once there is one to pause, Mail's once there is mail.
+    /// only once there is one to pause.
     static func master(_ page: SettingsPage, _ model: SettingsModel, _ prefs: Preferences?) -> (title: String, key: ReferenceWritableKeyPath<Preferences, Bool>)? {
         guard prefs != nil, let about = page.master else { return nil }
         if page == .spaces, model.sheet == .spaces, model.opened == SpacePlace.new { return nil }
         if page.top == .ai, AgentSetupModel.shared.arriving { return nil }
-        if page == .mail, MailArrival.shows { return nil }
         return about
     }
 
@@ -228,7 +227,7 @@ private struct LibrarySettingsPicker: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Picker("Page", selection: Binding(get: { model.tab }, set: { model.go($0.first) })) {
+            Picker("Page", selection: Binding(get: { model.tab }, set: { model.take(.tab($0)) })) {
                 ForEach(LibrarySettings.menuTabs()) { tab in
                     Text(tab.title).tag(tab)
                 }
@@ -257,7 +256,6 @@ private struct LibrarySettingsHeader: View {
     @ObservedObject var model: SettingsModel
     let head: LibrarySettingsHead
     @ObservedObject private var agents = AgentSetupModel.shared
-    @ObservedObject private var mail = MailCenter.shared
 
     var body: some View {
         HStack(spacing: 8) {
@@ -423,8 +421,7 @@ private struct LibrarySettingsFilters: View {
         }
         let all = selection.categories
         let parts: [(String, [String])] = [
-            ("Browser", all.filter { !$0.hasPrefix("Mail") && $0 != "Snippets" && counts.extensions[$0] == nil }),
-            ("Mail", all.filter { $0.hasPrefix("Mail") || $0 == "Snippets" }),
+            ("Browser", all.filter { counts.extensions[$0] == nil }),
             ("Extensions", all.filter { counts.extensions[$0] != nil }),
         ]
         var titles: [String] = []

@@ -77,28 +77,3 @@ struct ReaderPreviewPage: View {
             .accessibilityLabel("A page in \(theme.spec.name)")
     }
 }
-
-/// The theme in use, small, on Websites' Reading mode row: its ground, an
-/// Aa in its face and two lines of its ink.
-struct ReaderThumb: View {
-    let prefs: ReaderPrefs
-    let dark: Bool
-
-    var body: some View {
-        let spec = prefs.spec
-        let look = prefs.look
-        let colors = prefs.colors(prefs.theme, dark: dark)
-        let shape = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
-        VStack(alignment: .leading, spacing: 2) {
-            Text("Aa").font(look.font.font(size: 10, weight: look.bold ? .bold : spec.fontWeight))
-            Capsule().fill(colors.ink.opacity(0.35)).frame(width: 20, height: 2)
-            Capsule().fill(colors.ink.opacity(0.35)).frame(width: 14, height: 2)
-        }
-        .foregroundStyle(colors.ink)
-        .padding(.leading, 5)
-        .frame(width: 34, height: 24, alignment: .leading)
-        .background(colors.ground, in: shape)
-        .overlay(shape.strokeBorder(Color.gray.opacity(0.25), lineWidth: 1))
-        .accessibilityHidden(true)
-    }
-}

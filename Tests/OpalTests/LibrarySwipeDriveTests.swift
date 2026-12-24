@@ -285,7 +285,7 @@ extension LibraryTests {
             let at = overColumn(fixture)
             let spaces = browser.spaces.count
             #expect(LibrarySwipeDrive.onLastSpace(browser), "\(browser.turnOrder.map(\.name)), on \(browser.space.name)")
-            #expect(add.hints, "spaces \(browser.spacesShown), column \(browser.sideShown), mail \(browser.inMail), library \(browser.libraryOpen)")
+            #expect(add.hints, "spaces \(browser.spacesShown), column \(browser.sideShown), library \(browser.libraryOpen)")
 
             // Toward a next space, where there is none: the hint's, and as
             // far along as the fingers.

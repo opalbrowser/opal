@@ -26,7 +26,6 @@ struct ImageTodayMenuTests {
             _ = NSApplication.shared
             previousFolderBrowser = Folders.shared.browser
             let made = Browser(windowID: id)
-            made.lookForMailSignInLink = {}
             browser = made
             let keys = ["tabs.linkFolders", "folders.names", "float.leave"]
             saved = Dictionary(uniqueKeysWithValues: keys.compactMap { key in Store.settings.object(forKey: key).map { (key, $0) } })

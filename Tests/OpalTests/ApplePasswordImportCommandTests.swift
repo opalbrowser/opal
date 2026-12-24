@@ -213,7 +213,6 @@ struct ApplePasswordImportCommandTests {
         Store.settings.set(false, forKey: "search.suggest")
         Store.settings.set([[String: String]](), forKey: FieldFavorites.key)
         let browser = Browser(windowID: UUID(), purpose: purpose)
-        browser.lookForMailSignInLink = {}
         browser.dropSpare(); browser.tabs.forEach { $0.customMark = "key"; $0.close() }
         browser.lay([]); browser.activeID = nil
         browser.prefs.searchSuggest = false; browser.prefs.fieldRequests = false

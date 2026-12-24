@@ -31,7 +31,6 @@ struct FieldScoringTests {
         #expect(SettingsPage.appearance.score("appear") != nil)
         #expect(SettingsPage.appearance.score("apper") != nil)
         #expect(SettingsPage.developers.score("localhost") != nil)
-        #expect(SettingsPage.mail.score("gmail") != nil)
         #expect(SettingsPage.appearance.score("q") == nil)
         let fresh = SettingsMatch.Prepared(title: "Appearance", words: "dark light theme")
         #expect(fresh.score("dark th") == SettingsMatch.score("dark th", title: "Appearance", words: "dark light theme"))

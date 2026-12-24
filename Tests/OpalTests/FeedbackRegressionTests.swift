@@ -2,7 +2,6 @@ import AppKit
 import Testing
 import WebKit
 @testable import Opal
-@testable import MailCore
 
 @MainActor
 @Suite(.serialized)

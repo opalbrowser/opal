@@ -441,7 +441,7 @@ extension Browser {
               launchArchived.insert(space).inserted else { return }
         let (left, gone) = QuitArchive.split(Session.read(space: space, window: windowID), before: date)
         guard !gone.isEmpty, archive.ready() else { return }
-        let name = space == Space.mailID ? Space.mail.name : spaces.first { $0.id == space }?.name
+        let name = spaces.first { $0.id == space }?.name
         archive.add(QuitArchive.entries(gone, space: space, spaceName: name))
         archive.flush()
         Session.write(now: true, space: space, window: windowID, left)
@@ -455,7 +455,6 @@ extension Browser {
     func archiveEveryRowFile() {
         guard launch.archivesBefore != nil else { return }
         for space in spaces { archiveRowFile(space.id) }
-        archiveRowFile(Space.mailID)
     }
 
     /// Today's tabs last looked at by `date`, here and in the spaces read

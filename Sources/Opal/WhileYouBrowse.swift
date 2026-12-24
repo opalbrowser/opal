@@ -12,7 +12,7 @@ struct WhileYouBrowsePage: View {
     var body: some View {
         PageHero(page: .whileYouBrowse)
         Section {
-            row("Tidy tabs", "Requires Apple Intelligence or a connected model (Claude or Codex).", $prefs.tidyTabs)
+            row("Tidy tabs", nil, $prefs.tidyTabs)
                 .settingsPicture(.tidyTabs).settingsAnchor("tidy-tabs")
             if prefs.tidyTabs {
                 TidySendsRow()
@@ -24,39 +24,30 @@ struct WhileYouBrowsePage: View {
                 .settingsAnchor("folder-names")
             row("Tidy downloads", "Rename downloads based on their content.", $prefs.tidyDownloads)
                 .settingsAnchor("tidy-downloads")
-            keyed("Instant links", before: "", keys: "⇧↩", after: "opens the top search result.", $prefs.instantLinks)
+            keyed("Instant links", keys: "⇧↩", $prefs.instantLinks)
                 .settingsPicture(.instantLinks).settingsAnchor("ai-instant-links")
-            keyed("Link previews", before: "Hold", keys: "⇧", after: "while hovering over a link to preview it.", $prefs.linkPreviews)
+            keyed("Link previews", keys: "⇧", $prefs.linkPreviews)
                 .settingsPicture(.linkPreviews).settingsAnchor("ai-link-previews")
         } footer: {
             if !FormModel.ready {
-                SettingsNote("Requires Apple Intelligence on this Mac.")
+                SettingsNote("Tidy tabs needs Apple Intelligence on this Mac or a connected Claude or Codex.")
                 if PlanText.any { SettingsNote("Without Apple Intelligence, \(PlanText.writer) handles link previews and download names.") }
             }
         }
     }
 
-    private func row(_ title: String, _ detail: String, _ on: Binding<Bool>) -> some View {
-        SettingsRow(title, detail: detail) { toggle(title, on) }
+    private func row(_ title: String, _ detail: String?, _ on: Binding<Bool>) -> some View {
+        SettingsRow(title, detail: detail ?? "") { toggle(title, on) }
     }
 
-    /// A row whose line names a key: the key on its plate, as Mail's ⌘J.
-    private func keyed(_ title: String, before: String, keys: String, after: String, _ on: Binding<Bool>) -> some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) { // design: SettingsRow's own gap
-                Text(title)
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    if !before.isEmpty { Text(before) }
-                    // A size under the words: at theirs the plate stood taller than the line.
-                    KeyGlyphs(keys: keys, size: 11, tint: nil, rest: 0.6)
-                    Text(after)
-                }
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .accessibilityElement(children: .combine)
+    /// A row a key works: the key on its plate beside the switch, the
+    /// picture saying what it does.
+    private func keyed(_ title: String, keys: String, _ on: Binding<Bool>) -> some View {
+        SettingsRow(title) {
+            HStack(spacing: 10) {
+                KeyGlyphs(keys: keys, size: 11, tint: nil, rest: 0.6)
+                toggle(title, on)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            toggle(title, on)
         }
     }
 

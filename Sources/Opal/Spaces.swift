@@ -89,6 +89,12 @@ struct Space: Codable, Identifiable, Equatable {
 
     /// The first space: the session and the store there were before spaces.
     static let firstID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+    /// The id the built-in Mail space had before it was removed. It was
+    /// never in the saved list, but a row file of its tabs may still be on
+    /// disk: nothing is made of it, and no space is recovered from it. It
+    /// used the shared sign-ins, so what may still be kept under it is
+    /// treated as the shared store's and never erased as a space's own.
+    static let retiredMailID = UUID(uuidString: "00000000-0000-0000-0000-00000000A11E")!
     var isFirst: Bool { id == Space.firstID }
 
     /// Stable logical profile identity; its Space may have been deleted.
@@ -345,7 +351,7 @@ enum Spaces {
         // Pending manual deletions can still have rows until finishErasing.
         let pending = (Store.settings.stringArray(forKey: "spaces.erasing-soon") ?? [])
             .compactMap { $0.split(separator: ":").first.flatMap { UUID(uuidString: String($0)) } }
-        let excluded = Set(pending).union([Space.pinsID, Space.mailID])
+        let excluded = Set(pending).union([Space.pinsID, Space.retiredMailID])
         var saved = SpaceRecovery.read(at: file, excluding: excluded) ?? []
         // Brought in before they could be one: joined now, and what each
         // has so far kept (`healLinked`).
@@ -521,7 +527,7 @@ enum Spaces {
     static var madeStores: [UUID: WKWebsiteDataStore] { stores }
 
     static func store(for id: UUID) -> WKWebsiteDataStore {
-        if id == Space.mailID || id == Space.pinsID || sharing.contains(id) { return Store.websites }
+        if id == Space.retiredMailID || id == Space.pinsID || sharing.contains(id) { return Store.websites }
         let id = signIn(of: id)
         return id == Space.firstID ? Store.websites : store(identified: id)
     }
@@ -545,7 +551,7 @@ enum Spaces {
     /// A deleted space's store and everything in it, emptied now and removed
     /// once WebKit lets go of it, at the latest at the next launch.
     static func erase(_ id: UUID) {
-        guard id != Space.firstID, id != Space.mailID, id != Space.pinsID else { return }
+        guard id != Space.firstID, id != Space.retiredMailID, id != Space.pinsID else { return }
         ChromiumPersistentProfiles.retireAssociation(id)
         WebPush.shared.drop(store: id)
         CertificateExceptions.forget(profile: id)
@@ -608,7 +614,7 @@ enum Spaces {
     /// clock while Opal is open or at the first launch after. Its sites'
     /// web pushes stop now: a deleted space shows no notifications.
     static func eraseLater(_ id: UUID, after wait: TimeInterval = signInsKept) {
-        guard id != Space.firstID, id != Space.mailID, id != Space.pinsID else { return }
+        guard id != Space.firstID, id != Space.retiredMailID, id != Space.pinsID else { return }
         WebPush.shared.drop(store: id)
         var kept = keptSignIns
         kept[id.uuidString] = Date().addingTimeInterval(wait).timeIntervalSince1970
@@ -702,17 +708,10 @@ extension Browser {
     var spacesShown: Bool { prefs.usesSpaces && windowPurpose == .normal }
 
     /// Whether ⌃1 to ⌃9 and Next and Previous Space go anywhere here: a
-    /// window that shows spaces, or, with spaces off, Mail's way in and
-    /// out, as the foot shows the one space and Mail beside it with ⌃1 and
-    /// ⌃2 on them and two fingers go between them (switchSpace). Keyed on
-    /// spacesShown alone, ⌃1 in Mail did nothing with spaces off
-    /// (feedback #1657).
-    var turnsSpaces: Bool {
-        spacesShown || (windowPurpose == .normal
-                        && (spaceID == Space.mailID || turnOrder.contains { $0.id == Space.mailID }))
-    }
+    /// window that shows spaces.
+    var turnsSpaces: Bool { spacesShown }
 
-    var space: Space { spaceID == Space.mailID ? .mail : spaces.first { $0.id == spaceID } ?? spaces[0] }
+    var space: Space { spaces.first { $0.id == spaceID } ?? spaces[0] }
 
     /// The original shared space while it exists, otherwise the first kept
     /// one. Never return the identifier of a deleted Personal space.
@@ -723,29 +722,19 @@ extension Browser {
     }
 
     /// The spaces in the order the foot, two fingers, ⌃1 to ⌃9 and a
-    /// switch's direction go through them: yours, with Mail among them in
-    /// its place once an account is in (MailSpaceLook.place, first until
-    /// moved). Mail is never in the saved list. With spaces off, the one
-    /// space there is and Mail beside it, as the envelope goes between
-    /// them: the others are only kept for when spaces come back
-    /// (leaveSpaces), and two fingers out of Mail went to one of them.
+    /// switch's direction go through them: yours.
     var turnOrder: [Space] {
         // A private window has no spaces to go to, as Arc's has none: never
-        // yours listed there, nor Mail (register 1015).
+        // yours listed there (register 1015).
         guard windowPurpose == .normal else { return [space] }
-        guard MailCenter.shared.connected, prefs.usesMail else { return spaces }
-        var order = prefs.usesSpaces ? spaces : [spaces.first { $0.id == Space.firstID } ?? spaces[0]]
-        order.insert(.mail, at: min(MailSpaceLook.place, order.count))
-        return order
+        return spaces
     }
 
     /// Whether two fingers over the column have a space to go to: another
-    /// of yours with spaces on, or Mail's, which is gone in and out of with
-    /// spaces off too (switchSpace). With spaces off they did nothing in
-    /// Mail, nor into it (feedback #158).
+    /// of yours with spaces on.
     var swipesSpaces: Bool {
         let order = turnOrder
-        return order.count > 1 && (prefs.usesSpaces || order.contains { $0.id == Space.mailID })
+        return order.count > 1 && prefs.usesSpaces
     }
 
     /// Every tab of the spaces not on screen, for the sleep timer.
@@ -832,12 +821,10 @@ extension Browser {
     /// (SpacePull), and hand it over themselves.
     func switchSpace(to id: UUID, washed: Bool = false) {
         guard windowPurpose == .normal else { return }
-        // Mail's space is gone in and out of with spaces off too (MailSpace).
-        let mail = id == Space.mailID || spaceID == Space.mailID
         // A Blank Window stays in the space it signs in as, unless that
         // space is gone (Arc's Spaces menu is off there).
         guard !blank || !spaces.contains(where: { $0.id == spaceID }) else { return }
-        guard prefs.usesSpaces || mail, id != spaceID, mail || spaces.contains(where: { $0.id == id }) else { return }
+        guard prefs.usesSpaces, id != spaceID, spaces.contains(where: { $0.id == id }) else { return }
         ColumnSpaceCarry.of(self)?.willPage()
         defer { ColumnSpaceCarry.of(self)?.switched() }
         if !washed { SpacePull.shared.interrupt(in: self) }
@@ -847,7 +834,7 @@ extension Browser {
         settleNow()
         // Across the top, the strip as it is now, pictured for its turn
         // (StripView); and how far two fingers had taken it.
-        let strip = prefs.sidebar || id == Space.mailID || spaceID == Space.mailID ? nil : StripView.of(self)
+        let strip = prefs.sidebar ? nil : StripView.of(self)
         let stripBefore = strip?.prepare()
         let spaceBefore = space
         let turnStart = SpaceShown.shared.handoff
@@ -855,7 +842,7 @@ extension Browser {
         let forward = (order.firstIndex(of: id) ?? 0) > (order.firstIndex(of: spaceID) ?? 0)
         // The page in front there on screen now, from its last frame,
         // before anything of the switch is written for SwiftUI (PageStills).
-        let visit = carryHome.map { $0 != id && id != Space.mailID } ?? false
+        let visit = carryHome.map { $0 != id } ?? false
         if !visit, let row = parked[id], let front = row.tabs.first(where: { $0.id == row.active }),
            !row.pairs.contains(where: { $0.contains(front.id) }) {
             showEarly(front)
@@ -868,8 +855,6 @@ extension Browser {
             strip.turn(from: stripBefore, old: spaceBefore, new: target, way: forward ? 1 : -1, start: turnStart)
             SwitchMeter.mark("strip")
         }
-        let intoMail = id == Space.mailID, outOfMail = spaceID == Space.mailID
-        guard !intoMail || prefs.usesMail else { return }
         // The column's spaces slide as one row, the one on screen pictured
         // before anything changes (SpacePager).
         let paging = SpacePager.shared.turn(self, to: id)
@@ -883,7 +868,6 @@ extension Browser {
         // key, more with more tabs (feedback, 2026-10-09). The page and the
         // rows under the mask come in that time, as the row slides.
         let washedEarly = paging && !washed ? setOff(to: id) : false
-        if intoMail { mailComing() }
         cancelTabEdit()
         hidePeek()
         // The page you were on, to stand under the field if the space you
@@ -945,9 +929,8 @@ extension Browser {
             rowTurning = true
             spaceID = id
             if windowID == nil { Spaces.current = id }
-            // Mail is left for the space you were in at the next launch.
             let currentKey = windowID.map { "window.\($0.uuidString).space" } ?? "space.current"
-            if id != Space.mailID { Store.settings.set(id.uuidString, forKey: currentKey) }
+            Store.settings.set(id.uuidString, forKey: currentKey)
             // The window's color and grain in the same beat as the rows and the
             // wash (P9): the space is the room. Worn at once, under the old one,
             // which clears in the render server (SpaceWash).
@@ -967,10 +950,7 @@ extension Browser {
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { wash.turning = false }
             }
-            if id == Space.mailID { MailSpaceLook.worn[ObjectIdentifier(self)] = SpacePaint(prefs) }
-            // Mail's space comes back with its tabs, asleep, and mail's page
-            // in front, made afresh (mailCame).
-            var back = parked.removeValue(forKey: id) ?? (id == Space.mailID ? Parked(tabs: loadRow(id).tabs, active: nil) : loadRow(id))
+            var back = parked.removeValue(forKey: id) ?? loadRow(id)
             // With them, any a call or an agent took into a space of its own
             // and has let go of since: they stood there, and join the rest.
             if toShowing { back = joinShared(back, along: staying.filter { $0.everywhere != nil } + aside, fromShowing: fromShowing, alongPairs: alongPairs + asidePairs) }
@@ -992,7 +972,7 @@ extension Browser {
             // empty: the field on its own ground, as Arc's empty window,
             // never the last space's page behind it (feedback #370).
             if active == nil {
-                if id != Space.mailID, visit || !Browser.holdsOwn(tabs), let page { under = .space(page, from: pageSpace) } else { settleUnder() }
+                if visit || !Browser.holdsOwn(tabs), let page { under = .space(page, from: pageSpace) } else { settleUnder() }
             }
             typed = ""
             fieldPutAway = false
@@ -1011,8 +991,7 @@ extension Browser {
             SpaceShown.shared.follow(id)
         }
         SwitchMeter.mark("written")
-        if intoMail { mailCame() } else if outOfMail { mailLeft() }
-        SwitchMeter.mark(intoMail ? "mail came" : outOfMail ? "mail left" : "arrived")
+        SwitchMeter.mark("arrived")
         // Back in the space whose tab in front has its video or its call
         // out: home.
         if let floating, floating == activeID { land(home: true) }
@@ -1030,7 +1009,7 @@ extension Browser {
     /// the two are crossed from the first frame of the slide.
     private func setOff(to id: UUID) -> Bool {
         var crossed = false
-        if !SpaceTurn.still, let paint = (id == Space.mailID ? Space.mail : spaces.first(where: { $0.id == id }))?.paint,
+        if !SpaceTurn.still, let paint = spaces.first(where: { $0.id == id })?.paint,
            let old = SpaceWash.grounded(in: self), let new = SpaceWash.grounded(paint, in: self) {
             spaceWash.backdrop?.wear(new)
             spaceWash.clear(old, from: 1, spring: true, base: new)
@@ -1045,13 +1024,6 @@ extension Browser {
     /// The window's color and grain as they are, kept with the space on
     /// screen: whatever Settings changed while it was up is its own.
     func keepPaint() {
-        if inMail {
-            // Mail follows the space you came from until its look is
-            // changed in it: then that look is Mail's (MailSpaceLook.worn).
-            let now = SpacePaint(prefs)
-            if now != MailSpaceLook.worn[ObjectIdentifier(self)], now != Space.mail.paint { MailSpaceLook.keep(now) }
-            return
-        }
         guard let at = spaces.firstIndex(where: { $0.id == spaceID }) else { return }
         let now = SpacePaint(prefs)
         guard spaces[at].paint != now else { return }
@@ -1059,15 +1031,14 @@ extension Browser {
         Spaces.write(spaces)
     }
 
-    /// ⌃1 to ⌃9: the spaces as the foot shows them, Mail in its place.
+    /// ⌃1 to ⌃9: the spaces as the foot shows them.
     func switchSpace(index: Int) {
         let order = turnOrder
         guard order.indices.contains(index) else { return }
         switchSpace(to: order[index].id)
     }
 
-    /// The next space along, or the one before, round the ends, Mail's
-    /// among them (turnOrder).
+    /// The next space along, or the one before, round the ends (turnOrder).
     func stepSpace(_ by: Int) {
         let order = turnOrder
         guard turnsSpaces, let here = order.firstIndex(where: { $0.id == spaceID }),
@@ -1169,10 +1140,6 @@ extension Browser {
     }
 
     func setSpaceIcon(_ id: UUID, to icon: String) {
-        if id == Space.mailID {
-            MailSpaceLook.setIcon(icon)
-            return
-        }
         guard let at = spaces.firstIndex(where: { $0.id == id }) else { return }
         spaces[at].chooseIcon(icon)
         Spaces.write(spaces)
@@ -1194,11 +1161,6 @@ extension Browser {
     /// A space's color and grain: worn now if it is the one on screen,
     /// kept for when it is next if not.
     func setSpacePaint(_ id: UUID, to paint: SpacePaint) {
-        if id == Space.mailID {
-            if inMail { paint.wear(prefs); MailSpaceLook.worn[ObjectIdentifier(self)] = paint }
-            MailSpaceLook.keep(paint)
-            return
-        }
         guard let at = spaces.firstIndex(where: { $0.id == id }) else { return }
         if id == spaceID { paint.wear(prefs) }
         guard spaces[at].paint != paint else { return }
@@ -1239,7 +1201,7 @@ extension Browser {
     /// Into the profile whose store this is, with or without a space in
     /// it (Browser.moveSpace(_:toProfile:)): the shared one, or any other.
     func setSpaceProfile(_ id: UUID, store: UUID) {
-        guard id != Space.mailID, id != Space.pinsID, store != Space.mailID, store != Space.pinsID else { return }
+        guard id != Space.retiredMailID, id != Space.pinsID, store != Space.retiredMailID, store != Space.pinsID else { return }
         applySpaceProfile(id, store: store)
     }
 
@@ -1317,10 +1279,9 @@ extension Browser {
         // first pin or folder tab woken for it: every swipe through the
         // spaces after a launch opened an old folder's page (alpha feedback,
         // 2026-10-18). A shared pin only when it was left on one
-        // (SharedPins.swift). Mail's page is put in front by mailCame.
+        // (SharedPins.swift).
         let row = back.tabs + staying
-        let front = row.contains { $0.id == back.active } ? back.active
-            : spaceID == Space.mailID ? row.first { !$0.bench && $0.everywhere == nil }?.id : nil
+        let front = row.contains { $0.id == back.active } ? back.active : nil
         showRow(row, active: front)
         pairs = back.pairs
         if !pairs.isEmpty { keepPairs() }
@@ -1347,25 +1308,16 @@ extension Browser {
         Spaces.write(spaces)
     }
 
-    /// Dragged along the foot to another place among them all, Mail's
-    /// included (turnOrder): any of them goes anywhere, as in Arc. ⌃1 to
+    /// Dragged along the foot to another place among them all
+    /// (turnOrder): any of them goes anywhere, as in Arc. ⌃1 to
     /// ⌃9 follow.
     func moveInOrder(_ id: UUID, to index: Int) {
         let order = turnOrder
         guard let from = order.firstIndex(where: { $0.id == id }), index != from, order.indices.contains(index) else { return }
         var moved = order
         moved.insert(moved.remove(at: from), at: index)
-        // Among your own, the place it takes past the others of yours.
-        let mine = moved.filter { $0.id != Space.mailID }
-        if id != Space.mailID {
-            guard let to = mine.firstIndex(where: { $0.id == id }) else { return }
-            if spaces.firstIndex(where: { $0.id == id }) != to { moveSpace(id, to: to) }
-        }
-        // Mail where the row now has it, whichever of them moved.
-        if let mail = moved.firstIndex(where: { $0.id == Space.mailID }), mail != order.firstIndex(where: { $0.id == Space.mailID }) {
-            MailSpaceLook.place = mail
-            MailSpaceLook.changed()
-        }
+        guard let to = moved.firstIndex(where: { $0.id == id }) else { return }
+        if spaces.firstIndex(where: { $0.id == id }) != to { moveSpace(id, to: to) }
     }
 
     /// Another place among them; ⌃1 to ⌃9 follow the order.
@@ -1377,7 +1329,7 @@ extension Browser {
 
     /// A space, its tabs, and, if it had its own, its cookies and sign-ins,
     /// gone. At least one space stays; the original shared store is never
-    /// erased, since other spaces, Mail and extensions may still use it.
+    /// erased, since other spaces and extensions may still use it.
     /// `undoable`, deleted by hand: for a minute ⌘Z brings it back whole,
     /// its tabs, routes and sign-ins. Its own sign-ins are erased a day
     /// after it goes (Spaces.signInsKept), however it was deleted.
@@ -1575,10 +1527,7 @@ extension Browser {
         lay(left)
         if let wasActive, ids.contains(wasActive) {
             let own = left.filter { !$0.bench }
-            if inMail, let mail = mailPageTab {
-                // Out of mail's space: mail, as it was left (MailTabRows).
-                select(mail)
-            } else if own.isEmpty {
+            if own.isEmpty {
                 // Nothing left here: the field, on the window's own ground.
                 activeID = nil
                 askNew()
@@ -1635,7 +1584,7 @@ extension Browser {
     /// for a move made a beat after the click (the menu's, on Arc's clock).
     @discardableResult
     func moveFolder(_ nest: Nest, to target: UUID, say: Bool = true, ask: Bool = true, hand: Bool? = nil) -> Bool {
-        guard prefs.usesSpaces, target != spaceID, target != Space.mailID,
+        guard prefs.usesSpaces, target != spaceID,
               let to = spaces.first(where: { $0.id == target }) else { return false }
         let byHand = hand ?? Browser.handMade
         let picked = tabs(in: nest).filter { sendable($0) && $0.everywhere == nil }
@@ -1788,7 +1737,7 @@ extension Browser {
     }
 
     /// A link a page opens in a new tab (a ⌘-click, a middle click,
-    /// target=_blank, a mail's link, a peek opened as a tab) to a site a
+    /// target=_blank, a peek opened as a tab) to a site a
     /// rule keeps in another space (LinkRoutes.pageLinkSpace): opened
     /// there, in that space's sign-ins, as Arc's Air Traffic Control sends
     /// it. In front, the window goes with it. Behind, it waits at the top
@@ -1980,9 +1929,7 @@ struct SpaceSwipe: NSViewRepresentable {
     @MainActor private static let columns = NSHashTable<Catch>.weakObjects()
 
     /// A swipe begun over the column is the column's, even where a pane
-    /// lies under it: mail's pane runs under the column brought out over it
-    /// as a card, and took the swipe there for mail's back and forward
-    /// (MailSwipe), the row of spaces caught and left still (feedback #158).
+    /// lies under it.
     @MainActor static func claims(_ event: NSEvent) -> Bool {
         columns.allObjects.contains { catcher in
             catcher.column && catcher.acceptsInput && catcher.window === event.window

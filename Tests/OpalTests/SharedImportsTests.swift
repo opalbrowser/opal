@@ -13,7 +13,7 @@ struct SharedImportsTests {
         let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/Opal")
         #expect(try exported(app.appendingPathComponent("SharedImports.swift")).sorted()
-                == ["Combine", "CoreGraphics", "OpalCoreClient", "SwiftUI", "WebKit", "os"])
+                == ["Combine", "CoreGraphics", "OpalCoreClient", "OpalStore", "SwiftUI", "WebKit", "os"])
         var everywhere = Set<String>()
         for case let file as URL in try #require(FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil))
         where file.pathExtension == "swift" { everywhere.formUnion(try exported(file)) }

@@ -138,16 +138,14 @@ struct SideFoot: View {
         HStack(spacing: 2) {
             if mirrored {
                 corner
-                mailDoor
                 middle
                 LibraryDoor(browser: browser)
             } else {
-                // Opal: the Library keeps the outer corner, including in
-                // Mail, and shows the downloads there; their own button
+                // Opal: the Library keeps the outer corner, and shows the
+                // downloads there; their own button
                 // (HoardSlot) is retired (LibraryDoor.swift).
                 LibraryDoor(browser: browser)
                 middle
-                mailDoor
                 corner
             }
         }
@@ -155,23 +153,13 @@ struct SideFoot: View {
         .padding(.bottom, SideBar.margin)
     }
 
-    /// The spaces, Mail's among them in its place (turnOrder), in Mail's
-    /// foot too: the way back out is one of them (footShowsSpaces).
+    /// The spaces (turnOrder), where the foot shows them (footShowsSpaces).
     @ViewBuilder private var middle: some View {
         if browser.footShowsSpaces {
             SpaceRow(browser: browser)
                 .padding(.horizontal, 2)
         } else {
             Spacer(minLength: CapsulePlan.air - 4)
-        }
-    }
-
-    /// Mail's space, in and out, only where nothing else goes there: with
-    /// spaces it is one of them in the row, and the mail pin is a door of
-    /// its own. Spaces off and no pin: this.
-    @ViewBuilder private var mailDoor: some View {
-        if MailCenter.shared.connected, !prefs.usesSpaces, browser.windowPurpose == .normal, !MailCenter.hasPin(browser) {
-            MailDoor(browser: browser)
         }
     }
 
@@ -228,7 +216,7 @@ struct SpaceRowPlan: Equatable {
     }
 }
 
-/// The spaces in the foot, Mail's among them in its place: each its emoji,
+/// The spaces in the foot: each its emoji,
 /// gray but the one on screen, or with too little room a dot, the space on
 /// screen keeping its icon unless dots were explicitly chosen. Under the
 /// pointer a space shows its emoji in color, a dot too, and its tip names
@@ -276,7 +264,7 @@ struct SpaceRow: View {
         .frame(height: Door.side)
     }
 
-    /// Where the space in the hand would land: anywhere, Mail too.
+    /// Where the space in the hand would land: anywhere.
     private func landing(_ from: Int, _ order: [Space], _ plan: SpaceRowPlan) -> Int {
         var edge: CGFloat = 0
         let centers = order.map { space in
@@ -413,13 +401,8 @@ struct SpaceSlot: View {
         .accessibilityValue(on ? "Selected" : "")
     }
 
-    /// ⌃1 to ⌃9, as they are set now; Mail's own ⇧⌘I for Mail, whose
-    /// number by its place works too.
+    /// ⌃1 to ⌃9, as they are set now.
     private var keys: String? {
-        if space.id == Space.mailID {
-            let text = Keymap.shared.text(.mail)
-            return text.isEmpty ? nil : text
-        }
         guard index < 9, let action = Shortcut.Action(rawValue: "space\(index + 1)") else { return nil }
         let text = Keymap.shared.text(action)
         return text.isEmpty ? nil : text
@@ -429,8 +412,8 @@ struct SpaceSlot: View {
 /// A space's emoji in gray, drawn once: SwiftUI's saturation doesn't reach
 /// a color emoji's glyph, which keeps its colors under the filter. A mark
 /// whose gray is near the ground's own is brought off it, as far as the
-/// others stand: Mail's ✉️ is white, and gray at half strength it was gone
-/// from a light column, its place an empty gap in the row.
+/// others stand: a white ✉️, gray at half strength, was gone from a light
+/// column, its place an empty gap in the row.
 @MainActor
 enum GrayMark {
     private static var made: [String: NSImage] = [:]
@@ -1296,7 +1279,7 @@ final class SpacePull: ObservableObject {
         to = there
         // Its row ready to be drawn under this one (StripComing), as it
         // would be read on the switch anyway.
-        if there.id != browser.spaceID, there.id != Space.mailID, browser.parked[there.id] == nil {
+        if there.id != browser.spaceID, browser.parked[there.id] == nil {
             browser.parked[there.id] = browser.loadRow(there.id)
         }
         // Its page in front, and the other half when it is one of two side

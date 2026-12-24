@@ -1,9 +1,10 @@
 import Foundation
-import MailCore
 
 // Promises in Now (docs/promises.md): what you said you'd do, and what
 // people said they'd do for you, as one row in Now on the day it is due,
-// and never before. Read on this Mac (MailPromise); shown by rules that
+// and never before. Said on sites (what you sent from a page, and what a
+// site's notification brought you), read on this Mac (MailPromise, at the
+// end of this file); shown by rules that
 // keep it quiet: a promise is a row only in its window (its day, its last
 // two hours when a time was said, after its day when it is theirs and they
 // have gone quiet), one at most in the field's two rows, two different
@@ -19,47 +20,21 @@ final class Promises {
 
     // MARK: - what is open
 
-    /// A promise as Now sees it: the mail's reading, and where it lives.
+    /// A promise as Now sees it: the sentence's reading, and where it lives.
     struct Item: Equatable {
         var promise: MailPromised
-        var account: String
-        /// Their mail since its day: they spoke up, nothing to nudge.
+        /// They wrote again since its day: they spoke up, nothing to nudge.
         var heard = false
-        /// Said on a site, not in mail: the page it was said on, and the
-        /// site's name ("Slack").
+        /// The page it was said on, and the site's name ("Slack").
         var page: URL? = nil
         var source: String? = nil
 
-        var id: String { page == nil ? Promises.id(promise) : (promise.theirs ? "promise.theirs.web." : "promise.mine.web.") + promise.message }
+        var id: String { (promise.theirs ? "promise.theirs.web." : "promise.mine.web.") + promise.message }
     }
 
-    /// Every account's open promises, both ways, with whether they spoke
-    /// up after the day theirs named. The address field asks for these as
-    /// it composes its first rows, so they are read through the store's
-    /// WAL reader: a sync write never holds the click (row 857).
+    /// Every open promise, both ways.
     func items(now: Date) -> [Item] {
-        let said = web.filter { $0.promise.state == .open || $0.promise.state == .judgment }
-        guard MailCenter.shared.connected else { return testing + said }
-        var out: [Item] = said
-        for engine in MailCenter.shared.engines.values {
-            let store = engine.store.off
-            for promise in store.promises(states: [.open, .judgment]) {
-                var item = Item(promise: promise, account: engine.account)
-                if promise.theirs, let due = promise.due, due < now {
-                    item.heard = store.messages(thread: promise.thread)
-                        .contains { $0.from.address.lowercased() == promise.address && $0.date > due }
-                }
-                out.append(item)
-            }
-        }
-        return out + testing
-    }
-
-    /// Promises a test world hands over (bench `hints-promises` add).
-    var testing: [Item] = []
-
-    nonisolated static func id(_ promise: MailPromised) -> String {
-        (promise.theirs ? "promise.theirs.mail." : "promise.mine.mail.") + promise.thread
+        web.filter { $0.promise.state == .open || $0.promise.state == .judgment }
     }
 
     // MARK: - its window
@@ -126,13 +101,11 @@ final class Promises {
 
     nonisolated static func hint(_ item: Item, still: Bool = false, now: Date) -> Hint {
         let promise = item.promise
-        var parts = URLComponents(string: "opal://mail")!
-        parts.fragment = "thread=" + item.account + "|" + promise.thread
         let host = item.page?.host() ?? promise.address.split(separator: "@").last.map(String.init)
         let words = Promises.words(promise, now: now)
-        let detail = (still ? "Still on? · " : "") + words + " · " + (item.source ?? "Mail")
+        let detail = (still ? "Still on? · " : "") + words + (item.source.map { " · " + $0 } ?? "")
         return Hint(id: item.id, icon: .picture(promise.theirs ? "mail" : "reply", site: host), title: title(promise), detail: detail,
-                    url: item.page ?? parts.url, due: promise.due, quote: promise.quote, source: .noticed,
+                    url: item.page, due: promise.due, quote: promise.quote, source: .noticed,
                     kind: promise.theirs ? Noticing.Kind.promiseTheirs.rawValue : Noticing.Kind.promiseMine.rawValue,
                     sender: promise.address.isEmpty ? nil : Hint.Sender(address: promise.address, name: first(promise.person, promise.address)),
                     day: promise.due != nil && !promise.timed ? true : nil)
@@ -380,28 +353,18 @@ final class Promises {
         Hints.shared.compose()
     }
 
-    /// Done by hand: kept for good, here and in Mail's list.
+    /// Done by hand: kept for good.
     func done(_ hint: Hint) {
         set(hint, state: .done)
         acted(hint.id)
         Hints.shared.compose()
     }
 
-    /// Every open promise behind a row (one row a thread) put in a state.
+    /// The promise behind a row put in a state.
     private func set(_ hint: Hint, state: MailPromised.State) {
-        if hint.id.contains(".web.") {
-            var all = web
-            for index in all.indices where all[index].id == hint.id { all[index].promise.state = state }
-            web = all
-            return
-        }
-        guard let (account, thread) = Hints.mailThread(hint.url).map({ ($0.account, $0.thread) }) else { return }
-        let theirs = hint.id.hasPrefix("promise.theirs.")
-        testing.removeAll { $0.account == account && $0.promise.thread == thread && $0.promise.theirs == theirs }
-        guard let store = MailCenter.shared.engines[account]?.store else { return }
-        for promise in store.promises(states: [.open, .judgment]) where promise.thread == thread && promise.theirs == theirs {
-            store.setPromise(promise, state: state)
-        }
+        var all = web
+        for index in all.indices where all[index].id == hint.id { all[index].promise.state = state }
+        web = all
     }
 
     // MARK: - said on sites
@@ -440,7 +403,7 @@ final class Promises {
                                        kind: MailPromised.Kind(rawValue: kind) ?? .word, due: due.map(Date.init(timeIntervalSince1970:)),
                                        at: Date(timeIntervalSince1970: at), state: MailPromised.State(rawValue: state) ?? .open,
                                        theirs: theirs, soft: soft, timed: timed)
-            return Item(promise: promise, account: "web", heard: heard == true, page: URL(string: page), source: source.isEmpty ? nil : source)
+            return Item(promise: promise, heard: heard == true, page: URL(string: page), source: source.isEmpty ? nil : source)
         }
     }
 
@@ -493,7 +456,7 @@ final class Promises {
             let promise = MailPromised(message: UUID().uuidString, thread: place, quote: quote, person: "", address: host,
                                        kind: read.kind, due: due?.date, at: now, state: read.judgment ? .judgment : .open,
                                        soft: due?.soft ?? false, timed: due?.timed ?? false)
-            all.append(Item(promise: promise, account: "web", page: url, source: Promises.site(host)))
+            all.append(Item(promise: promise, page: url, source: Promises.site(host)))
             changed = true
         }
         if changed {
@@ -525,7 +488,7 @@ final class Promises {
             let promise = MailPromised(message: UUID().uuidString, thread: host + ":" + person, quote: sentence, person: person,
                                        address: host, kind: read.kind, due: due?.date, at: now, state: read.judgment ? .judgment : .open,
                                        theirs: true, soft: due?.soft ?? false, timed: due?.timed ?? false)
-            all.append(Item(promise: promise, account: "web", page: origin, source: Promises.site(host)))
+            all.append(Item(promise: promise, page: origin, source: Promises.site(host)))
             changed = true
         }
         if changed {
@@ -543,7 +506,7 @@ final class Promises {
             ["id": item.id, "quote": item.promise.quote, "title": Promises.title(item.promise), "theirs": item.promise.theirs,
              "due": item.promise.due.map { ISO8601DateFormatter().string(from: $0) } ?? "", "window": Promises.due(item, now: now),
              "status": Promises.status(item.promise, now: now), "may": stand(item.id), "state": item.promise.state.rawValue,
-             "source": item.source ?? "Mail", "page": item.page?.absoluteString ?? ""]
+             "source": item.source ?? "", "page": item.page?.absoluteString ?? ""]
         }, "attention": attention.mapValues { ["days": $0.days, "acted": $0.acted ?? 0] }]
     }
 
@@ -553,6 +516,256 @@ final class Promises {
         Store.settings.removeObject(forKey: "promises.acted")
         Store.settings.removeObject(forKey: "promises.not")
         Store.settings.removeObject(forKey: "promises.web")
-        testing = []
+    }
+}
+
+// MARK: - reading a promise
+
+// A promise is a thing someone said they would do, for someone, in the
+// first person and the future ("I'll send them by Friday", "Will intro you
+// to Kenji tomorrow"), never a question, a plan ("I'll be in Berlin"), a
+// wish ("we should grab coffee"), a maybe ("I'll try to") or a condition
+// ("if you send the logo, I'll…"). Read on this Mac by rules alone; strict
+// on the way in, since a row that isn't a promise costs more than one
+// missed.
+
+struct MailPromised: Equatable, Sendable {
+    /// What was promised: a file (numbers, a deck), an introduction, or
+    /// words (a reply, a look).
+    enum Kind: String, Sendable { case file, intro, word }
+    /// Open; done (kept, or closed by hand); moved (a later promise in
+    /// the same place took its place); a judgment call ("let me think about
+    /// it"), shown only after a few days; not (said not to be a promise).
+    enum State: String, Sendable { case open, done, moved, judgment, not }
+
+    /// Its own id, and which of its message's promises.
+    var message: String
+    var n: Int = 0
+    var thread: String
+    /// The sentence, as it was written.
+    var quote: String
+    /// Whom it was to (yours) or who said it (theirs).
+    var person: String
+    var address: String
+    var kind: Kind
+    var due: Date?
+    /// When it was said.
+    var at: Date
+    var state: State = .open
+    /// Said by them to you, not by you.
+    var theirs = false
+    /// A span, not a day: "this week", "next week". Late from its end.
+    var soft = false
+    /// A time of day was written ("by 11:30", "at 3pm").
+    var timed = false
+
+    init(message: String, n: Int = 0, thread: String, quote: String, person: String, address: String, kind: Kind,
+                due: Date? = nil, at: Date, state: State = .open, theirs: Bool = false, soft: Bool = false, timed: Bool = false) {
+        self.message = message
+        self.n = n
+        self.thread = thread
+        self.quote = quote
+        self.person = person
+        self.address = address
+        self.kind = kind
+        self.due = due
+        self.at = at
+        self.state = state
+        self.theirs = theirs
+        self.soft = soft
+        self.timed = timed
+    }
+}
+
+enum MailPromise {
+    // MARK: - reading a sentence
+
+    /// Words split into sentences, short ones kept whole.
+    static func sentences(_ text: String) -> [String] {
+        var out: [String] = []
+        let flat = text.replacingOccurrences(of: "\r\n", with: "\n")
+        for line in flat.components(separatedBy: "\n") {
+            var current = ""
+            for char in line {
+                current.append(char)
+                if ".!?".contains(char) {
+                    let one = current.trimmingCharacters(in: .whitespaces)
+                    if !one.isEmpty { out.append(one) }
+                    current = ""
+                }
+            }
+            let rest = current.trimmingCharacters(in: .whitespaces)
+            if !rest.isEmpty { out.append(rest) }
+        }
+        return out
+    }
+
+    private static let starts = [
+        "i'll ", "i will ", "i'm going to ", "i am going to ", "i shall ", "we'll ", "we will ",
+        "will send", "will share", "will get ", "will follow up", "will intro", "will introduce", "will forward", "will loop",
+        "will circle back", "will reply", "will review", "will update", "will have ", "will fix", "will finish", "will write",
+        "let me send", "let me share", "let me check", "let me get back", "let me follow up", "let me look", "let me find",
+        "let me dig", "let me loop", "let me think",
+        "you'll have ", "you will have ", "you'll get ", "you will get ",
+    ]
+    /// Plans, nothing owed: being somewhere, having to, needing.
+    private static let plans = ["i'll be ", "i will be ", "we'll be ", "we will be ", "i'll have to ", "i'll need ", "we'll need ",
+                                "i'll miss ", "i'll pass", "i'll take that as", "will be out", "be out of office", "out of the office",
+                                "keep this brief", "keep it brief", "keep this short", "keep it short", "we will need", "leave you be",
+                                "take you off", "disappear", "stop reaching out", "won't bother", "make like"]
+    /// Words that ask, or hang the promise on someone else.
+    private static let asking = ["let me know", "if you ", "would you", "could you", "can you", "will you", "do you", "once you ",
+                                 "when you ", "after you ", "unless ", "as soon as you", "if we ", "if i ", "if it ", "if they ",
+                                 "if that", "if this", "provided ", "assuming ", "reply \"", "reply with", "reply and",
+                                 "just reply", "reply yes", "reply no", "reply stop", "write back", "say the word", "if so", "if you'd", "if you're", "if interested",
+                                 "would like", "interested"]
+    /// A maybe is not a promise: "I'll try", "hopefully", "probably".
+    private static let maybes = ["try to", "i'll try", "will try", "trying to", "hopefully", "hope to", "maybe", "probably", "might ",
+                                 "should be able", "if possible", "if i can", "when i can", "at some point", "sometime", "some time",
+                                 "one day", "eventually", "we'll see", "no promises", "not sure", "i think i'll", "possibly"]
+    /// Saying no, or that it can't be done.
+    private static let refusals = ["won't", "will not", "can't", "cannot", "unable", "not going to", "never ", "don't think"]
+    /// What a company sends, said as a promise: a code, a receipt, a shipment.
+    private static let robots = ["you'll receive", "you will receive", "we'll email you", "we will email you", "we'll notify",
+                                 "we will notify", "will be shipped", "will be delivered", "verification code", "your order",
+                                 "your subscription", "your account", "unsubscribe", "this email", "reply to this"]
+
+    /// A sentence that promises something; nil, none. A judgment call when
+    /// it promises no thing and names no day.
+    static func reading(_ sentence: String) -> (kind: MailPromised.Kind, judgment: Bool)? {
+        let lower = " " + plain(sentence)
+        guard !lower.hasSuffix("?"), lower.count < 260 else { return nil }
+        for words in [asking, plans, maybes, refusals, robots] where words.contains(where: lower.contains) { return nil }
+        guard starts.contains(where: { lower.contains(" " + $0) }) else { return nil }
+        let kind = kind(lower)
+        let vague = ["get back to you", "think about", "think it over", "circle back", "look into"].contains(where: lower.contains)
+        return (kind, vague && kind == .word)
+    }
+
+    /// A sentence lowercased, its curly quotes straight, for the word lists.
+    static func plain(_ sentence: String) -> String {
+        sentence.lowercased().replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "‘", with: "'")
+            .replacingOccurrences(of: "“", with: "\"").replacingOccurrences(of: "”", with: "\"")
+            .trimmingCharacters(in: .whitespaces)
+    }
+
+    static func kind(_ lower: String) -> MailPromised.Kind {
+        if ["intro ", "introduce", "connect you", "put you in touch"].contains(where: lower.contains) { return .intro }
+        let sending = ["send", "share", "forward", "attach", "you'll have", "you will have", "you'll get", "you will get", "get you ",
+                       "get the ", "back to you", "bring", "deliver"].contains(where: lower.contains)
+        let thing = ["deck", "number", "file", "doc", "pdf", "notes", "slides", "invoice", "contract", "link", "draft", "sheet",
+                     "figures", "report", "logo", "design", "mock", "proposal", "quote", "estimate", "recording", "screenshot",
+                     "them", "it over"]
+            .contains(where: lower.contains)
+        return sending && thing ? .file : .word
+    }
+
+    /// Whether a sentence of theirs promises something to you: their own
+    /// words, the first person, and you in it ("I'll send you the contract
+    /// Monday", "You'll have it by Friday"), or a thing for you.
+    static func theirReading(_ sentence: String) -> (kind: MailPromised.Kind, judgment: Bool)? {
+        guard let read = reading(sentence) else { return nil }
+        let lower = " " + plain(sentence)
+        let toYou = [" you", " your"].contains(where: lower.contains)
+        guard toYou || read.kind != .word else { return nil }
+        return read
+    }
+
+    // MARK: - the day it names
+
+    /// The day a promise names, and how: a span ("this week"), a time of day.
+    struct Due: Equatable, Sendable {
+        var date: Date
+        var soft = false
+        var timed = false
+    }
+
+    /// The day a promise names, from when it was said.
+    static func due(in sentence: String, at: Date, calendar: Calendar = .current) -> Date? {
+        when(in: sentence, at: at, calendar: calendar)?.date
+    }
+
+    /// The day a promise names, from when it was said: a time of day,
+    /// tonight, today, tomorrow (its morning), a weekday, this week, next
+    /// week, the end of the month, in a few days, or a date written out.
+    /// A day without a time is due at its end of the working day.
+    static func when(in sentence: String, at: Date, calendar: Calendar = .current) -> Due? {
+        let lower = plain(sentence)
+        let start = calendar.startOfDay(for: at)
+        func day(_ add: Int, hour: Int = 18, minute: Int = 0) -> Date? {
+            calendar.date(byAdding: DateComponents(day: add, hour: hour, minute: minute), to: start)
+        }
+        func has(_ pattern: String) -> Bool { lower.range(of: pattern, options: .regularExpression) != nil }
+        let weekday = calendar.component(.weekday, from: start)
+        // The day it falls on, before a time of day is read.
+        var offset: Int? = nil
+        var soft = false
+        var hour = 18
+        if has(#"\b(tonight|this evening)\b"#) { offset = 0; hour = 21 }
+        else if has(#"\b(today|eod|end of (the )?day|this afternoon|this morning)\b"#) { offset = 0 }
+        else if has(#"\b(day after tomorrow)\b"#) { offset = 2 }
+        else if has(#"\btomorrow morning\b"#) { offset = 1; hour = 10 }
+        else if has(#"\b(tomorrow|tmrw|tmr)\b"#) { offset = 1 }
+        // A week ends on its Friday; said on a weekend, the coming week's.
+        // Early next week is the Tuesday of the week next week names, three
+        // days before its Friday.
+        else if has(#"\bearly next week\b"#) { offset = (6 - weekday + 7) % 7 + 4; soft = true }
+        else if has(#"\b(next week)\b"#) { offset = (6 - weekday + 7) % 7 + 7; soft = true }
+        else if has(#"\b(end of (the )?week|this week|eow|by the weekend)\b"#) {
+            offset = (6 - weekday + 7) % 7; soft = true
+        } else if has(#"\b(end of (the )?month|eom)\b"#) {
+            let range = calendar.range(of: .day, in: .month, for: start)?.count ?? 30
+            offset = range - calendar.component(.day, from: start); soft = true
+        } else if let match = lower.range(of: #"\bin (\d{1,2}|a couple of|a few|two|three) days\b"#, options: .regularExpression) {
+            let said = String(lower[match])
+            let n = Int(said.filter(\.isNumber)) ?? (said.contains("couple") || said.contains("two") ? 2 : 3)
+            offset = n; soft = !said.contains(where: \.isNumber)
+        } else {
+            let names: [(String, Int)] = [("sunday", 1), ("monday", 2), ("tuesday", 3), ("wednesday", 4), ("thursday", 5), ("friday", 6),
+                                          ("saturday", 7)]
+            if let (_, wanted) = names.first(where: { has(#"\b"# + $0.0 + #"\b"#) }) {
+                var ahead = (wanted - weekday + 7) % 7
+                // The same day: today while it is still early, else next week's.
+                if ahead == 0, calendar.component(.hour, from: at) >= 15 { ahead = 7 }
+                if has(#"\bnext "# + names.first(where: { $0.1 == wanted })!.0) && ahead < 7 && ahead <= 2 { ahead += 7 }
+                offset = ahead
+            }
+        }
+        // A time of day written out: "by 11:30", "at 3pm", "by noon".
+        var timed = false
+        var minute = 0
+        if let match = lower.range(of: #"\b(\d{1,2})(:(\d{2}))?\s?(am|pm)\b|\b(\d{1,2}):(\d{2})\b|\bnoon\b"#, options: .regularExpression) {
+            let said = String(lower[match])
+            if said == "noon" { hour = 12 } else {
+                let digits = said.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+                if var h = digits.first, h <= 23 {
+                    if said.hasSuffix("pm"), h < 12 { h += 12 }
+                    if said.hasSuffix("am"), h == 12 { h = 0 }
+                    hour = h
+                    minute = digits.count > 1 ? min(59, digits[1]) : 0
+                }
+            }
+            timed = true
+            if offset == nil {
+                // A time with no day: today, unless it has gone.
+                offset = 0
+                if let today = day(0, hour: hour, minute: minute), today < at { offset = 1 }
+            }
+        }
+        if let offset, let date = day(offset, hour: hour, minute: minute) {
+            return Due(date: date, soft: soft && !timed, timed: timed)
+        }
+        // A date written out ("by Oct 3"): the detector's own reading. "Before
+        // Jan 4" it reads as a span from now to that day: the day is its end.
+        if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue),
+           let match = detector.firstMatch(in: sentence, range: NSRange(location: 0, length: (sentence as NSString).length)),
+           let found = match.date {
+            let end = found.addingTimeInterval(max(0, match.duration))
+            // A day the detector gave midnight means a day: its working end.
+            let hourOf = calendar.component(.hour, from: end), minuteOf = calendar.component(.minute, from: end)
+            let date = hourOf == 0 && minuteOf == 0 ? (calendar.date(byAdding: .hour, value: 18, to: calendar.startOfDay(for: end)) ?? end) : end
+            if date > at.addingTimeInterval(-86_400), date < at.addingTimeInterval(60 * 86_400) { return Due(date: date) }
+        }
+        return nil
     }
 }

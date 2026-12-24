@@ -3,10 +3,10 @@ import Combine
 @preconcurrency import EventKit
 import SwiftUI
 
-// Your next meeting, from the Google accounts connected for mail (their
-// calendars come in the same consent, read only), and from the Mac's own
-// calendars (EventKit) where macOS already lets Opal read them: an iCloud or
-// Exchange account added in System Settings.
+// Your next meeting, from the Mac's own calendars (EventKit) where macOS
+// already lets Opal read them: an iCloud or Exchange account added
+// in System Settings. An Outlook account connected for its calendar is
+// read too (MeetingsOutlook).
 //
 // On a calendar you pinned, a
 // countdown under its mark once the meeting is within the hour, and a
@@ -25,10 +25,6 @@ final class Meetings: ObservableObject {
     /// Today's and tomorrow's, soonest first, gone ones left out.
     @Published private(set) var list: [Meeting] = [] { didSet { refreshReminder() } }
     @Published private(set) var reminder: Meeting?
-    /// The card came ten minutes early, for what is open with its people.
-    @Published private(set) var reminderEarly = false
-    /// What is open with its people: what you promised, what they owe you.
-    @Published private(set) var reminderOpen: [MailCenter.MeetingOpen] = []
     private var reminders = MeetingReminders()
     /// The minute, for everything that counts down by it.
     @Published private(set) var now = Date() { didSet { refreshReminder() } }
@@ -67,10 +63,10 @@ final class Meetings: ObservableObject {
     /// Bumped by stop, so a read still under way then lands nowhere.
     private var generation = 0
 
-    /// The Mac's calendars' last read, and Google's.
+    /// The Mac's calendars' last read, and the connected accounts'.
     private var local: [Meeting] = []
     private var google: [Meeting] = []
-    /// When Google's calendars were last read: every five minutes, not on
+    /// When the connected accounts' calendars were last read: every five minutes, not on
     /// every minute's turn.
     private var readGoogle: Date?
 
@@ -101,10 +97,10 @@ final class Meetings: ObservableObject {
         return try await store.requestFullAccessToEvents()
     }
     var allowed: Bool { made != nil || Meetings.status == .fullAccess || online }
-    /// A Google account that gave its calendar, or an Outlook one.
-    private var online: Bool { !MeetingsGoogle.accounts.isEmpty || !OutlookCalendars.shared.accounts.isEmpty }
-    /// Wanted, and nothing to read meetings from: no Google account gave
-    /// its calendar, no Outlook one is connected, and the Mac's calendars aren't let in. A pinned
+    /// An Outlook account connected for its calendar.
+    private var online: Bool { !OutlookCalendars.shared.accounts.isEmpty }
+    /// Wanted, and nothing to read meetings from: no Outlook account
+    /// is connected, and the Mac's calendars aren't let in. A pinned
     /// calendar says so on its card, with Connect; never asked by itself.
     var unconnected: Bool { wanted && !allowed }
     var undecided: Bool { made == nil && Meetings.status == .notDetermined && !online }
@@ -114,21 +110,14 @@ final class Meetings: ObservableObject {
     }
 
     private func refreshReminder() {
-        let mail = MailCenter.shared, at = now
-        let picked = reminders.pick(in: wanted ? list : [], at: at) { !mail.open(with: $0.people, now: at).isEmpty }
-        if reminder != picked?.meeting { reminder = picked?.meeting }
-        if reminderEarly != (picked?.early ?? false) { reminderEarly = picked?.early ?? false }
-        let open = picked.map { mail.open(with: $0.meeting.people, now: at) } ?? []
-        if open != reminderOpen { reminderOpen = open }
+        let picked = reminders.next(in: wanted ? list : [], at: now)
+        if reminder != picked { reminder = picked }
     }
 
     func dismissReminder() {
-        if let reminder { reminders.dismiss(reminder, early: reminderEarly) }
+        if let reminder { reminders.dismiss(reminder) }
         refreshReminder()
     }
-
-    /// Mail changed: what is open with the card's people may have too.
-    func mailChanged() { if reminder != nil || !list.isEmpty { refreshReminder() } }
 
     /// At launch, and whenever it is let in: reads, then keeps up. The
     /// permission is first looked at on the queue: at launch that look is
@@ -136,7 +125,7 @@ final class Meetings: ObservableObject {
     func start() {
         guard wanted else { return }
         guard made == nil else { return begin() }
-        // A Google or Outlook account connected: no need to wait on the Mac's answer.
+        // An Outlook account connected: no need to wait on the Mac's answer.
         if online { readGoogle = nil; return begin() }
         // The last one gone: its meetings with it, whatever the Mac says.
         if !google.isEmpty { google = []; readGoogle = nil; merge() }
@@ -247,12 +236,11 @@ final class Meetings: ObservableObject {
         }
     }
 
-    /// Google's calendars, every connected account's at once, and
-    /// Outlook's; an account that can't be read keeps what it had.
+    /// Outlook's calendars, every connected account's at once; an account
+    /// that can't be read keeps what it had.
     private func readFromGoogle() {
-        let accounts = MeetingsGoogle.accounts
         let outlook = OutlookCalendars.shared
-        guard !accounts.isEmpty || !outlook.accounts.isEmpty else {
+        guard !outlook.accounts.isEmpty else {
             if !google.isEmpty { google = []; merge() }
             return
         }
@@ -260,16 +248,6 @@ final class Meetings: ObservableObject {
         let generation = self.generation
         Task {
             var found: [Meeting] = []
-            for account in accounts {
-                // The mail's own line and token, or one of its own while the mail is off.
-                let gmail = MailCenter.shared.engines[account]?.gmail ?? MailClient.configured.map { client in
-                    let auth = MailAuth(account: account, client: client)
-                    return MailGmail(token: { try await auth.token() })
-                }
-                var read: [Meeting]?
-                if let gmail { read = await MeetingsGoogle.read(account, gmail: gmail) }
-                found += read ?? google.filter { $0.id.hasSuffix("|" + account) }
-            }
             for account in outlook.accounts {
                 found += await outlook.read(account) ?? google.filter { $0.id.hasSuffix("|outlook:" + account) }
             }
@@ -280,9 +258,9 @@ final class Meetings: ObservableObject {
         }
     }
 
-    /// The lists as one, soonest first: a meeting both the Mac and Google
-    /// have (the same account added in System Settings), or two connected
-    /// accounts are both invited to, once.
+    /// The lists as one, soonest first: a meeting both the Mac and a
+    /// connected account have (the same account added in System Settings),
+    /// or two connected accounts are both invited to, once.
     private func merge() {
         var seen = Set<String>()
         let all = (google + local).filter { $0.end > Date() && seen.insert("\($0.title)|\($0.start.timeIntervalSince1970)").inserted }
@@ -293,12 +271,11 @@ final class Meetings: ObservableObject {
     // MARK: - busy, any day
 
     /// The last stretch read, kept a minute: J and K through invitations,
-    /// or the slots asked again, don't ask Google again.
+    /// or the slots asked again, don't read the calendars again.
     private var busyKept: (from: Date, to: Date, at: Date, list: [BusyTime])?
 
-    /// What is taken from one moment to another (docs/mail.md, Calendar):
-    /// each connected Google account's calendars (MeetingsGoogle.busy),
-    /// read with the calendar.events.readonly it gave, and the Mac's calendars where
+    /// What is taken from one moment to another: each connected Outlook
+    /// account's calendars, and the Mac's calendars where
     /// macOS already lets Opal read them; never asked for. A test world
     /// reads only its fake's. Nil when no calendar could be read.
     func busy(from: Date, to: Date) async -> [BusyTime]? {
@@ -308,17 +285,11 @@ final class Meetings: ObservableObject {
         if let kept = busyKept, kept.from <= from, kept.to >= to, Date().timeIntervalSince(kept.at) < 60 {
             return kept.list.filter { $0.start < to && $0.end > from }
         }
-        let accounts = MeetingsGoogle.accounts.compactMap { account in MailCenter.shared.engines[account]?.gmail.map { (account, $0) } }
         let mac = !Store.testing && Meetings.status == .fullAccess
         let outlook = OutlookCalendars.shared
-        guard !accounts.isEmpty || !outlook.accounts.isEmpty || mac else { return nil }
+        guard !outlook.accounts.isEmpty || mac else { return nil }
         var found: [BusyTime] = []
         var read = false
-        for (account, gmail) in accounts {
-            guard let got = await MeetingsGoogle.busy(account, gmail: gmail, from: from, to: to) else { continue }
-            found += got
-            read = true
-        }
         for account in outlook.accounts {
             guard let got = await outlook.busy(account, from: from, to: to) else { continue }
             found += got
@@ -447,19 +418,6 @@ final class Meetings: ObservableObject {
 extension Browser {
     /// ⌃⌘J, Join from a pin: the meeting on now, or about to be, on its
     /// call; the tab it is already in, if it is.
-    /// ⌃⌘O, and the card's Open Thread: the first of what is open with the
-    /// meeting's people (or the line clicked), in mail. False with nothing
-    /// open, so the key is the page's.
-    @discardableResult
-    func openMeetingThread(_ line: MailCenter.MeetingOpen? = nil) -> Bool {
-        let meetings = Meetings.shared
-        guard let open = line ?? meetings.reminderOpen.first,
-              let url = URL(string: "opal://mail#thread=" + open.account + "|" + open.thread) else { return false }
-        enterMail(url)
-        if meetings.reminderEarly { meetings.dismissReminder() }
-        return true
-    }
-
     func joinNextMeeting() {
         let meetings = Meetings.shared
         guard meetings.allowed else {

@@ -1,7 +1,6 @@
 import AppKit
 import Combine
 import ImageIO
-import MailCore
 import PDFKit
 import QuickLookThumbnailing
 import SyncKit
@@ -11,7 +10,7 @@ import UniformTypeIdentifiers
 // (docs/approvals.md, "Details"; the records: AssistantApprovalDetails.swift).
 //
 // When this Mac asks another device for a yes, beside the request goes its
-// detail: the mails as they will go, every address and every word; the
+// detail: the
 // files, with a picture of their first pages; a payment as the pay sheet
 // has it, its cards (never a number) and its addresses; a post's or a
 // message's words. A payment's detail is written again whenever the sheet's
@@ -34,7 +33,7 @@ enum ApprovalDetailBuilder {
     nonisolated static let jpegLimit = 50_000
     /// The detail's own room, a little under the record's.
     static let room = 58_000
-    static let mailPages = 3, uploadPages = 6
+    static let uploadPages = 6
 
     /// A file whose pages are pictured, as `assistantpreview` records.
     struct Pictured: Equatable, Sendable {
@@ -117,57 +116,6 @@ enum ApprovalDetailBuilder {
         return Built(detail: .init(id: id, verb: verb(words), files: files), pictured: pictured)
     }
 
-    // MARK: mail
-
-    static func person(_ person: MailPerson) -> ApprovalDetail.Person {
-        .init(name: person.name.isEmpty ? person.address : person.name, address: person.address)
-    }
-
-    /// Mails as they will go: from the account sending, to whom, the
-    /// subject, the whole words, the files with their first pages.
-    static func mails(id: String, _ outs: [MailAgent.Outgoing]) -> Built {
-        var pictured: [Pictured] = []
-        var count = 0
-        let mails = outs.prefix(20).enumerated().map { index, out -> ApprovalDetail.Mail in
-            let draft = out.draft
-            let from = draft.from.isEmpty ? out.engine.account : draft.from
-            var files: [ApprovalDetail.File] = []
-            for (number, attached) in draft.files.enumerated() where count < 20 {
-                count += 1
-                let fid = "m\(index)f\(number)"
-                if !attached.original, let url = MailAttach.place(attached, draft: draft.id, store: out.engine.store) {
-                    let (made, pic) = Self.file(url, id: fid, most: mailPages, name: attached.name, bytes: attached.size)
-                    if let pic { pictured.append(pic) }
-                    files.append(made)
-                } else {
-                    // Another mail's file, fetched from Gmail as it goes:
-                    // named and measured, not pictured.
-                    files.append(.init(id: fid, name: attached.name, bytes: attached.size, kind: Self.kind(attached.type)))
-                }
-            }
-            return .init(id: draft.id, from: .init(name: from, address: from), to: draft.to.map(Self.person), cc: draft.cc.map(Self.person),
-                         bcc: draft.bcc.isEmpty ? nil : draft.bcc.map(Self.person), subject: draft.subject, body: draft.body, files: files)
-        }
-        let one = mails.count == 1 ? mails[0] : nil
-        let to = one.flatMap { $0.to.count == 1 && $0.cc.isEmpty && ($0.bcc ?? []).isEmpty ? $0.to[0] : nil }
-        let words = mails.count == 1 ? "Send" : "Send All \(mails.count)"
-        return Built(detail: fitted(.init(id: id, verb: words, mails: mails, person: to)), pictured: pictured)
-    }
-
-    /// Mail a change is for, as its list shows it: who, when, the subject
-    /// and its first lines.
-    static func changed(id: String, verb words: String, threads keys: [String]) -> ApprovalDetail {
-        var mails: [ApprovalDetail.Mail] = []
-        for key in keys.prefix(20) {
-            let thread = key.split(separator: "|").last.map(String.init) ?? key
-            guard let engine = MailAgent.engine(holding: key, in: MailCenter.shared.engines.values)?.engine,
-                  let found = engine.store.thread(thread) else { continue }
-            mails.append(.init(id: found.id, from: found.people.first.map(Self.person), to: [], subject: found.subject,
-                               body: found.snippet, date: found.last.timeIntervalSince1970))
-        }
-        return .init(id: id, verb: verb(words), mails: mails.isEmpty ? nil : mails)
-    }
-
     /// Within the record's room: the longest words cut first, an ellipsis
     /// where they were.
     static func fitted(_ detail: ApprovalDetail) -> ApprovalDetail {
@@ -203,17 +151,6 @@ enum ApprovalDetailBuilder {
             return upload(id: id, files)
         case .sendMessage(let to):
             return Built(detail: fitted(.init(id: id, verb: "Send", text: permit.draft, person: .init(name: to))))
-        case .sendMail, .sendMails:
-            guard let outs = ApprovalDetails.shared.outgoing[permit.key], !outs.isEmpty else { return Built(detail: .init(id: id, verb: yes)) }
-            return mails(id: id, outs)
-        case .mailChange(_, let act):
-            let threads = ApprovalDetails.shared.changing[ApprovalDetails.changeKey(session: permit.session, permit: permit)] ?? []
-            return Built(detail: changed(id: id, verb: Bench.changeWords(act).yes, threads: threads))
-        case .mailRead:
-            // What it looks for first, then the terms it reads under, a line
-            // each: the yes is for every search in the chat.
-            let words = ApprovalDetails.shared.searching[ApprovalDetails.changeKey(session: permit.session, permit: permit)] ?? permit.detail
-            return Built(detail: fitted(.init(id: id, verb: "Allow in This Chat", text: words.isEmpty ? nil : words)))
         case .signIn:
             // Its accounts are the request's choices; the yes is one word.
             return Built(detail: .init(id: id, verb: "Sign In"))
@@ -302,17 +239,6 @@ enum ApprovalDetailBuilder {
 final class ApprovalDetails {
     static let shared = ApprovalDetails()
 
-    /// The mails behind a send's question, by its permit's key
-    /// (Agents.sendMail, sendMails), for its detail.
-    var outgoing: [String: [MailAgent.Outgoing]] = [:]
-    /// The threads a mail change names, by `changeKey`.
-    var changing: [String: [String]] = [:]
-    /// A mail search's card words by AgentPermit key and session: what it
-    /// looks for, then on a line of its own the terms, when they are asked.
-    var searching: [String: String] = [:]
-
-    static func changeKey(session: String, permit: AgentPermit) -> String { session + "\u{1}" + permit.key }
-
     private struct Shown {
         var request: AssistantApprovalRecords.Request
         var detail: ApprovalDetail
@@ -374,10 +300,6 @@ final class ApprovalDetails {
             guard let tab = Agents.shared.browser?.everyTab.first(where: { $0.id == id }), let permit = tab.permit,
                   permit.key == record.key, permit.session == record.session else { return nil }
             return (permit, tab)
-        case .mail(let id):
-            guard let permit = Agents.shared.mailRequest(id)?.permit, permit.key == record.key,
-                  permit.session == record.session else { return nil }
-            return (permit, nil)
         case .chat(let id):
             guard let permit = Agents.shared.session(id)?.permit, permit.key == record.key else { return nil }
             return (permit, nil)
@@ -460,7 +382,7 @@ final class ApprovalDetails {
 
     static func failure(_ permit: AgentPermit) -> String {
         switch permit.kind {
-        case .sendMail, .sendMails, .sendMessage: return "Not sent"
+        case .sendMessage: return "Not sent"
         case .upload: return "Not uploaded"
         default: return "Didn’t go through"
         }
@@ -520,11 +442,6 @@ final class ApprovalDetails {
 
     /// The question and its records gone.
     func forget(_ id: String) {
-        if let record = AssistantApprovals.shared.records[id], let key = record.key {
-            outgoing[key] = nil
-            changing[record.session + "\u{1}" + key] = nil
-            searching[record.session + "\u{1}" + key] = nil
-        }
         shown[id]?.watch?.cancel()
         shown[id] = nil
         owed[id]?.watch?.cancel()

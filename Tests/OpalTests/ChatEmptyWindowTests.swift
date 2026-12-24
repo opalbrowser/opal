@@ -28,7 +28,7 @@ struct ChatEmptyWindowTests {
             browser.dozing?.invalidate(); browser.stuck.timer?.invalidate(); browser.pressure?.cancel()
             browser.letGo(); browser.dropSpare()
         }
-        session.permit = AgentPermit(kind: .mailRead, session: session.id, detail: "Looks for: boarding pass")
+        session.permit = AgentPermit(kind: .messages, session: session.id, detail: "Reads the latest code")
         // The column away: the corner holds the question.
         #expect(Agents.shared.corneredAll(in: browser).contains(.chat(session.id)))
         // The column out with that chat, no tab in front: its field says
@@ -264,7 +264,7 @@ struct ChatEmptyWindowTests {
         let browser = fixture.browser
         let session = try makeSession("empty-window-click-" + UUID().uuidString)
         defer { session.permit = nil }
-        session.permit = AgentPermit(kind: .mailRead, session: session.id, detail: "Looks for: boarding pass")
+        session.permit = AgentPermit(kind: .messages, session: session.id, detail: "Reads the latest code")
         fixture.layout()
         // Hidden column: the question waits in the corner.
         #expect(Agents.shared.corneredAll(in: browser).contains(.chat(session.id)))

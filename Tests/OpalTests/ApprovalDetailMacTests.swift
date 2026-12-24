@@ -5,8 +5,6 @@ import ImageIO
 import Testing
 import UniformTypeIdentifiers
 @testable import Opal
-@testable import MailCore
-import MailCoreFakes
 @testable import SyncKit
 
 /// The Mac's side of an approval's details (ApprovalDetails.swift,
@@ -133,53 +131,12 @@ struct ApprovalDetailMacTests {
         let declined = ApprovalDetailBuilder.result(id: id, phase: .declined, order: "")
         #expect(declined?.phase == .declined && declined?.words == "Payment not completed")
         // Every send's failure in a word or two, nothing of the error.
-        let mail = AgentPermit(kind: .sendMail(to: "Anna", mail: "k"), session: "s", detail: "")
-        #expect(ApprovalDetails.failure(mail) == "Not sent")
+        let message = AgentPermit(kind: .sendMessage(to: "Anna"), session: "s", detail: "")
+        #expect(ApprovalDetails.failure(message) == "Not sent")
         #expect(ApprovalDetails.failure(AgentPermit(kind: .upload(files: [], ref: "e1"), session: "s", detail: "")) == "Not uploaded")
     }
 
     // MARK: - mail
-
-    private static let anna = MailPerson(name: "Anna Lindqvist", address: "anna@fold.studio")
-
-    @Test func mailsTravelWholeWithEveryAddressAndTheirFilesFirstPages() async throws {
-        let (store, gmail, _) = MailWorld.make(host: "approval-\(UUID().uuidString.prefix(8)).test")
-        let engine = MailCenter.Engine(account: "me@example.com", store: store, gmail: gmail, sync: MailSync(store: store, gmail: gmail))
-        let words = String(repeating: "The venue moved to the second floor, room 4. ", count: 30)
-        #expect(words.count > 600)
-        var draft = MailDraft(to: [Self.anna], cc: [.init(name: "", address: "tim@fold.studio")],
-                              bcc: [.init(name: "Ledger", address: "ledger@example.com")], subject: "Venue", body: words)
-        draft.files = MailAttach.take([try Self.pdf(pages: 4), try Self.picture(width: 2400, height: 1600)], draft: draft.id, store: store)
-        #expect(draft.files.count == 2)
-        let out = MailAgent.Outgoing(engine: engine, draft: draft, ready: nil)
-
-        let built = ApprovalDetailBuilder.mails(id: id, [out])
-        try built.detail.validate(for: request())
-        #expect(built.detail.verb == "Send")
-        let mail = try #require(built.detail.mails?.first)
-        #expect(mail.body == words, "the whole body, not the card's 600 characters")
-        #expect(mail.from?.address == "me@example.com")
-        #expect(mail.to == [.init(name: "Anna Lindqvist", address: "anna@fold.studio")])
-        #expect(mail.cc.map(\.address) == ["tim@fold.studio"] && mail.bcc?.map(\.address) == ["ledger@example.com"])
-        #expect(mail.files.map(\.kind) == ["pdf", "image"])
-        #expect(mail.files[0].pages == 4 && mail.files[0].previews == 3 && mail.files[1].previews == 1)
-        #expect(mail.files[1].width == 2400 && mail.files[1].height == 1600)
-        #expect(built.pictured.map(\.pages) == [3, 1])
-        for pictured in built.pictured {
-            let pages = await Task.detached { ApprovalDetailBuilder.pictures(of: pictured) }.value
-            #expect(pages.count == pictured.pages)
-            for jpeg in pages {
-                #expect(jpeg.count <= ApprovalDetailBuilder.jpegLimit && jpeg.prefix(2) == Data([0xFF, 0xD8]))
-                try Self.fitsARecord(jpeg, file: pictured.file)
-            }
-        }
-
-        // Three at once: one yes, Send All 3, nobody named alone.
-        let three = ApprovalDetailBuilder.mails(id: id, [out, out, out]).detail
-        #expect(three.verb == "Send All 3" && three.mails?.count == 3 && three.person == nil)
-        let plain = MailAgent.Outgoing(engine: engine, draft: MailDraft(to: [Self.anna], subject: "Hi", body: "Hi."), ready: nil)
-        #expect(ApprovalDetailBuilder.mails(id: id, [plain]).detail.person?.address == "anna@fold.studio")
-    }
 
     @Test func aMailTooLongForItsRecordIsCutToFit() throws {
         let huge = String(repeating: "Lorem ipsum dolor sit amet. ", count: 8_000)
@@ -194,17 +151,6 @@ struct ApprovalDetailMacTests {
     }
 
     // MARK: - files
-
-    @Test func aMailSearchSaysItsFirstLookAndTheTermsForTheChat() throws {
-        let permit = AgentPermit(kind: .mailRead, session: "searcher", detail: "Looks for \u{201C}Opal 0.32\u{201D}. Claude reads it.")
-        let key = ApprovalDetails.changeKey(session: "searcher", permit: permit)
-        ApprovalDetails.shared.searching[key] = "Looks for \u{201C}Opal 0.32\u{201D}\nClaude reads it."
-        defer { ApprovalDetails.shared.searching[key] = nil }
-        let detail = ApprovalDetailBuilder.build(id: id, permit: permit, tab: nil).detail
-        #expect(detail.verb == "Allow in This Chat")
-        #expect(detail.text == "Looks for \u{201C}Opal 0.32\u{201D}\nClaude reads it.")
-        try detail.validate(for: request())
-    }
 
     @Test func anUploadPicturesItsFiles() async throws {
         let passport = try Self.pdf(pages: 8, named: "passport.pdf")

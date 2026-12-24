@@ -308,7 +308,7 @@ extension Browser {
                 MailSnippets.shared.change(snippet)
                 kept = snippet
             } else {
-                kept = MailSnippets.shared.add(name: name, body: words, mailOnly: false)
+                kept = MailSnippets.shared.add(name: name, body: words)
             }
             finishEdit(select: "snippet." + kept.id)
         }

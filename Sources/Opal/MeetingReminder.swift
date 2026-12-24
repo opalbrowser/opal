@@ -7,32 +7,17 @@ struct MeetingReminders {
     private var dismissed: Set<String> = []
     private func key(_ meeting: Meeting) -> String { "\(meeting.id)|\(meeting.start.timeIntervalSince1970)" }
 
-    /// How long before a meeting it comes early, when something is open
-    /// with its people (docs/mail.md, Promised).
-    static let early: TimeInterval = 10 * 60
-
-    mutating func next(in meetings: [Meeting], at now: Date) -> Meeting? { pick(in: meetings, at: now)?.meeting }
-
-    /// The card's meeting: a minute before, its Join; ten minutes before,
-    /// only when something is open with its people (`open`), its thread.
-    /// Each dismissed on its own.
-    mutating func pick(in meetings: [Meeting], at now: Date, open: (Meeting) -> Bool = { _ in false }) -> (meeting: Meeting, early: Bool)? {
-        let alive = Set(meetings.filter { $0.end > now }.flatMap { [key($0), key($0) + "|early"] })
+    /// The card's meeting: a minute before it starts, with its Join.
+    mutating func next(in meetings: [Meeting], at now: Date) -> Meeting? {
+        let alive = Set(meetings.filter { $0.end > now }.map(key))
         dismissed.formIntersection(alive)
-        if let join = meetings.filter({
+        return meetings.filter {
             $0.link != nil && $0.end > now && $0.start.timeIntervalSince(now) <= 60
                 && $0.start.timeIntervalSince(now) >= -120 && !dismissed.contains(key($0))
-        }).min(by: { $0.start < $1.start }) {
-            return (join, false)
-        }
-        let soon = meetings.filter {
-            let wait = $0.start.timeIntervalSince(now)
-            return wait > 60 && wait <= Self.early && !dismissed.contains(key($0) + "|early")
-        }.sorted { $0.start < $1.start }
-        return soon.first(where: open).map { ($0, true) }
+        }.min(by: { $0.start < $1.start })
     }
 
-    mutating func dismiss(_ meeting: Meeting, early: Bool = false) { dismissed.insert(key(meeting) + (early ? "|early" : "")) }
+    mutating func dismiss(_ meeting: Meeting) { dismissed.insert(key(meeting)) }
 }
 
 /// A meeting about to start, said as Cron said it: a card in the window's
@@ -40,10 +25,7 @@ struct MeetingReminders {
 /// mark with ⌃⌘J. ✕ on its corner, or flung up, and that occurrence stays
 /// quiet. In the window you are in, with Opal in front; with another app in
 /// front, or no window of Opal's, it floats over the screen you are on
-/// (MeetingFloat), once either way. What is open with its people
-/// (what you promised them, what they owe you) under a line, a click to its
-/// thread; with something open it comes ten minutes early too, Open Thread
-/// with ⌃⌘O in Join's place, still time to send what you promised.
+/// (MeetingFloat), once either way.
 ///
 /// Against the page: light over a dark one, dark otherwise. The dark HUD
 /// over X or YouTube was black on black, and a card that says "in 1m"
@@ -61,10 +43,8 @@ struct MeetingNotice: View {
     @State private var over = false
     @Environment(\.accessibilityReduceMotion) private var still
 
-    /// From the card's top to the next notice's, for what stands under it:
-    /// more with the lines of what is open.
+    /// From the card's top to the next notice's, for what stands under it.
     static let room: CGFloat = 68
-    static func room(lines: Int) -> CGFloat { room + (lines > 0 ? 13 + CGFloat(lines) * 22 : 0) }
 
     static func showing(_ browser: Browser) -> Bool {
         Meetings.shared.reminder != nil && MeetingFloat.shared.holder === browser && !browser.welcoming
@@ -100,10 +80,8 @@ struct MeetingNotice: View {
         let surface: HUD.Surface = light ? .light : .dark
         let ink = HUD.ink(on: surface)
         let muted = HUD.muted(on: surface)
-        let early = meetings.reminderEarly
-        let keys = Keymap.shared.text(early ? .openMeetingThread : .joinMeeting)
+        let keys = Keymap.shared.text(.joinMeeting)
         let host = meeting.link?.host()?.lowercased() ?? ""
-        let open = meetings.reminderOpen
         return VStack(alignment: .leading, spacing: 0) {
           HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
@@ -128,18 +106,12 @@ struct MeetingNotice: View {
             Spacer(minLength: 16)
             Button {
                 if floating { MeetingFloat.front(browser) }
-                if early {
-                    browser.openMeetingThread()
-                } else {
-                    browser.joinMeeting(meeting)
-                    meetings.dismissReminder()
-                }
+                browser.joinMeeting(meeting)
+                meetings.dismissReminder()
             } label: {
                 HStack(spacing: 6) {
-                    if !early {
-                        Mark(icon: Favicons.shared.cached(host), letter: Self.service(host).prefix(1).uppercased(), size: 14)
-                    }
-                    Text(early ? "Open Thread" : "Join \(Self.service(host))")
+                    Mark(icon: Favicons.shared.cached(host), letter: Self.service(host).prefix(1).uppercased(), size: 14)
+                    Text("Join \(Self.service(host))")
                     if !keys.isEmpty {
                         KeyGlyphs(keys: keys, size: 12.5, tint: nil, rest: 0.6)
                             .transaction { $0.animation = nil }
@@ -148,30 +120,7 @@ struct MeetingNotice: View {
             }
             .buttonStyle(.opal(.secondary, .regular))
             .environment(\.colorScheme, light ? .light : .dark)
-            .keyTip(early ? "Open its thread in mail" : "Join the call")
-          }
-          if !open.isEmpty {
-            Rectangle().fill(ink.opacity(0.12)).frame(height: 0.5)
-                .padding(.top, 12) // design: the card's own inset over the line
-                .padding(.bottom, 4) // design: the line's rows sit close under it
-            ForEach(open, id: \.thread) { line in
-                Button {
-                    if floating { MeetingFloat.front(browser) }
-                    browser.openMeetingThread(line)
-                } label: {
-                    HStack(spacing: 12) {
-                        Text(line.words).foregroundStyle(ink).lineLimit(1).truncationMode(.tail)
-                        Spacer(minLength: 12)
-                        Text(line.when).foregroundStyle(muted).lineLimit(1)
-                    }
-                    .font(.system(size: size - 1))
-                    .frame(height: 22)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .keyTip("Open its thread in mail")
-            }
-            .frame(maxWidth: 400)
+            .keyTip("Join the call")
           }
         }
         .fixedSize(horizontal: true, vertical: false)
@@ -257,7 +206,7 @@ struct CornerNotices: View {
     }
 
     var body: some View {
-        let meeting = MeetingNotice.showing(browser) ? MeetingNotice.room(lines: meetings.reminderOpen.count) : 0
+        let meeting = MeetingNotice.showing(browser) ? MeetingNotice.room : 0
         ZStack(alignment: .topTrailing) {
             Notice(
                 browser: browser,

@@ -141,7 +141,7 @@ enum KnowSetups {
         case "snippet":
             guard let words = what["words"], !words.isEmpty else { return nil }
             let name = MailSnippets.shared.freeName((what["name"] ?? "").lowercased().filter { $0.isLetter || $0.isNumber || $0 == "-" })
-            let snippet = MailSnippets.shared.add(name: name, body: words, mailOnly: false)
+            let snippet = MailSnippets.shared.add(name: name, body: words)
             return (snippet.id, "Type ;\(snippet.name) in any field")
         case "space":
             guard let browser, let name = what["name"], !name.isEmpty else { return nil }

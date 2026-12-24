@@ -11,6 +11,19 @@ import SyncKit
 // and marks the record taken.
 
 enum SyncChats {
+    /// Gmail's data is in these steps, from when Opal had a mail client: a
+    /// mail tool ran, or an email or a list was given.
+    static func heldMail(in items: [ChatItem]) -> Bool {
+        items.contains { item in
+            item.kind == .tool && item.name.hasPrefix("mail_")
+                || item.kind == .asked && item.detail.split(separator: "\n").contains { $0.hasPrefix("m:") }
+        }
+    }
+
+    /// A chat kept from when Opal had a mail client, with Gmail's data in
+    /// it: it stays on this Mac, sync never sends it (docs/casa.md, Sync).
+    static func heldMail(_ chat: Chat) -> Bool { chat.mail == true || heldMail(in: chat.items) }
+
     static let chat = SyncCollection.chat, item = SyncCollection.chatItem, send = SyncCollection.send
     /// A file's pieces for a send (SyncSendFile): written by the iPhone
     /// before the send and removed by it, only ever read here.
@@ -370,11 +383,10 @@ extension SyncCenter {
         // When each changed chat last moved, as it is compared next time.
         var moves: [String: Date] = [:]
 
-        // A chat with Gmail's data in it stays on this Mac (Chat.withMail);
-        // one sent before mail went into it is taken back with the rest. A
+        // A chat with Gmail's data in it stays on this Mac (heldMail). A
         // task from the iPhone goes back as its task record (SyncTasks),
         // not as a chat that would take words it can't.
-        for chat in Chats.shared.all where (chat.updated > since || chat.pinned || chat.archived == true) && !chat.withMail
+        for chat in Chats.shared.all where (chat.updated > since || chat.pinned || chat.archived == true) && !SyncChats.heldMail(chat)
             && chat.remoteTask == nil {
             let id = SyncChats.id(agent: chat.id)
             heads[id] = SyncChats.head(chat, kind: "agent", device: device)
@@ -505,7 +517,7 @@ extension SyncCenter {
             let prompt = [text, said].filter { !$0.isEmpty }.joined(separator: "\n\n")
             let session = agents.run(prompt: prompt, cli: cli ?? fitted.cli, model: fitted.model, effort: fitted.effort,
                                      access: "browser", resume: nil, strict: strict, project: words.project)
-            // Its chat goes back to the phone: no mail in it (docs/casa.md, Sync).
+            // Its chat goes back to the phone (docs/casa.md, Sync).
             session.fromPhone = true
             if !files.isEmpty {
                 session.saying.append(text)

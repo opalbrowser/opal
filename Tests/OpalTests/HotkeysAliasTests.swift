@@ -5,16 +5,14 @@ struct HotkeysAliasTests {
     @Test @MainActor func alternateMenuTitlesUseTheSameAction() {
         let raw = [
             "Show Sidebar": "@k",
-            "Back to Your Tabs": "@$i",
             "Unpin Tab": "@$d",
             "Show History": "@y",
             "Show Downloads": "@$j",
         ]
         let keys = Hotkeys.normalizedUserKeys(raw, visibleTitles: [
-            .column: "Show Sidebar", .mail: "Back to Your Tabs", .pin: "Unpin Tab",
+            .column: "Show Sidebar", .pin: "Unpin Tab",
         ])
         #expect(keys["Hide Sidebar"] == "@k")
-        #expect(keys["Mail"] == "@$i")
         #expect(keys["Pin Tab"] == "@$d")
         #expect(keys["Search History"] == "@y")
         #expect(keys["Search Downloads"] == "@$j")

@@ -39,11 +39,6 @@ import WebKit
 // firms up on a link, before the peek comes (Browser.pressPeek).
 //
 // There is no switch for it, as Arc has none: a ⌘-click still opens a tab.
-//
-// An agent's tab of mail's space comes up the same way from its task's row
-// in the column (MailTaskRows), only live: the very tab, never loaded
-// again, its dock at the foot while the agent works. Put away, it goes on
-// working where it was; kept, it is the tab in front, Back to Mail over it.
 
 /// The requested click modifier, independent of keyboard commands and
 /// the field's Option-Return. Shift stays the default.
@@ -211,8 +206,8 @@ extension Browser {
         }
     }
 
-    /// One of the row's own tabs over the page in front: an agent's, from
-    /// its task in mail's column. Closing it never closes the tab.
+    /// One of the row's own tabs over the page in front, live: the very
+    /// tab, never loaded again. Closing it never closes the tab.
     func peekLive(_ tab: Tab) {
         guard tabs.contains(where: { $0 === tab }), activeID != tab.id, let source = active,
               let view = peekView, view.window != nil else { return select(tab) }
@@ -245,8 +240,6 @@ extension Browser {
 
     /// The tab the peek on screen was opened from.
     var peekSource: Tab? { peekFrom.flatMap { id in tabs.first { $0.id == id } } }
-    /// Opened over mail's page, from a link in a mail.
-    var peekFromMail: Bool { MailPage.isMail(peekSource?.address) }
 
     /// Put away: back into the link it came from, or faded where the link
     /// is gone, and the page goes once it has.
@@ -287,8 +280,6 @@ extension Browser {
     /// arrived at has its own back at once, as its page is, with no second
     /// coming. Switching tabs is too common a thing to move anything for.
     func followPeek() {
-        // A mail over the page left behind: put away, kept when it is yours.
-        closeMailto()
         hidePeek()
         guard let source = active, let page = source.peek, let view = peekView, view.window != nil else { return }
         let woke = page.wake()
@@ -299,7 +290,6 @@ extension Browser {
 
     /// A tab going, and its peek with it, shown or waiting.
     func dropPeek(of tab: Tab) {
-        if mailtoFrom == tab.id || threadPeek?.from == tab.id { closeMailto() }
         // Itself up live (peekLive), going: the panel with it.
         if peeking === tab, isLive(tab) {
             peeking = nil
@@ -323,12 +313,12 @@ extension Browser {
     /// pin, a kept tab or one in a folder of yours, where most peeks come
     /// from, a copy of that page takes the other half as split() carries
     /// one, as Arc does. A page that can't have another beside it, one of a
-    /// pair already, mail's, an agent's, is kept as a tab instead.
+    /// pair already, an agent's, is kept as a tab instead.
     func splitPeek() {
         // No room for two halves: the peek stays as it is.
         guard splitFits else { return }
         guard let page = peeking, !isLive(page), let source = peekSource,
-              !source.bench, !MailPage.isMail(source.address), pair(of: source.id) == nil, !Folders.shared.theirs(source)
+              !source.bench, pair(of: source.id) == nil, !Folders.shared.theirs(source)
         else { return keepPeek() }
         // The mark goes as the picture flies: the new tab says where it went.
         // The peek is down from the press on, as keepPeek's is.
@@ -355,7 +345,7 @@ extension Browser {
     /// How tall an address bar a page kept from a peek will stand under, as
     /// `barShown` will have it once the page is in front: a half always has one.
     func barOver(kept tab: Tab, half: Bool, carded: Bool) -> CGFloat {
-        let shown = half || (!tab.isBlank && !tab.showsMail && (prefs.addressBar || tab.isDev))
+        let shown = half || (!tab.isBlank && (prefs.addressBar || tab.isDev))
         return shown ? AddressBar.height(sidebar: prefs.sidebar, carded: carded) : 0
     }
 
@@ -365,7 +355,6 @@ extension Browser {
         guard let page = peeking else { return }
         // One of the row's own: in front, from the panel, where it is already.
         if isLive(page) {
-            openedTasks.insert(page.id)
             guard let view = peekView else {
                 peeking = nil
                 peekFrom = nil
@@ -476,16 +465,8 @@ final class PeekView: NSView {
     private let dim = CAShapeLayer()
     /// The panel: its shadow, the page's holder, and its two buttons.
     private var panel: NSView?
-    /// The page's (PageHolder), or a mail's card (present(mail:)).
+    /// The page's (PageHolder).
     private var holder: NSView?
-    /// A new mail over the page (Browser.mailto) rather than a page: the
-    /// card's view, and how tall it says it is.
-    private var mail: NSView? {
-        didSet { if mail == nil { mailOwner = nil } }
-    }
-    /// What draws the card (its hosting controller), kept while it is up.
-    private var mailOwner: AnyObject?
-    private var mailTall: CGFloat = 0
     private var corner: CGFloat = 0
     private var flatTop = false
     /// Showing, or on its way out: clicks are the peek's only while it is up.
@@ -536,10 +517,10 @@ final class PeekView: NSView {
     private static let buttons = PeekButtons.side
     /// The buttons' column, as tall as it is drawn: its size is set, never
     /// asked of SwiftUI while the panel moves. Two knobs or three, as
-    /// PeekButtons shows them (no split for a look from a mail, or with no
+    /// PeekButtons shows them (no split with no
     /// room for one): no room under the last takes a click (feedback #211).
     private var buttonsTall: CGFloat {
-        let count: CGFloat = browser.map { $0.splitFits && !$0.peekFromMail } == true ? 3 : 2
+        let count: CGFloat = browser.map { $0.splitFits } == true ? 3 : 2
         return count * PeekButtons.side + (count - 1) * PeekButtons.gap
     }
 
@@ -604,7 +585,7 @@ final class PeekView: NSView {
 
     /// Whether a pinch may take the panel now: a page's, up and still.
     private func pinchStarts() -> Bool {
-        guard up, keeping == 0, mail == nil, panel != nil else { return false }
+        guard up, keeping == 0, panel != nil else { return false }
         pinch = (0, 0)
         return true
     }
@@ -733,31 +714,19 @@ final class PeekView: NSView {
         let point = panel.convert(event.locationInWindow, from: nil)
         if let holder, holder.frame.contains(point) { return }
         if panel.subviews.contains(where: { $0 is NSHostingView<PeekButtons> && $0.frame.contains(point) }) { return }
-        if mail != nil { browser?.closeMailto() } else { browser?.closePeek() }
+        browser?.closePeek()
     }
 
     /// Where the page lies: in from the sides by a share of the width, the
     /// buttons in the right margin so the page is centered.
     private var pageRect: CGRect {
-        if mail != nil { return mailRect }
         let side = max(32, bounds.width * 0.08)
         // Hung near the top, as the page is in the window, the room under
         // it for the dim to read as a page beneath.
         return CGRect(x: side, y: 24, width: max(200, bounds.width - 2 * side), height: max(200, bounds.height - 24 - top))
     }
 
-    /// A mail's card: a letter's width, as tall as it is written, hung a
-    /// little way down, the page round it dimmed.
-    private var mailRect: CGRect {
-        let width = min(MailtoPeek.width, max(280, bounds.width - 64))
-        let room = max(160, bounds.height - top - 48)
-        let tall = min(room, max(120, mailTall))
-        let down = max(top + 48, (bounds.height - tall) * 0.24)
-        return CGRect(x: (bounds.width - width) / 2, y: max(24, bounds.height - down - tall), width: width, height: tall)
-    }
-
     private var panelRect: CGRect {
-        if mail != nil { return pageRect }
         let page = pageRect
         return CGRect(x: page.minX, y: page.minY, width: page.width + 10 + PeekView.buttons, height: page.height)
     }
@@ -844,7 +813,6 @@ final class PeekView: NSView {
     private func lay(_ panel: NSView) {
         let page = CGRect(origin: .zero, size: pageRect.size)
         holder?.frame = page
-        if let mail { mail.frame = CGRect(origin: .zero, size: page.size) }
         // Over the page itself, under the address band when there is one.
         let band = bandTall
         panel.subviews.first { $0 is PageSuggestionsHost }?.frame = CGRect(x: page.minX, y: page.minY,
@@ -873,7 +841,7 @@ final class PeekView: NSView {
     /// ⌘F over the peek (Browser.openFind): the page's own find bar, over
     /// it in its corner, made when first asked for and gone with the bar.
     func showFind(_ tab: Tab) {
-        guard up, mail == nil, let panel, tab.finder.shown else { return }
+        guard up, let panel, tab.finder.shown else { return }
         guard !panel.subviews.contains(where: { $0 is PeekFindHost }) else { return }
         let bar = PeekFindHost(finder: tab.finder)
         // Over the page and its suggestions, under nothing.
@@ -901,7 +869,6 @@ final class PeekView: NSView {
     func present(_ tab: Tab, shy: Bool, instant: Bool = false, from source: (any PageHandle)? = nil, live: Bool = false,
                  origin: PeekOrigin? = nil) {
         drop(restoring: false)
-        mail = nil
         guard let browser else { return }
         if let kept, kept.page == tab.id {
             self.kept = nil
@@ -1010,68 +977,6 @@ final class PeekView: NSView {
             settled = true
             if self.panel === panel { arrive(panel) }
         }
-    }
-
-    /// A new mail over the page (Browser.mailto): its card, `card`, in the
-    /// panel's place, grown out of the link clicked as a page is, and back
-    /// into it when it goes. No buttons down its side: the card's own foot
-    /// has Close, Open in Mail and Send.
-    func present(mail card: NSView, owner: AnyObject, tall: CGFloat, from source: (any PageHandle)?) {
-        drop(restoring: false)
-        mail = card
-        mailOwner = owner
-        mailTall = tall
-        up = true
-        let panel = NSView(frame: panelRect)
-        panel.wantsLayer = true
-        let shade = CALayer()
-        shade.name = "shade"
-        shade.shadowColor = NSColor.black.cgColor
-        shade.shadowOpacity = 0.14
-        shade.shadowRadius = 24
-        shade.shadowOffset = CGSize(width: 0, height: -8)
-        panel.layer?.addSublayer(shade)
-        let holder = NSView()
-        holder.wantsLayer = true
-        holder.layer?.masksToBounds = true
-        holder.layer?.cornerCurve = .continuous
-        holder.layer?.cornerRadius = Radius.surface
-        holder.layer?.backgroundColor = Palette.NS.ground.cgColor
-        holder.addSubview(card)
-        panel.addSubview(holder)
-        addSubview(panel)
-        self.panel = panel
-        self.holder = holder
-        lay(panel)
-        guard let source, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return arrive(panel) }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        panel.layer?.opacity = 0
-        CATransaction.commit()
-        var settled = false
-        PeekOrigin.find(in: source, over: self, picture: true) { [weak self] origin in
-            guard !settled, let self else { return }
-            settled = true
-            guard self.panel === panel else { return }
-            if let origin { grow(panel, from: origin) } else { arrive(panel) }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + PeekOrigin.patience) { [weak self] in
-            guard !settled, let self else { return }
-            settled = true
-            if self.panel === panel { arrive(panel) }
-        }
-    }
-
-    /// The mail's words grew or shrank: the card with them, at once.
-    func mail(tall: CGFloat) {
-        guard mail != nil, up, abs(tall - mailTall) > 0.5 else { return }
-        mailTall = tall
-        guard let panel else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        panel.frame = panelRect
-        lay(panel)
-        CATransaction.commit()
     }
 
     /// The agent's dock over a live peek's page, at its foot, only as big as
@@ -1201,14 +1106,10 @@ final class PeekView: NSView {
         up = false
         self.panel = nil
         self.holder = nil
-        // A mail's card is drawn by its controller until it is gone.
-        let owner = mailOwner
-        mail = nil
         var finished = false
         let finish = {
             guard !finished else { return }
             finished = true
-            withExtendedLifetime(owner) {}
             panel.removeFromSuperview()
             done()
         }
@@ -1346,7 +1247,6 @@ final class PeekView: NSView {
 
     func drop(restoring: Bool = true) {
         turns += 1
-        mail = nil
         pinch = nil
         pinchScale = 1
         brisk = false
@@ -1896,9 +1796,7 @@ struct PeekButtons: View {
         VStack(spacing: PeekButtons.gap) {
             knob("xmark", "Close", shortcut: "Close Peek", surface) { browser.closePeek() }
             knob("arrow.up.left.and.arrow.down.right", "Open as Tab", shortcut: "Open Peek as Tab", surface) { browser.keepPeek() }
-            // Mail's page has no half to share: a look from a mail is closed
-            // or kept, as a tab of mail's space.
-            if browser.splitFits, !browser.peekFromMail {
+            if browser.splitFits {
                 knob("rectangle.split.2x1", "Open in Split View", shortcut: "Open Peek in Split View", surface) { browser.splitPeek() }
             }
         }

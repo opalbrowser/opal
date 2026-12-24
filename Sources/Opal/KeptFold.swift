@@ -9,7 +9,7 @@ extension Folders {
     /// the column to unfold it again, and it has kept tabs or folders.
     func canFold(in browser: Browser) -> Bool {
         browser.prefs.sidebar && browser.namesSpaces && !browser.blank
-            && browser.spaceID != Space.mailID && keeps
+            && keeps
     }
 
     /// Folded, or unfolded, on the name's own clock; nothing when it already is.

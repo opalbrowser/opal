@@ -45,18 +45,13 @@ final class FieldRequestTests: XCTestCase {
         XCTAssertEqual(Address.siteName("wd5.myworkday.com"), "Myworkday")
     }
 
-    func testJevIsAskedThreeQuestions() {
-        let caleb = MailDesk.Contact(name: "Caleb Demir", address: "caleb@plexum.io", threads: 41)
-        let body = RequestModel.body("call with caleb", model: "typesafe/jev-1.13", people: [caleb], hosts: ["www.amazon.com"])
+    func testJevIsAskedTheKindAndTheSite() {
+        let body = RequestModel.body("call with caleb", model: "typesafe/jev-1.13", hosts: ["www.amazon.com"])
         XCTAssertEqual(body["model"] as? String, "typesafe/jev-1.13")
         XCTAssertEqual(body["state"] as? String, "call with caleb")
         let questions = body["questions"] as? [String: Any]
-        XCTAssertEqual(Set(questions?.keys.map { $0 } ?? []), ["kind", "person", "site"])
-        let person = questions?["person"] as? [String: Any]
-        XCTAssertEqual(person?["type"] as? String, "choice")
-        let people = person?["criteria"] as? [String: String]
-        XCTAssertEqual(people?["0"], "Caleb Demir, 41 mail threads")
-        XCTAssertFalse(people?.keys.contains { $0.contains("@") } ?? true, "no address goes to Jev")
+        XCTAssertEqual(Set(questions?.keys.map { $0 } ?? []), ["kind", "site"])
+        XCTAssertEqual((questions?["site"] as? [String: Any])?["type"] as? String, "choice")
         XCTAssertEqual(((questions?["site"] as? [String: Any])?["criteria"] as? [String: String])?["0"], "Amazon (www.amazon.com)")
     }
 
@@ -71,7 +66,7 @@ final class FieldRequestTests: XCTestCase {
         ]
         let picked = RequestModel.picked(reply)
         XCTAssertEqual(picked?.kind, "meeting")
-        XCTAssertEqual(picked?.person, "0")
+        XCTAssertEqual(picked?.picks, ["person": "0"])
         XCTAssertNil(picked?.host)
         XCTAssertEqual(picked?.confidence, 0.97)
         XCTAssertNil(RequestModel.picked(["answers": [:]]))
@@ -111,23 +106,11 @@ final class FieldRequestTests: XCTestCase {
                              SystemReader.matches("Developer Tools open: right", in: "sidebar on the right"))
     }
 
-    /// A role the words say finds its people, typed right or wrong:
-    /// "my lawers mail" names nobody, but asks for the lawyer.
+    /// A word typed wrong is mended: "lawers" is "lawyers".
     @MainActor
-    func testRolesAreReadAndTyposMended() {
+    func testTyposAreMended() {
         XCTAssertEqual(FieldRoles.mended(["lawers"])["lawers"], "lawyers")
         XCTAssertNil(FieldRoles.mended(["snooze"])["snooze"])
-        XCTAssertEqual(FieldRoles.role(in: ["lawyers"])?.0.name, "lawyer")
-        XCTAssertEqual(FieldRoles.role(in: ["accountant"])?.0.name, "accountant")
-        XCTAssertNil(FieldRoles.role(in: ["lawers"]), "only once mended")
-        XCTAssertNil(FieldRoles.role(in: ["deel", "contract"]))
         XCTAssertEqual(Candidates.content("my lawers mail"), ["lawers"])
-        let lawyer = FieldRoles.all[0]
-        for firm in ["lamato@goodwinlaw.com", "boris@lisaesq.com", "td@bayimmigrationlaw.com", "a@legalzoom.com", "b@smith-law.co.uk"] {
-            XCTAssertTrue(FieldRoles.marked(firm, lawyer), firm)
-        }
-        for other in ["alex@clawconfigkit.com", "heyganesh@thesquirrel.tech", "no-reply-esq@slack.com", "law@gmail.com"] {
-            XCTAssertFalse(FieldRoles.marked(other, lawyer), other)
-        }
     }
 }

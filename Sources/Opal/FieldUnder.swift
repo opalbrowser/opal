@@ -9,12 +9,12 @@ final class FieldUnder: ObservableObject {
     static let shared = FieldUnder()
 
     /// A row under the words: the search, Ask, the task, one of Opal's own
-    /// places searched for the words ("place:mail"), or a site searched
+    /// places searched for the words ("place:history"), or a site searched
     /// for them ("site:youtube.com").
     static let search = "search", ask = "ask", task = "task"
     static let standard = [search, ask, task]
-    /// Opal's places a row can search: Mail, Files and History.
-    static let places: [FieldPlace] = [.mail, .downloads, .history]
+    /// Opal's places a row can search: Files and History.
+    static let places: [FieldPlace] = [.downloads, .history]
     static func site(_ scope: Scope) -> String { "site:" + scope.id }
     static func scope(_ row: String) -> Scope? {
         guard row.hasPrefix("site:") else { return nil }
@@ -25,8 +25,8 @@ final class FieldUnder: ObservableObject {
     static func place(_ row: String) -> FieldPlace? {
         row.hasPrefix("place:") ? FieldPlace(rawValue: String(row.dropFirst(6))) : nil
     }
-    /// Mail's row only once an account is there to search.
-    static func offered(_ place: FieldPlace) -> Bool { place != .mail || MailCenter.shared.connected }
+    /// Every place's row is offered. Kept for the caller outside this file.
+    static func offered(_ place: FieldPlace) -> Bool { true }
 
     /// The row of the field's list a row under the words is.
     static func row(of offer: Suggestion) -> String? {
@@ -123,7 +123,6 @@ extension Browser {
             case FieldUnder.task: return agent.first { $0.kind == .task }
             default:
                 if let place = FieldUnder.place(row) {
-                    guard FieldUnder.offered(place) else { return nil }
                     return Suggestion(key: search.key, title: place.title, url: nil, kind: .within(place))
                 }
                 guard let scope = FieldUnder.scope(row), Scopes.isOn(scope), let url = scope.url(for: words) else { return nil }
@@ -185,7 +184,7 @@ extension Browser {
         out.append(FieldAction(id: "fallbackSettings", title: "While You Type Settings…", symbol: "gearshape", group: ai ? 5 : 3) { [weak self] in
             guard let self else { return }
             self.close()
-            SettingsWindow.shared.show(.search, for: self)
+            SettingsWindow.shared.show(.fieldShows, for: self)
         })
         return out
     }

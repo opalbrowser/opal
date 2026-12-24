@@ -53,7 +53,7 @@ enum Profiles {
         let id: UUID
         let name: String
         let spaces: [Space]
-        /// The one spaces without sign-ins of their own share, and Mail.
+        /// The one spaces without sign-ins of their own share.
         var isFirst: Bool { id == Space.firstID }
     }
 
@@ -93,9 +93,9 @@ enum Profiles {
 
     // MARK: - who is listed
 
-    /// The spaces a profile can hold: Mail and the shared pins are nobody's.
+    /// The spaces a profile can hold: the shared pins are nobody's.
     private static func members(_ spaces: [Space]) -> [Space] {
-        spaces.filter { $0.id != Space.mailID && $0.id != Space.pinsID }
+        spaces.filter { $0.id != Space.retiredMailID && $0.id != Space.pinsID }
     }
 
     /// The profiles, as Settings lists them: the first, always; then each
@@ -170,7 +170,7 @@ enum Profiles {
     /// has a store and a history of its own, with or without a space in
     /// it, for what clears every profile's (Clear Site Data, Clear History).
     static func standing(_ saved: [BrowsingProfile]) -> [UUID] {
-        saved.filter { !$0.gone && $0.id != Space.firstID && $0.id != Space.mailID && $0.id != Space.pinsID }.map(\.id)
+        saved.filter { !$0.gone && $0.id != Space.firstID && $0.id != Space.retiredMailID && $0.id != Space.pinsID }.map(\.id)
     }
 
     /// The records with this profile written down under the name it goes
@@ -262,7 +262,7 @@ extension Profiles {
     static func erasable(_ saved: [BrowsingProfile], spaces: [Space], done: Set<UUID>) -> [UUID] {
         let used = Set(members(spaces).map(\.profileID))
         return saved.filter { $0.gone && !used.contains($0.id) && !done.contains($0.id) }.map(\.id)
-            .filter { $0 != Space.firstID && $0 != Space.mailID && $0 != Space.pinsID }
+            .filter { $0 != Space.firstID && $0 != Space.retiredMailID && $0 != Space.pinsID }
     }
 
     private static let sweptKey = "profiles.swept"

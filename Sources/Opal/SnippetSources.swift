@@ -125,11 +125,6 @@ struct FoundSnippet: Identifiable, Equatable {
     var odd = false
     /// Ticked to bring in.
     var take = true
-    /// A mail snippet's own (Superhuman's): whom it is to and its subject.
-    var to = ""
-    var cc = ""
-    var bcc = ""
-    var subject = ""
 }
 
 // MARK: - names
@@ -452,8 +447,8 @@ extension SnippetSource {
     }
 
     /// What an agent read from Superhuman's Settings › Snippets: a JSON
-    /// array of {name, body, to, cc, bcc, subject}, found anywhere in its
-    /// answer. Its variables as Opal's: {first_name} stays, a full name is
+    /// array of {name, body}, found anywhere in its answer (whom one is to
+    /// and its subject are left behind). Its variables as Opal's: {first_name} stays, a full name is
     /// {name}, the sender's own is {my_name}; the rest stay as written.
     nonisolated static func superhuman(answer: String) -> [FoundSnippet]? {
         guard let start = answer.firstIndex(of: "["), let end = answer.lastIndex(of: "]"), start < end,
@@ -464,8 +459,7 @@ extension SnippetSource {
         return rows.compactMap { row in
             let text = (row["body"] as? String ?? "").replacingOccurrences(of: "\r\n", with: "\n")
             let field: (String) -> String = { (row[$0] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
-            let mailish = [field("to"), field("cc"), field("bcc"), field("subject")].contains { !$0.isEmpty }
-            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || mailish else { return nil }
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             let whole = text as NSString
             var body = ""
             var at = 0
@@ -483,16 +477,9 @@ extension SnippetSource {
             }
             body += whole.substring(from: at)
             let title = field("name")
-            var one = FoundSnippet(name: name(keyword: nil, else: title.isEmpty ? text : title), body: body,
-                                   note: left.isEmpty ? (!mailish ? nil : [field("to"), field("cc"), field("bcc")].contains { !$0.isEmpty }
-                                                ? "In Mail only, with whom it is to" : "In Mail only, with its subject")
-                                       : left.joined(separator: ", ") + (left.count == 1 ? " stays as written" : " stay as written"),
-                                   odd: !left.isEmpty)
-            one.to = field("to")
-            one.cc = field("cc")
-            one.bcc = field("bcc")
-            one.subject = field("subject")
-            return one
+            return FoundSnippet(name: name(keyword: nil, else: title.isEmpty ? text : title), body: body,
+                                note: left.isEmpty ? nil : left.joined(separator: ", ") + (left.count == 1 ? " stays as written" : " stay as written"),
+                                odd: !left.isEmpty)
         }
     }
 }

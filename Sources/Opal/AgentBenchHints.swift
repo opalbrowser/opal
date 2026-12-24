@@ -11,7 +11,6 @@ extension Bench {
         "agent-devices": { $0.handleAgentDevices($1) },
         "agent-calendar": { $0.handleAgentCalendar($1) },
         "agent-calendar-add": { $0.handleAgentCalendarAdd($1) },
-        "agent-calendar-free": { $0.handleAgentCalendarFree($1) },
         "agent-hint": { $0.handleAgentHint($1) },
         "agent-hints": { $0.handleAgentHints($1) },
         "hints-copy": { $0.handleHintsCopy($1) },
@@ -102,9 +101,9 @@ extension Bench {
         let request = c.request
         let answer = c.answer
         c.agents.touch(c.session, "calendar")
-        let now = MailClock.now
+        let now = Date()
         let first = (request["from"] as? String).flatMap(AgentCalendar.day).map { max($0, now) } ?? now
-        let days = min(max(request["days"] as? Int ?? MailSlots.reach, 1), 20)
+        let days = min(max(request["days"] as? Int ?? FreeSlots.reach, 1), 20)
         let minutes = request["minutes"] as? Int
         // Working days can stretch over weekends: three weeks' calendar read.
         let last = first.addingTimeInterval(Double(days * 2 + 7) * 86_400)
@@ -117,7 +116,8 @@ extension Bench {
     func handleAgentCalendarAdd(_ c: AgentCall) {
         let request = c.request
         c.agents.touch(c.session, "calendar")
-        let accounts = MeetingsGoogle.accounts.isEmpty ? MailCenter.shared.accounts : MeetingsGoogle.accounts
+        // No Google account is connected in Opal: the page opens as the browser is signed in.
+        let accounts: [String] = []
         switch AgentCalendar.page(request, accounts: accounts) {
         case .success(let url): c.answer(["url": url.absoluteString, "account": AgentCalendar.account(request, accounts: accounts) ?? ""])
         case .failure(let why): c.answer(["error": why.text])
@@ -143,7 +143,7 @@ extension Bench {
         case "later"?: Hints.shared.putOff(hint, until: Hints.laterToday(from: Hints.now))
         case "tomorrow"?: Hints.shared.putOff(hint, until: Hints.tomorrowMorning(from: Hints.now))
         case "done"?: Hints.shared.finish(hint)
-        // scope "person": the sender's mail; otherwise the row's kind.
+        // scope "person": the row's sender; otherwise the row's kind.
         case "never"?: Hints.shared.never(hint, person: request["scope"] as? String == "person")
         case "x"?: Hints.shared.dismiss(hint)
         case "join"?:
@@ -171,9 +171,8 @@ extension Bench {
     }
 
     /// Promises in Now (Promises), a --test run only. `forget` starts over;
-    /// `add` hands over promises as mail would have them ({quote, person,
-    /// address, theirs, kind, said: hours ago, thread}, the day read from
-    /// the quote as mail's is); `read` runs a sentence through the rules;
+    /// `notify` hands over a site's notification ({origin, title, body});
+    /// `read` runs a sentence through the rules;
     /// `act` does a row's action ({id, what: done|not|later|nudge|open});
     /// `field` opens the plain field as a person would, the two rows that
     /// stand counted as seen today. The answer: every promise, its window,
@@ -200,19 +199,6 @@ extension Bench {
                         "soft": due?.soft ?? false, "timed": due?.timed ?? false]
             }])
             return
-        }
-        for item in request["add"] as? [[String: Any]] ?? [] {
-            let quote = item["quote"] as? String ?? ""
-            let at = now.addingTimeInterval(-(item["said"] as? Double ?? 24) * 3600)
-            let due = MailPromise.when(in: quote, at: at)
-            let theirs = item["theirs"] as? Bool ?? false
-            let read = theirs ? MailPromise.theirReading(quote) : MailPromise.reading(quote)
-            guard let read else { continue }
-            let promise = MailPromised(message: UUID().uuidString, thread: item["thread"] as? String ?? UUID().uuidString, quote: quote,
-                                       person: item["person"] as? String ?? "", address: item["address"] as? String ?? "",
-                                       kind: read.kind, due: due?.date, at: at, state: read.judgment ? .judgment : .open, theirs: theirs,
-                                       soft: due?.soft ?? false, timed: due?.timed ?? false)
-            promises.testing.append(.init(promise: promise, account: "test@opal.test", heard: item["heard"] as? Bool ?? false))
         }
         Hints.shared.compose()
         if let act = request["act"] as? [String: Any], let id = act["id"] as? String,

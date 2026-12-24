@@ -170,7 +170,7 @@ final class FieldFavorites {
 
     /// One place up (-1) or down (1) among `shown`, the favorites the
     /// empty field lists now, by `same`: one it can't list at the moment
-    /// (Mail off, a command with nothing to do here) is stepped over
+    /// (a command with nothing to do here) is stepped over
     /// rather than swapped with unseen. False when there is nowhere to go.
     @discardableResult
     func move(_ favorite: FieldFavorite, by step: Int, among shown: [String]? = nil) -> Bool {
@@ -192,7 +192,7 @@ extension Browser {
     /// row it is anywhere else, so ↩, ⌘↩ and ⌥↩ take it as they take that
     /// row: a place goes in as its name and Tab do, a page open in a tab
     /// here is that tab, switched to. One that can't be listed now waits
-    /// unlisted: Mail before an account is in, a command with nothing to do
+    /// unlisted: a command with nothing to do
     /// here, a Quick Action turned off.
     func favoriteRows(now: Date) -> [Suggestion] {
         favorites.all.compactMap { favoriteRow($0, now: now) }
@@ -201,7 +201,7 @@ extension Browser {
     private func favoriteRow(_ favorite: FieldFavorite, now: Date) -> Suggestion? {
         switch favorite.what {
         case .place(let place)?:
-            guard place.keeps, place.offered else { return nil }
+            guard place.keeps else { return nil }
             // Downloads says what is coming in, as Now's row would have.
             let detail = place == .downloads ? downloadNews(now: now) ?? placeDetail(place) : placeDetail(place)
             return Suggestion(key: place.title, title: detail, url: nil, kind: .place(place), favorite: true)

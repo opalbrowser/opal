@@ -8,8 +8,7 @@ import AppKit
 // Each piece is timed (Startup.stage, `bench startup`). What the first
 // window doesn't show waits until the launch is over (Startup.later): the
 // update check, crash reports, the day's activity, the Store's marks, the
-// diary's first seed, the calendar, mail unless the window opens on it, and
-// the skills' refresh. See docs/lazy-launch.md for the whole inventory.
+// diary's first seed, the calendar, and the skills' refresh. See docs/lazy-launch.md for the whole inventory.
 
 @MainActor
 enum AppStartup {
@@ -72,6 +71,8 @@ enum AppStartup {
             Updater.shared.checkIfDue { [weak browser] line in browser?.announce(line, mark: "arrow.down.circle") }
         }
         Startup.later("crash reports") { Crashes.sendAfterLaunch() }
+        // What the mail client left on this Mac, taken away once (MailRemoval).
+        Startup.later("mail removal") { MailRemoval.run() }
         // "Ask me" after an unclean quit: the card, once the windows are back.
         // A launch that archives: the spaces not on screen, their files.
         Startup.later("unclean quit") { [weak browser] in
@@ -91,11 +92,10 @@ enum AppStartup {
         Startup.later("store icons") { StoreCatalog.shared.fetchIcons() }
     }
 
-    /// Safari's export and Mail answer to this window.
+    /// Safari's export answers to this window.
     static func desks(for browser: Browser) {
         Startup.stage("desks") {
             SafariImport.Desk.shared.browser = browser
-            MailDesk.shared.browser = browser
         }
         // Once ever, the first launch with a diary; the whole history is
         // read for it only then.
@@ -183,26 +183,9 @@ enum AppStartup {
     }
 
     /// The calendar, not while hidden for agents: it is for someone
-    /// looking. Mail syncs only when it was turned on and has an account.
-    /// Both once the launch is over: mail's reminders and notifications
-    /// due meanwhile come then, a few seconds late. A window that opens on
-    /// Mail, or goes there first, has it at once (`mailNow`).
+    /// looking. Once the launch is over.
     static func meetingsAndMail(for browser: Browser) {
         Startup.later("meetings") { if !Headless.hidden { Meetings.shared.start() } }
-        Startup.later("mail") { [weak browser] in
-            guard let browser else { return }
-            mailNow(browser)
-        }
-    }
-
-    private static var mailStarted = false
-
-    /// Mail, now, if it is turned on and not started yet: the window shows
-    /// it, or the launch is over.
-    static func mailNow(_ browser: Browser? = Links.browser) {
-        guard !mailStarted, let browser, browser.prefs.usesMail else { return }
-        mailStarted = true
-        Startup.stage("mail") { MailCenter.shared.turn(true) }
     }
 }
 

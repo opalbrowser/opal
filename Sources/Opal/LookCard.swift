@@ -23,10 +23,9 @@ final class LookCard: ObservableObject {
     private var keys: Any?
     private var saving: DispatchWorkItem?
 
-    /// Up over the window, on the space on screen, Mail's too: its look is
-    /// its own, kept apart from the list (MailSpaceLook).
+    /// Up over the window, on the space on screen.
     func show(_ browser: Browser) {
-        guard browser.inMail || browser.spaces.contains(where: { $0.id == browser.spaceID }) else { return }
+        guard browser.spaces.contains(where: { $0.id == browser.spaceID }) else { return }
         self.browser = browser
         let prefs = browser.prefs
         // The editor starts from the color on screen, as your own; No
@@ -72,8 +71,6 @@ final class LookCard: ObservableObject {
         guard let browser else { return }
         let paint = SpacePaint(browser.prefs)
         browser.spaces.forEach { browser.setSpacePaint($0.id, to: paint) }
-        // Mail too, once it wears a look of its own; else it follows already.
-        if Space.mail.paint != nil || browser.inMail { browser.setSpacePaint(Space.mailID, to: paint) }
     }
 
     /// Kept for the space a moment after the last change: a drag across the

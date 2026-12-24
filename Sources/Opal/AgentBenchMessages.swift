@@ -9,6 +9,7 @@ extension Bench {
         "agent-messages": { $0.handleAgentMessages($1) },
         "agent-message-send": { $0.handleAgentMessages($1) },
         "agent-sms": { $0.handleAgentSms($1) },
+        "agent-mail-code": { $0.handleAgentMailCode($1) },
         "agent-sms-fake": { $0.handleAgentSmsFake($1) },
     ]
 
@@ -111,5 +112,41 @@ extension Bench {
         }
         AgentFiles.fakeTexts.withLock { $0 = texts }
         answer(["ok": true])
+    }
+}
+
+extension Bench {
+    func handleAgentMailCode(_ c: AgentCall) {
+        let request = c.request
+        let browser = c.browser
+        let answer = c.answer
+        let agents = c.agents
+        let session = c.session
+        func own(going: Bool = false, asking: Bool = false) -> Tab? { c.own(going: going, asking: asking) }
+        // The code the tab's own site mailed, from Gmail's unread feed
+        // with the tab's sign-in (MailCodes.swift). Only that site's:
+        // a task on one site never reads another's codes, or the mail.
+        guard browser.prefs.mailCodes else {
+            answer(["error": "reading codes from Gmail is off; the person can turn it on in Settings › Autofill, or call handoff"])
+            return
+        }
+        guard let tab = own(), let session else { return }
+        guard let host = tab.address?.host() else {
+            answer(["error": "the tab has no page yet"]); return
+        }
+        // Keep WebKit's existing absent-page refusal without materializing
+        // a view. Connected Chromium mail does not need a WK cookie store.
+        if tab.engineKind == .webKit, tab.builtPage?.webKit == nil {
+            answer(["error": "the tab has no page yet"]); return
+        }
+        let minutes = min(request["minutes"] as? Double ?? 10, 30)
+        agents.touch(session, "mail · code")
+        mailedCodes(for: tab, minutes: minutes) { payload in
+            let json = (try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]))
+                .flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+            answer(["codes": payload, "text": payload.isEmpty
+                ? "No code from \(Vault.registrable(host)) in Gmail in the last \(Int(minutes)) minutes."
+                : json])
+        }
     }
 }

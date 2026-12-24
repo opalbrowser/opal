@@ -1,10 +1,9 @@
 import Foundation
-import MailCore
 import SQLite3
 
 // Opal Wrapped's numbers, gathered on this Mac: the ledger (WrappedLedger)
 // for what nothing else keeps, and the stores that keep things for long,
-// the diary, mail, boosts and invites. Nothing leaves the Mac.
+// the diary, boosts and invites. Nothing leaves the Mac.
 
 enum WrappedTally {
     /// How far back a Wrapped looks, out of the year's season.
@@ -29,7 +28,6 @@ enum WrappedTally {
     @MainActor
     static func gather(now: Date = Date(), done: @escaping @MainActor (WrappedCounts, Date?) -> Void) {
         let since = start(now: now)
-        let mail = MailCenter.shared.engines.values.map(\.store.off)
         let chats = Chats.shared.all
         let friends = Invites.shared.friends.filter { $0.state == "joined" && ($0.at ?? now) >= since }.count
         Task.detached(priority: .utility) {
@@ -38,10 +36,6 @@ enum WrappedTally {
             ledger(into: &c, since: since)
             agentsBeforeLedger(chats, into: &c, since: since)
             diary(into: &c, since: since)
-            for store in mail {
-                c.mailCleared += store.acts(since: since).filter { $0.kind == "archive" }.count
-                c.mailUnsubscribes += store.unsubscribedCount(since: since)
-            }
             c.boosts = boosts(since: since)
             c.friends = friends
             let first = firstDay()
@@ -58,7 +52,6 @@ enum WrappedTally {
         c.asks += Int(n(.asks))
         c.askPageWords += Int(n(.askPageWords))
         c.askAnswerWords += Int(n(.askAnswerWords))
-        c.mailInboxZeroDays += Int(n(.mailZero))
         c.formFields += Int(n(.formFields))
         c.adsBlocked += Int(n(.ads))
         c.tabsSlept += Int(n(.tabsSlept))
@@ -202,7 +195,6 @@ extension WrappedCounts {
         case "rich":
             c.agentTasks = 212; c.agentRunMinutes = 1_080; c.agentLongestMinutes = 47; c.agentNightTasks = 14; c.agentNightMinutes = 372
             c.asks = 640; c.askPageWords = 165_000; c.askAnswerWords = 30_000
-            c.mailCleared = 6_900; c.mailUnsubscribes = 41; c.mailInboxZeroDays = 23
             c.formFields = 3_900
             c.fastMinutes = 300; c.fastRate = 1.5; c.pipMinutes = 120; c.videoMinutes = 2_400
             c.mostOpen = 87; c.searches = 1_200
@@ -212,12 +204,10 @@ extension WrappedCounts {
             c.callsJoined = 30; c.phoneTabs = 40; c.longestStreak = 21; c.busiestHour = 23; c.boosts = 3; c.friends = 2
             c.hours = [9, 4, 2, 1, 0, 0, 1, 3, 8, 14, 18, 20, 16, 15, 19, 22, 21, 17, 12, 14, 19, 26, 24, 31]
         case "light":
-            c.mailCleared = 1_500; c.mailInboxZeroDays = 4
             c.formFields = 900
             c.tabJumps = 700
             c.adsBlocked = 18_000
         default:
-            c.mailCleared = 400
             c.adsBlocked = 2_000
         }
         return c

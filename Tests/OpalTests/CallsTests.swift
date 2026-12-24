@@ -2,7 +2,6 @@ import Foundation
 import Testing
 import WebKit
 @testable import Opal
-@testable import MailCore
 
 // Calls: which links are meetings, what a pinned calendar says, and the dot.
 struct CallsTests {

@@ -199,27 +199,16 @@ struct ReadingModePage: View {
     }
 }
 
-/// Reading mode on Websites: one row, the theme in use small and named
-/// beside it, as App icon's row, opening Reading Mode's page.
+/// Reading mode on Websites: one row, the theme in use named under it,
+/// opening Reading Mode's page in its sheet.
 struct ReadingModeRow: View {
     @ObservedObject var model: SettingsModel
     @ObservedObject private var style = ReaderStyle.shared
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        Button { model.go(.reading) } label: {
-            SettingsRow("Reading mode") {
-                HStack(spacing: 6) {
-                    ReaderThumb(prefs: style.prefs, dark: style.prefs.isDark(system: scheme == .dark))
-                    Text(style.prefs.spec.name)
-                        .foregroundStyle(.secondary)
-                    SettingsChevron()
-                }
-            }
-            .contentShape(Rectangle())
+        SettingsRow("Reading mode", detail: style.prefs.spec.name) {
+            SettingsOpenButton(page: .reading, model: model)
         }
-        .buttonStyle(.plain)
-        .accessibilityHint("Opens Reading Mode")
         .settingsPicture(.readingMode).settingsAnchor("reading-mode")
     }
 }

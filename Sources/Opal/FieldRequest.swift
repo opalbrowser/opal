@@ -1,13 +1,12 @@
 import SwiftUI
 import AppKit
-import MailCore
 
 // Words in the field that read as one thing to do somewhere known: a
-// meeting, an issue, a mail, a return, time off, the theme. Experimental
+// meeting, an issue, a return, time off, the theme. Experimental
 // (Settings › Experimental › Actions in the Field). The field puts a row for
 // it on top and, beside the list, what is already known of it and how it
 // will be done (docs/field-requests.md). Nothing here is guessed: a value
-// comes from the words, the mail, the calendar, the history or the open
+// comes from the words, the calendar, the history or the open
 // tabs, and what only the site knows says so.
 
 /// One thing to do, read from the words.
@@ -23,7 +22,7 @@ struct FieldRequest {
         var word: String {
             switch self {
             case .opal: "Opal"
-            case .api: "Mail"
+            case .api: "Calendar"
             case .link: "Opens Filled In"
             case .agent: "Task"
             case .ask: "Answer"
@@ -34,7 +33,7 @@ struct FieldRequest {
         var how: String {
             switch self {
             case .opal: "Opal does it at once."
-            case .api: "Through your mail or this Mac's calendar, about a second."
+            case .api: "Through this Mac's calendar, about a second."
             case .link: "Opens the site’s own form filled in. Its last button is yours."
             case .agent: "A task in tabs of its own, a folder in Today. It asks you only to sign in, to pay, or if the words read two ways."
             case .ask: "Nothing changes: Return copies it."
@@ -126,16 +125,15 @@ struct FieldRequest {
 
 @MainActor
 enum RequestReader {
-    /// What the words were read as: the kind, and the person and site
-    /// picked from your mail and your history, by Jev or by the patterns.
+    /// What the words were read as: the kind, and the site picked from
+    /// your history, by Jev or by the patterns.
     struct Reading {
         var kind: String
-        var person: MailDesk.Contact?
         var host: String?
         /// The site as the words call it, "workday", when the patterns read it.
         var named: String?
         /// Jev's other picks, by question: a tab's id, a page's address, a
-        /// thread, a file, a clip, a chat, a space, a setting.
+        /// file, a clip, a chat, a space, a setting.
         var picks: [String: String] = [:]
         /// What Opal found for the words before Jev was asked.
         var found = Candidates()
@@ -163,7 +161,7 @@ enum RequestReader {
             let finding = kind.hasPrefix("find_") || kind == "open_deep"
             let unsure = read.confidence > 0 && read.confidence < 0.6 && kind == read.kind
             guard kind != "none", !unsure || read.confidence >= (finding ? 0.4 : 0.5) else { return [] }
-            let reading = Reading(kind: kind, person: read.person, host: host, picks: read.picks, found: read.found)
+            let reading = Reading(kind: kind, host: host, picks: read.picks, found: read.found)
             var requests = FieldActions.build(reading, words, browser) ?? build(reading, words, browser).map { [$0] } ?? []
             let model = read.model.replacingOccurrences(of: "typesafe/", with: "")
             for index in requests.indices {
@@ -186,12 +184,9 @@ enum RequestReader {
         if lower.hasPrefix("pin ") { return Reading(kind: "pin") }
         if lower.range(of: #"\b(meeting|meet|call|sync|1:1)\b"#, options: .regularExpression) != nil,
            let name = match(#"\bwith ([a-z][a-z'-]+)"#, lower) {
-            return Reading(kind: "meeting", person: MailDesk.shared.people(matching: name, limit: 1).first, named: name)
+            return Reading(kind: "meeting", named: name)
         }
         if lower.range(of: #"^(?:github )?issue "#, options: .regularExpression) != nil { return Reading(kind: "issue") }
-        if let name = match(#"^(?:email|write to|mail) ([a-z][a-z'-]+)"#, lower) {
-            return Reading(kind: "mail", person: MailDesk.shared.people(matching: name, limit: 1).first, named: name)
-        }
         guard let verb = verbs.first(where: { lower.range(of: $0.value.pattern, options: .regularExpression) != nil }),
               let named = match(#"\b(?:on|in|at|from) ([a-z0-9][a-z0-9.-]+)\s*(?:,|$)"#, lower) ?? match(#"\b(?:on|in|at|from) ([a-z0-9][a-z0-9.-]+)\b"#, lower)
         else { return nil }
@@ -205,7 +200,6 @@ enum RequestReader {
         case "pin": return pin(lower, browser)
         case "meeting": return meeting(words, lower, reading, browser)
         case "issue": return issue(words, lower)
-        case "mail": return mail(words, lower, reading)
         default:
             guard let verb = verbs[reading.kind] else { return nil }
             return task(words, verb, reading)
@@ -234,17 +228,9 @@ enum RequestReader {
 
     private static func meeting(_ words: String, _ lower: String, _ reading: Reading, _ browser: Browser) -> FieldRequest? {
         let named = reading.named?.capitalized
-        let guest = reading.person ?? reading.named.flatMap { MailDesk.shared.people(matching: $0, limit: 1).first }
         var fields: [FieldRequest.Field] = []
-        let who = guest?.said ?? named ?? "someone"
-        if let guest {
-            let others = MailDesk.shared.people(matching: guest.said.split(separator: " ").first.map(String.init) ?? guest.said, limit: 3)
-                .filter { $0.address != guest.address }.map(\.said)
-            fields.append(.init(label: "With", value: guest.said, source: "Mail · \(guest.threads) threads",
-                                state: others.isEmpty ? .known : .doubt(others.joined(separator: ", "))))
-        } else {
-            fields.append(.init(label: "With", value: who, source: "not in your mail", state: .choose))
-        }
+        let who = named ?? "someone"
+        fields.append(.init(label: "With", value: who, source: "your words", state: .choose))
         let start = when(lower)
         if let start {
             fields.append(.init(label: "When", value: start.formatted(AppDates.dateTime.weekday(.abbreviated).month().day().hour().minute()) + ", 30 min",
@@ -261,12 +247,11 @@ enum RequestReader {
             items.append(URLQueryItem(name: "dates", value: form.string(from: start) + "/" + form.string(from: start.addingTimeInterval(1800))))
             items.append(URLQueryItem(name: "ctz", value: TimeZone.current.identifier))
         }
-        if let guest { items.append(URLQueryItem(name: "add", value: guest.address)) }
         var url = URLComponents(string: "https://calendar.google.com/calendar/r/eventedit")!
         url.queryItems = items
         let request = FieldRequest(title: "Meeting with \(who)", site: "Google Calendar", symbol: "calendar",
                                    tint: .systemBlue, route: .link, fields: fields, button: "Open in Calendar", act: .open(url.url!))
-        return start.map { request.with(.day(person: guest, label: "You + " + (who.split(separator: " ").first.map(String.init) ?? who), start: $0)) } ?? request
+        return start.map { request.with(.day(label: "You + " + (who.split(separator: " ").first.map(String.init) ?? who), start: $0)) } ?? request
     }
 
     private static func issue(_ words: String, _ lower: String) -> FieldRequest? {
@@ -283,20 +268,6 @@ enum RequestReader {
             .with(.form(site: "GitHub", tint: .labelColor, team: path, title: title, lines: [], button: "Submit new issue"))
     }
 
-    private static func mail(_ words: String, _ lower: String, _ reading: Reading) -> FieldRequest? {
-        guard let person = reading.person else { return nil }
-        let subject = match(#"\babout (.+)$"#, words)
-        var url = URLComponents(string: "https://mail.google.com/mail/")!
-        url.queryItems = [URLQueryItem(name: "view", value: "cm"), URLQueryItem(name: "fs", value: "1"),
-                          URLQueryItem(name: "to", value: person.address), URLQueryItem(name: "su", value: subject ?? "")]
-        var fields: [FieldRequest.Field] = [.init(label: "To", value: "\(person.said) · \(person.address)", source: "Mail · \(person.threads) threads")]
-        if let subject { fields.append(.init(label: "Subject", value: subject, source: "your words")) }
-        return FieldRequest(title: "Mail to \(person.said)", site: "Gmail", symbol: "envelope", tint: .systemRed,
-                            route: .link, fields: fields, button: "Open in Gmail", act: .open(url.url!))
-            .with(.form(site: "Gmail", tint: .systemRed, team: nil, title: subject ?? "New message",
-                        lines: [("To", "\(person.said) · \(person.address)")], button: "Send"))
-    }
-
     // The agent, on a site you go to
 
     struct Verb {
@@ -309,7 +280,7 @@ enum RequestReader {
 
     static let verbs: [String: Verb] = [
         "return": Verb(pattern: #"^return\b"#, title: "Return", button: "Start Return", checks: ["Return window", "Pickup", "Refund"],
-                       plan: ["Open the order", "Start the return with your reason", "Take the first pickup", "Keep the label in Mail"]),
+                       plan: ["Open the order", "Start the return with your reason", "Take the first pickup"]),
         "cancel": Verb(pattern: #"^cancel\b"#, title: "Cancel", button: "Go to Cancel", checks: ["Plan", "Ends"],
                        plan: ["Open your account", "Find the cancel page", "Stop on the last confirm: that one is yours"]),
         "time_off": Verb(pattern: #"^(?:request )?(?:time off|vacation|pto|leave)\b"#, title: "Request time off", button: "Request Time Off",
@@ -320,7 +291,7 @@ enum RequestReader {
         "book": Verb(pattern: #"^(?:book|reserve)\b"#, title: "Book", button: "Find and Book", checks: ["Price", "Availability"],
                      plan: ["Look for what you asked", "Ask you if there is more than one", "Stop before paying"]),
         "check_in": Verb(pattern: #"^check in\b"#, title: "Check in", button: "Check In", checks: ["Seat", "Boarding pass"],
-                         plan: ["Open your booking", "Check in", "Hand over anything only you can type", "Keep the boarding pass in Mail"]),
+                         plan: ["Open your booking", "Check in", "Hand over anything only you can type"]),
     ]
 
     private static func task(_ words: String, _ verb: Verb, _ reading: Reading) -> FieldRequest? {
@@ -335,7 +306,7 @@ enum RequestReader {
         let yours = verb.plan.lastIndex { $0.contains("yours") || $0.lowercased().hasPrefix("stop") }
         return FieldRequest(title: "\(verb.title) on \(site)", site: site, symbol: "agent.face", tint: .systemPurple, route: .agent,
                             fields: fields, plan: verb.plan, button: verb.button, act: .task(words + "\n\n" + note), taskNote: note)
-            .with(.steps(mail: nil, steps: ["\(Agents.preferredName) opens \(host)"] + verb.plan.dropFirst().map { $0 }, yours: yours))
+            .with(.steps(steps: ["\(Agents.preferredName) opens \(host)"] + verb.plan.dropFirst().map { $0 }, yours: yours))
     }
 
     // MARK: helpers
@@ -353,7 +324,7 @@ enum RequestReader {
     }
 
     /// What the words say should be said or noted: after "that", "saying"
-    /// or a colon. "reply to taro that thursday works" → "thursday works".
+    /// or a colon. "tweet that we shipped" → "we shipped".
     static func saidAfter(_ words: String) -> String? {
         match(#"(?:\bthat\b|\bsaying\b|:)\s*(.{2,})$"#, words)
     }

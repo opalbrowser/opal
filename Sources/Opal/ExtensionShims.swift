@@ -1843,7 +1843,7 @@ enum ExtensionShims {
             let center = UNUserNotificationCenter.current()
             // Never asked for here: shown only where macOS lets Opal say
             // things already (Settings › AI › Agents offers Allow…).
-            guard await MailNotifySystem().permission() == .allowed else { return key }
+            guard await MacNoticeSystem().permission() == .allowed else { return key }
             let content = UNMutableNotificationContent()
             content.title = options["title"] as? String ?? (context.webExtension.displayName ?? "")
             content.body = options["message"] as? String ?? ""
@@ -1858,7 +1858,7 @@ enum ExtensionShims {
         case "notifications.getAll":
             return [String: Any]()
         case "notifications.getPermissionLevel":
-            return await MailNotifySystem().permission() == .allowed ? "granted" : "denied"
+            return await MacNoticeSystem().permission() == .allowed ? "granted" : "denied"
         case "notifications.update":
             return false
 

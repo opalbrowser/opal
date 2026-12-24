@@ -39,9 +39,8 @@ extension Tab {
     }
 
     /// Gone on from its home: the row shows the slash, Back to is offered.
-    /// Never the mail pin, a door to mail's own space, not a page.
     var awayFromHome: Bool {
-        guard pin != nil || kept, let home, let here = pending ?? address, !MailPage.isMail(home) else { return false }
+        guard pin != nil || kept, let home, let here = pending ?? address else { return false }
         return !Tab.sameHome(home, here)
     }
 

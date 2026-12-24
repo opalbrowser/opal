@@ -4,7 +4,7 @@ import AppKit
 // tab switcher or a launcher written for Arc or Chrome works with the name
 // changed: the application's windows, a window's tabs and spaces, a tab's
 // title and URL, `select` and `focus`; and Opal's own words for a Raycast
-// extension: a Small Window, ⌘J's ask, a Mail thread. Every tab of the window is listed,
+// extension: a Small Window, ⌘J's ask. Every tab of the window is listed,
 // the other spaces' too, as ⌃Tab walks them; private tabs, the bench's and
 // Opal's own quiet work are not.
 //
@@ -436,36 +436,6 @@ final class OpalAskCommand: NSScriptCommand {
     }
 }
 
-/// `show mail "account|thread"`: the thread on Mail's page, in its space,
-/// as an opal://mail#thread= link opens it.
-@objc(OpalShowMailCommand)
-final class OpalShowMailCommand: NSScriptCommand {
-    override func performDefaultImplementation() -> Any? {
-        MainActor.assumeIsolated {
-            let given = (directParameter as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            guard !given.isEmpty, var parts = URLComponents(url: MailPage.url, resolvingAgainstBaseURL: false) else {
-                OpalScriptWindow.scriptError(OpalScriptWindow.cantAssign, "No thread given: 'account|thread id'.")
-                return nil
-            }
-            parts.fragment = "thread=" + given
-            guard let url = parts.url, MailSpaceState.thread(in: url) != nil else {
-                OpalScriptWindow.scriptError(OpalScriptWindow.cantAssign, "No such thread: \(given)")
-                return nil
-            }
-            let windows = BrowserWindows.shared
-            guard let browser = windows.activeBrowser.flatMap({ $0.windowPurpose == .normal ? $0 : nil })
-                    ?? windows.normalBrowsers.first, browser.prefs.usesMail else {
-                OpalScriptWindow.scriptError(OpalScriptWindow.cantAssign, "Mail is off in Settings.")
-                return nil
-            }
-            Links.showBrowser(browser)
-            NSApp.activate()
-            browser.enterMail(url)
-            return nil
-        }
-    }
-}
-
 extension Browser {
     /// ⌘J on the page in front, the words typed in and sent when `send`:
     /// the line at the page's foot or a chat, as Settings › AI › Agents
@@ -483,13 +453,11 @@ extension Browser {
         }
         guard Agents.ready else { TaskLine.connect(); return }
         line.close()
-        let mail = page.map { MailPage.isMail($0.address) } ?? false
-        if let page, !mail, !send {
+        if let page, !send {
             askInChat(about: page, words: words)
             return
         }
-        let items: [ChatAttachment] = mail ? MailChat.now(lines: true).map { [.mail($0)] } ?? []
-            : page.map { $0.shy ? [] : [.tab($0.id)] } ?? []
+        let items: [ChatAttachment] = page.map { $0.shy ? [] : [.tab($0.id)] } ?? []
         if send {
             if let session = ChatComposer.begin(words, with: items, in: self) { showChat(session.id) }
             return

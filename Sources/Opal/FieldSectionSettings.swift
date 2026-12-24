@@ -6,8 +6,6 @@ import SwiftUI
 struct FieldSectionSettings: View {
     @ObservedObject var prefs: Preferences
     @ObservedObject private var sections = FieldSections.shared
-    /// Mail that needs you shows once an account is connected.
-    @ObservedObject private var mail = MailCenter.shared
     @AppStorage(FrequentReach.key, store: Store.settings) private var reach = ""
     @AppStorage("hints.noticing", store: Store.settings) private var suggesting = true
     /// Kinds and people Don't Show Things Like This turned off, read so a
@@ -38,12 +36,6 @@ struct FieldSectionSettings: View {
             })
             .settingsAnchor("suggestions")
             if suggesting {
-                if mail.connected {
-                    FieldLine("Mail That Needs You", mark: { FieldLineMark(symbol: "envelope") }, status: { EmptyView() }, end: {
-                        FieldSwitch("Mail That Needs You", isOn: Binding(get: { _ = hintsOff; return Noticing.shared.mailOn }, set: { Noticing.shared.mailOn = $0 }))
-                    })
-                    .settingsAnchor("suggestions-mail")
-                }
                 FieldLine("Promises", mark: { FieldLineMark(symbol: "checklist") }, status: { EmptyView() }, end: {
                     FieldSwitch("Promises", isOn: Binding(get: { _ = hintsOff; return Noticing.shared.promisesOn }, set: { Noticing.shared.promisesOn = $0 }))
                 })

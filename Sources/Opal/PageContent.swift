@@ -15,15 +15,10 @@ struct PageContent: View {
         Page(tab: tab, corner: corner, flatTop: showBar, holding: browser.reshaping || preview.moving,
              following: browser.followingSize || preview.moving, tracking: browser.trackingSize,
              protectsViewportGrowth: browser.devMoving,
-             sidebarPin: browser.sidebarPins,
-             paned: (browser.inMail && MailPage.isMail(tab.address)))
+             sidebarPin: browser.sidebarPins)
             .overlay { SelectionLayer(commands: browser.selectionCommands, tab: tab) }
-            .overlay { PageMail(browser: browser, tab: tab, corner: corner, flatTop: showBar) }
             .overlay(alignment: .topLeading) { PageSuggestions(browser: browser, tab: tab) }
             .overlay { PagePointer(tab: tab) }
-            .overlay(alignment: .top) {
-                if browser.inMail, MailChat.isAgents(tab) { MailBackCrumb(browser: browser).padding(.top, 12) }
-            }
             .overlay(alignment: .bottom) {
                 GeometryReader { page in
                     PageFoot(availableWidth: page.size.width, tab: tab, selection: browser.selectionCommands)
@@ -41,25 +36,6 @@ struct PageContent: View {
             .animation(Motion.quick, value: browser.agentFilling)
             .animation(Motion.quick, value: browser.walletList)
             .animation(Motion.quick, value: browser.codeList?.codes)
-    }
-}
-
-/// Mail over its page: the card's edge is the pane's, cut on the card's own
-/// outline, square under the address bar (the page steps in, see
-/// StageView.covered).
-private struct PageMail: View {
-    @ObservedObject var browser: Browser
-    @ObservedObject var tab: Tab
-    let corner: CGFloat
-    let flatTop: Bool
-
-    var body: some View {
-        if browser.inMail, MailPage.isMail(tab.address) {
-            // When mail's pane is first asked for in a switch (evals/mail/enter_trace.py).
-            let _ = SwitchMeter.mark("mail pane")
-            MailPane()
-                .clipShape(PageCut(corner: corner, flatTop: flatTop))
-        }
     }
 }
 

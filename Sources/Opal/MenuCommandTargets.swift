@@ -40,7 +40,7 @@ extension MenuCommands {
             }
         case .moveToSpace:
             return browser.spacesShown && !browser.privateBrowsing
-                && browser.turnOrder.contains { $0.id != browser.spaceID && $0.id != Space.mailID }
+                && browser.turnOrder.contains { $0.id != browser.spaceID }
                 && browser.chosen.contains { browser.sendable($0) && $0.everywhere == nil }
         case .moveToFolder:
             return !browser.privateBrowsing && browser.nests.contains { nest in
@@ -54,7 +54,7 @@ extension MenuCommands {
         case .moveFolder:
             guard !browser.privateBrowsing, let source = browser.folderHere else { return false }
             return source.parent != nil || browser.nests.contains { browser.canPut(source, in: $0) }
-                || (browser.spacesShown && browser.turnOrder.contains { $0.id != browser.spaceID && $0.id != Space.mailID })
+                || (browser.spacesShown && browser.turnOrder.contains { $0.id != browser.spaceID })
         case .updateLiveFolder:
             return !browser.privateBrowsing && browser.prefs.usesLiveFolders && browser.nests.contains {
                 $0.live != nil && !LiveFolders.shared.reading.contains($0.id) && !LiveFolders.shared.checking($0)
@@ -90,7 +90,7 @@ extension MenuCommands {
                     symbol: "square.2.layers.3d", key: Shortcut.numbered("space", index + 1), opens: true) {
                     $0.switchSpace(to: space.id)
                 }
-                if space.id != Space.mailID, browser.chosen.contains(where: { browser.sendable($0) && $0.everywhere == nil }) {
+                if browser.chosen.contains(where: { browser.sendable($0) && $0.everywhere == nil }) {
                     add(.moveToSpace, id, "Move \(tabsWord(browser)) to \(space.name)",
                         ["move tab to space \(space.name)", "move tabs to space \(space.name)"],
                         symbol: "square.2.layers.3d", key: Shortcut.numbered("sendSpace", index + 1)) {

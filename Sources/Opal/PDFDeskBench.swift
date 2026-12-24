@@ -8,7 +8,7 @@ import PDFKit
 // enter, tab, backtab, toggle, write (a line of text), sheet (the
 // signature sheet, with a way, a name, a hand or ink), sheetDone, sign (at a
 // point or in a box), ghost, pick, move, delete, undo, redo, done, leave
-// (esc), discard, origin (a mail it came from), reply, and read (a saved
+// (esc), discard, and read (a saved
 // PDF opened with PDFKit: its boxes, its notes and its words, page by page).
 
 extension Bench {
@@ -79,13 +79,6 @@ extension Bench {
             return wait()
         case "near":
             paper.near = request["on"] as? Bool ?? true
-            return reply()
-        case "origin":
-            paper.cameFrom(PDFMailOrigin(account: request["account"] as? String ?? "mira@example.com",
-                                         thread: request["thread"] as? String ?? "thread", message: request["message"] as? String ?? "message"))
-            return reply()
-        case "reply":
-            paper.reply(browser)
             return reply()
         default:
             break
@@ -195,7 +188,7 @@ extension Bench {
         var out: [String: Any] = [
             "pdf": paper.pdf, "fillable": paper.fillable, "near": paper.near, "plate": paper.plateShown,
             "starting": paper.starting, "on": paper.desk != nil, "signed": paper.signed?.path ?? "", "tabID": tab.id.uuidString,
-            "mail": paper.mail != nil, "metrics": paper.metrics, "title": tab.title, "label": tab.label, "url": tab.address?.absoluteString ?? "",
+            "metrics": paper.metrics, "title": tab.title, "label": tab.label, "url": tab.address?.absoluteString ?? "",
         ]
         if let page = tab.builtPage {
             out["pageZoom"] = Double(page.pageZoom)
@@ -203,7 +196,6 @@ extension Bench {
             out["webKitPDF"] = page.webKit?.webKitShowsPDF ?? false
             out["contentPID"] = Int(page.contentProcess ?? 0)
         }
-        if let mail = paper.mail { out["mailOrigin"] = ["account": mail.account, "thread": mail.thread, "message": mail.message] }
         if let desk = paper.desk { out["desk"] = desk.report }
         return out
     }

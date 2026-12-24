@@ -60,7 +60,7 @@ struct OpalApp: App {
             }
             // The Mac's own Window menu, Minimize and Zoom kept, rather than
             // a second menu of opal's beside it: reopening a closed window
-            // (closing one is in File), and Mail. The windows themselves
+            // (closing one is in File). The windows themselves
             // AppKit lists, by the title each wears (BrowserWindows.retitle),
             // as the Dock does.
             CommandGroup(after: .windowSize) {
@@ -458,7 +458,7 @@ private struct HistoryItems: View {
     }
 }
 
-/// Reopen Closed Window and Mail, in Window (OpalApp).
+/// Reopen Closed Window, in Window (OpalApp).
 private struct WindowItems: View {
     @ObservedObject var selected: Browser
     @ObservedObject var windows: BrowserWindows
@@ -467,13 +467,6 @@ private struct WindowItems: View {
         Divider()
         Button("Reopen Closed Window") { windows.reopenClosedWindow() }
             .disabled(!windows.canReopen)
-        if selected.prefs.usesMail {
-            Divider()
-            // Mail's space and back, once an account is in (MailSpace).
-            Button(selected.inMail ? "Back to Your Tabs" : "Mail") { selected.toggleMail() }
-                .shortcut(.mail)
-                .disabled(!MailCenter.shared.connected && !selected.inMail)
-        }
     }
 }
 
@@ -1826,8 +1819,6 @@ struct ContentView: View {
             .overlay { QuestionLayer(browser: browser).ignoresSafeArea() }
             // Which tab is which, hanging from the one the pointer rests on.
             .overlay { GlanceLayer(browser: browser, glance: browser.glance).ignoresSafeArea() }
-            // Mail's search, over the column's field and past it (MailSearch).
-            .overlay { MailSearchLayer(browser: browser) }
             .overlay { panels }
             // Over everything, panels included: it is only ever up while ⌃
             // is held, and whatever is under it is what you are leaving.
@@ -2270,7 +2261,7 @@ struct ContentView: View {
                 return event
             }
             if Store.testing { Bench.heard(event) }
-            return take(event) || mailKeeps(event) ? nil : event
+            return take(event) ? nil : event
         }
     }
 
@@ -2322,25 +2313,6 @@ struct ContentView: View {
         return true
     }
 
-    /// Keys kept from the page under mail, for the bench.
-    @MainActor static var mailKept = 0
-
-    /// A plain key nothing took (no ⌘, ⌃ or ⌥) while mail's page is in front
-    /// and the keyboard is on no words: kept from the page under mail, its
-    /// ground or a mail's own HTML. WebKit would send a key no page used
-    /// back through the app a moment later, into whatever had the keyboard
-    /// then: a field that opened meanwhile got the letter typed before it.
-    /// With the keyboard nowhere, it is kept too: a beep says nothing here.
-    private func mailKeeps(_ event: NSEvent) -> Bool {
-        guard event.type == .keyDown, browser.inMail, MailPage.isMail(browser.active?.address), !browser.fieldShowing,
-              browser.peeking == nil, !browser.chatAttach.typing,
-              event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return false }
-        let responder = event.window?.firstResponder
-        guard responder == nil || responder === event.window || responder is PageView || responder is MailBodyView else { return false }
-        ContentView.mailKept += 1
-        return true
-    }
-
     /// The last key handed to the page before opal acted on it (see
     /// `pageFirst`): if WebKit sends it back unused, it is opal's.
     private static var passed: NSEvent?
@@ -2356,12 +2328,8 @@ struct ContentView: View {
     /// Settings › Shortcuts can change whatever keys they have now
     /// (Shortcut.first).
     private func pageFirst(_ event: NSEvent, reserved: Bool) -> Bool {
-        // Mail's page is only a ground under what the app draws (MailPage):
-        // it has no use for a key, and handing it one is a trip to WebKit
-        // and back for nothing, lost on the way when Opal isn't the active app.
         let responder = event.window?.firstResponder
-        guard !reserved, let page = (responder as? PageView).map({ $0.url }) ?? (responder as? ChromiumPage).map({ $0.url }),
-              !MailPage.isMail(page) else { return false }
+        guard !reserved, responder is PageView || responder is ChromiumPage else { return false }
         if let passed = ContentView.passed, PageView.same(passed, event) {
             ContentView.passed = nil
             return false
@@ -2426,12 +2394,10 @@ struct ContentView: View {
             let responder = (event.window ?? NSApp.keyWindow)?.firstResponder
             if DevKeys.contains(responder) { return false }
         }
-        // A dialog's confirmation keys come before Mail, capture and the
-        // page's commands. Mail also uses Return and Escape for its rows
-        // and drafts, so asking the dialog later lets those take its keys.
+        // A dialog's confirmation keys come before capture and the
+        // page's commands.
         if Questions.shared.key(event, typing: browser.active?.typing == true) { return true }
-        // A question's text field keeps editing keys in AppKit, without
-        // Mail interpreting Escape as closing the draft underneath it.
+        // A question's text field keeps editing keys in AppKit.
         if let question = Questions.shared.current, question.field != nil,
            SettingsCards.owns(event.window) == (question.place == .settings),
            event.window?.firstResponder is NSText { return false }
@@ -2448,31 +2414,6 @@ struct ContentView: View {
         if browser.capture.take(event) { return true }
         // Fill & Sign's mode has its esc, ⌘↩, ⌘Z, Tab and Return (PDFDesk.swift).
         if let tab = browser.active, tab.paper.desk != nil, tab.paper.take(event, tab: tab, browser: browser) { return true }
-        // Mail's own keys while its page is in front (MailDesk.key).
-        if browser.inMail, !browser.fieldShowing, !browser.chatAttach.typing,
-           browser.peeking == nil, MailPage.isMail(browser.active?.address),
-           MailDesk.shared.key(event, in: event.window, browser: browser) { return true }
-        // A new mail over the page (MailtoPeek.swift): ⌘W puts it away, ⌘O
-        // goes on in mail's page; a draft's keys are mail's, esc too.
-        if browser.mailtoFrom != nil, !browser.fieldShowing {
-            if Keymap.shared.matches(event, .closeTab) { browser.closeMailto(); return true }
-            if Hotkeys.shared.matches(event, "Open Peek as Tab") { browser.keepMailto(); return true }
-            if MailDesk.shared.key(event, in: event.window, browser: browser) { return true }
-        }
-        // A thread over the page (MailThreadPeek): esc or ⌘W puts it away,
-        // ⌘O goes on in mail's space.
-        if browser.threadPeek != nil, !browser.fieldShowing {
-            let bare = event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty
-            if Keymap.shared.matches(event, .closeTab) || (bare && event.keyCode == 53) { browser.closeThreadPeek(); return true }
-            if Hotkeys.shared.matches(event, "Open Peek as Tab") { browser.keepThreadPeek(); return true }
-        }
-        // An agent's tab looked at from mail (MailChat): Escape is back to
-        // the email, the tab working on unseen.
-        if MailChat.lookedAt(in: browser), !browser.fieldShowing, !browser.chatAttach.typing, browser.peeking == nil,
-           event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty, event.keyCode == 53 {
-            MailChat.backToMail(in: browser)
-            return true
-        }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let key = Hotkey(event)?.key ?? ""
         // ⌘N with the chat's field focused (⌘J): a new chat, not a window.
@@ -2712,13 +2653,6 @@ struct ContentView: View {
            let id = Agents.shared.columnChat, let permit = Agents.shared.session(id)?.permit,
            Chats.shared.chat(id).flatMap({ ChatColumn.asking($0, browser: browser) }) == nil {
             Agents.shared.answer(chat: id, yes: event.keyCode != 53, key: permit.key)
-            return true
-        }
-        // ⌘Z for the Undo toast of a mail on its way (AskStand), on the
-        // same terms; the page keeps ⌘Z whenever no such toast is up.
-        if event.keyCode == 6, flags.intersection([.command, .option, .control, .shift]) == .command,
-           !AskStand.shared.toasts.isEmpty, !browser.fieldShowing, browser.active?.typing != true,
-           !(event.window?.firstResponder is NSText), AskStand.shared.undoLast() {
             return true
         }
         // The question in the window's corner (AgentAskCorner), on the
@@ -3095,10 +3029,10 @@ struct ContentView: View {
             browser.switchSpace(index: (Int(action.rawValue.dropFirst(5)) ?? 1) - 1)
         case .sendSpace1, .sendSpace2, .sendSpace3, .sendSpace4, .sendSpace5, .sendSpace6, .sendSpace7, .sendSpace8, .sendSpace9:
             guard browser.spacesShown else { return false }
-            // Counted as ⌃1 to ⌃9 count, Mail in its place; no tab goes to Mail.
+            // Counted as ⌃1 to ⌃9 count.
             let index = (Int(action.rawValue.dropFirst(9)) ?? 1) - 1
             let order = browser.turnOrder
-            if order.indices.contains(index), order[index].id != Space.mailID, !browser.chosen.isEmpty {
+            if order.indices.contains(index), !browser.chosen.isEmpty {
                 browser.moveTabs(browser.chosen, to: order[index].id)
             }
         case .newSmallWindow:
@@ -3116,20 +3050,6 @@ struct ContentView: View {
              .agentChoice1, .agentChoice2, .agentChoice3, .agentChoice4, .agentChoice5,
              .agentChoice6, .agentChoice7, .agentChoice8, .agentChoice9,
              .feedbackSend, .welcomeBack, .confirmDanger, .pageCopyMarkdown, .pageCopyFile,
-             .mailCommands, .mailAccountAll, .mailAccount1, .mailAccount2, .mailAccount3, .mailAccount4,
-             .mailAccount5, .mailAccount6, .mailAccount7, .mailAccount8, .mailAccount9,
-             .mailCopyChip, .mailRewrite, .mailSend, .mailSendLater, .mailBack, .mailForward,
-             .mailNew, .mailOpen, .mailNext, .mailPrevious, .mailReply, .mailDone, .mailRemind,
-             .mailDoIt, .mailKeep, .mailUnread, .mailWake, .mailSearch, .mailUndo, .mailUndoCommand,
-             .mailPick1, .mailPick2, .mailPick3, .mailWriteDraft,
-             .mailStar, .mailTrash, .mailSpam, .mailMute, .mailNotDone,
-             .mailSelect, .mailSelectDown, .mailSelectUp, .mailSelectBelow, .mailSelectAll,
-             .mailOnlyUnread, .mailOnlyStarred, .mailOnlyUnanswered, .mailKeys,
-             .mailReplyAll, .mailForwardMail, .mailBcc, .mailSubject, .mailOpenFile, .mailSaveFile, .mailRemindNoReply,
-             .mailUnsubscribe, .mailBlock, .mailZero, .mailBulk, .mailAttach,
-             .mailLabel, .mailMove, .mailUnlabel, .mailSummarize, .mailVIP,
-             .mailFrom, .mailBold, .mailItalic, .mailUnderline, .mailBullets, .mailNumbers, .mailQuote, .mailSnippet,
-             .mailAccept, .mailMaybe, .mailDecline, .mailSlots,
              .fieldAnswerAgain, .fieldAnswerModel, .fieldAnswerCopy, .fieldAnswerTask,
              .selectionCopy, .selectionRetry, .captureSave, .captureWhole,
              .chatDone, .chatDoneKeep: return false
@@ -3269,22 +3189,16 @@ struct ContentView: View {
         case .bookmarks: browser.showBookmarks()
         case .passwords: browser.openPlace(.passwords)
         case .snippets: browser.openPlace(.snippets)
-        case .clipboard, .emoji, .autofill, .chats, .routines, .boostStore, .now, .purchases:
+        case .clipboard, .emoji, .autofill, .chats, .routines, .boostStore, .now:
             return browser.openPlace(shortcut: action)
         case .settings: browser.tuning = true
         // On the window in front, as the Help menu's item (FeedbackSheet.show).
         case .sendFeedback: Links.writeFeedback()
-        // Mail's space and back, once an account is in (MailSpace).
-        case .mail:
-            guard MailCenter.shared.connected || browser.inMail else { return false }
-            browser.toggleMail()
         // With no call on, the key is the page's.
         case .muteCall:
             guard browser.call != nil else { return false }
             browser.toggleCallMic()
         case .joinMeeting: browser.joinNextMeeting()
-        // With nothing open with a meeting's people, the key is the page's.
-        case .openMeetingThread: return browser.openMeetingThread()
         }
         return true
     }

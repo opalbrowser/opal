@@ -4,10 +4,19 @@
 "%@ bookmarks" = "%@ bookmarks";
 "%@ boost" = "%@ boost";
 "%@ boosts" = "%@ boosts";
+"%@ folder" = "%@ folder";
+"%@ folders" = "%@ folders";
 "%@ installed" = "%@ installed";
+"%@ note" = "%@ note";
+"%@ notes" = "%@ notes";
+"%@ off" = "%@ off";
 "%@ passwords" = "%@ passwords";
+"%@ profile" = "%@ profile";
+"%@ profiles" = "%@ profiles";
 "%@ site" = "%@ site";
 "%@ sites" = "%@ sites";
+"%@ snippet" = "%@ snippet";
+"%@ snippets" = "%@ snippets";
 "%@ space" = "%@ space";
 "%@ spaces" = "%@ spaces";
 "%ld cards" = "%ld cards";
@@ -44,7 +53,6 @@
 "App Icon" = "App Icon";
 "App icon" = "App icon";
 "Appearance" = "Appearance";
-"Archive code mails after use" = "Archive code mails after use";
 "Ask on my other devices" = "Ask on my other devices";
 "Ask where to save each file" = "Ask where to save each file";
 "Assistants" = "Assistants";
@@ -94,8 +102,8 @@
 "Clear cache" = "Clear cache";
 "Clear history" = "Clear history";
 "Close" = "Close";
+"Kept for %@ days" = "Kept for %@ days";
 "Keyboard shortcut" = "Keyboard shortcut";
-"Mail Accounts" = "Mail Accounts";
 "Open %@" = "Open %@";
 "Open…" = "Open…";
 "Overwrite" = "Overwrite";
@@ -121,7 +129,6 @@
 "Darken Websites" = "Darken Websites";
 "Default" = "Default";
 "Default browser" = "Default browser";
-"Default mail app" = "Default mail app";
 "Default model for commands" = "Default model for commands";
 "Default model for tasks" = "Default model for tasks";
 "Default view" = "Default view";
@@ -181,7 +188,6 @@
 "Keep Mac Awake" = "Keep Mac Awake";
 "Keywords" = "Keywords";
 "Left" = "Left";
-"Let agents search all your mail" = "Let agents search all your mail";
 "Let agents use Opal" = "Let agents use Opal";
 "Let them see when I'm in Opal" = "Let them see when I'm in Opal";
 "Light" = "Light";
@@ -191,12 +197,6 @@
 "Live Folders" = "Live Folders";
 "Look" = "Look";
 "Mail" = "Mail";
-"Mail (Experimental)" = "Mail (Experimental)";
-"Mail accounts" = "Mail accounts";
-"Mail animations" = "Mail animations";
-"Mail pin" = "Mail pin";
-"Mail tools in other apps" = "Mail tools in other apps";
-"Mail you hand to your AI" = "Mail you hand to your AI";
 "Make Default" = "Make Default";
 "Make Opal Default" = "Make Opal Default";
 "Manage" = "Manage";
@@ -221,7 +221,6 @@
 "None" = "None";
 "Notifications" = "Notifications";
 "Notifications for %@" = "Notifications for %@";
-"Notifications for new mail" = "Notifications for new mail";
 "Off" = "Off";
 "Offer Developer Mode on local pages" = "Offer Developer Mode on local pages";
 "Offer on local pages" = "Offer on local pages";
@@ -233,14 +232,12 @@
 "One-time codes from Messages" = "One-time codes from Messages";
 "One-time codes from your mail" = "One-time codes from your mail";
 "Open" = "Open";
-"Open PDFs from Mail in Opal" = "Open PDFs from Mail in Opal";
 "Open a small window from any app" = "Open a small window from any app";
 "Open links in Opal" = "Open links in Opal";
 "Opens %@" = "Opens %@";
 "Order of spaces" = "Order of spaces";
 "Other Browsers…" = "Other Browsers…";
 "Other MCP clients" = "Other MCP clients";
-"Other Mail Accounts (Experimental)" = "Other Mail Accounts (Experimental)";
 "Cached website files." = "Cached website files.";
 "Page size" = "Page size";
 "Passwords" = "Passwords";
@@ -348,6 +345,7 @@
 "Websites" = "Websites";
 "Welcome" = "Welcome";
 "What needs you" = "What needs you";
+"What the Field Shows" = "What the Field Shows";
 "While You Browse" = "While You Browse";
 "Wide page" = "Wide page";
 "Window" = "Window";

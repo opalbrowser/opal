@@ -2,8 +2,6 @@ import Foundation
 
 // Bench.agentCommand's verbs (AgentBench) for what the user keeps in Opal:
 // bookmarks, tabs laid out for them, and snippets that work in any box.
-// Mail's own snippets, with whom they are to and their files, stay with
-// mail's tools.
 
 extension Bench {
     static let keptVerbs: [String: AgentHandler] = [
@@ -92,7 +90,7 @@ extension Bench {
 
     func handleAgentSnippets(_ c: AgentCall) {
         c.agents.touch(c.session, "snippets")
-        let list = MailSnippets.shared.ordered.filter { !$0.mailOnly }
+        let list = MailSnippets.shared.ordered
         guard !list.isEmpty else {
             c.answer(["text": "No snippets that work everywhere yet. snippet_save keeps one; the user types ; and its name in any box, or ⌘; for the list."]); return
         }
@@ -110,26 +108,8 @@ extension Bench {
         guard !name.isEmpty, !body.isEmpty else { c.answer(["error": "snippet_save needs a name and its words"]); return }
         guard name.count <= 60 else { c.answer(["error": "Keep the name short: it is what the user types after ;"]); return }
         let old = MailSnippets.shared.named(name)
-        // A mail snippet's own: whom it is to and its subject.
-        let fields = ["to", "cc", "bcc", "subject"].reduce(into: [String: String]()) { kept, key in
-            if let value = c.request[key] as? String { kept[key] = value.trimmingCharacters(in: .whitespacesAndNewlines) }
-        }
-        if let old, old.mailOnly {
-            // Its files stay: only Settings › Snippets takes or adds them.
-            var now = old
-            now.body = body
-            if let to = fields["to"] { now.to = to }
-            if let cc = fields["cc"] { now.cc = cc }
-            if let bcc = fields["bcc"] { now.bcc = bcc }
-            if let subject = fields["subject"] { now.subject = subject }
-            MailSnippets.shared.change(now)
-            c.answer(["text": "Changed the mail snippet \"\(old.name)\"" + (old.files.isEmpty ? "." : "; its files stay as they were.")])
-            return
-        }
-        let mailish = fields.values.contains { !$0.isEmpty }
-        MailSnippets.shared.add(name: name, body: body, to: fields["to"] ?? "", cc: fields["cc"] ?? "", bcc: fields["bcc"] ?? "",
-                                subject: fields["subject"] ?? "", mailOnly: mailish)
-        let use = mailish ? "a mail snippet, for mail_draft's snippet and ; in mail" : ";\(name) in any box"
+        MailSnippets.shared.add(name: name, body: body)
+        let use = ";\(name) in any box"
         c.answer(["text": old == nil ? "Kept \"\(name)\": \(use)." : "Changed \"\(name)\"."])
     }
 

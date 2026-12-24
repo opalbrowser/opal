@@ -8,8 +8,7 @@ import Testing
 @Suite(.serialized)
 struct AgentCapabilityCacheTests {
     private func state() -> AgentCapabilityCache.State {
-        .init(folder: false, boost: false, messages: false, mail: false,
-              mailbox: false, mailAgents: false, recall: false, asking: "ask", knowing: false)
+        .init(folder: false, boost: false, messages: false, mail: false, asking: "ask", knowing: false)
     }
 
     @Test func eachLiveInputInvalidatesImmediatelyAndSessionsStaySeparate() {
@@ -19,7 +18,7 @@ struct AgentCapabilityCacheTests {
         _ = cache.answer(session: "one", state: initial)
         #expect(cache.builds == 1)
         let switches: [WritableKeyPath<AgentCapabilityCache.State, Bool>] = [
-            \.folder, \.boost, \.messages, \.mail, \.mailbox, \.mailAgents, \.recall, \.knowing]
+            \.folder, \.boost, \.messages, \.mail, \.knowing]
         for key in switches {
             var changed = initial; changed[keyPath: key] = true
             let before = cache.builds
@@ -37,7 +36,7 @@ struct AgentCapabilityCacheTests {
         let cache = AgentCapabilityCache()
         var input = state()
         let grant = AssistantGrant(id: "fixture", name: "Fixture", client: "test", made: Date())
-        input.assistant = .init(grant: grant, space: "Home", spaces: ["Home"], connected: false,
+        input.assistant = .init(grant: grant, space: "Home", spaces: ["Home"],
                                 approvalDevices: [], tasks: false, started: [])
         _ = cache.answer(session: "one", state: input)
         input.assistant?.grant.paused = true

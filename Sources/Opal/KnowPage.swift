@@ -329,7 +329,7 @@ enum KnowPage {
     /// out of it into the folder's place (docs/get-to-know.md, The shut
     /// folder). Out of sight all the while: sealed, as the agent's tabs are.
     static func hold(_ run: String, in browser: Browser) {
-        guard !browser.inMail, held(run, in: browser) == nil else { return }
+        guard held(run, in: browser) == nil else { return }
         let tab = browser.open(url(), foreground: false, atEnd: true)
         tab.answering = run
         Folders.shared.refresh()
@@ -345,8 +345,7 @@ enum KnowPage {
 
     /// Get to Know is over: its page where its folder stood, at the end of
     /// the row, behind the tab you are on. It says itself that the run is
-    /// done, so the corner says nothing, unless the tabs are put away or
-    /// mail's space is in front.
+    /// done, so the corner says nothing, unless the tabs are put away.
     static func arrive(in browser: Browser, for run: String? = nil) {
         let first = KnowNotes.firstName()
         let greeting = first.isEmpty ? "Nice to meet you" : "Nice to meet you, \(first)"
@@ -364,18 +363,13 @@ enum KnowPage {
             held.answering = nil
             held.go(to: url(met: true))
             page = held
-        } else if !browser.inMail {
-            page = browser.open(url(met: true), foreground: false, atEnd: true)
         } else {
-            // Mail's space is never one a tab can be sent to: it opens once
-            // mail is left.
-            page = nil
+            page = browser.open(url(met: true), foreground: false, atEnd: true)
         }
         Folders.shared.refresh()
-        guard browser.inMail || browser.tabsAway else { return }
+        guard browser.tabsAway else { return }
         browser.toaster.pop(greeting, mark: "notes", undo: { [weak browser] in
             guard let browser else { return }
-            if browser.inMail { browser.leaveMail() }
             if let tab = page ?? open(in: browser) { browser.select(tab) }
             else { _ = browser.open(url(met: true), foreground: true) }
         }, act: "Show")
@@ -387,7 +381,6 @@ enum KnowPage {
     static func show(in browser: Browser, section: String? = nil) {
         NSApp.activate()
         BrowserWindows.shared.window(for: browser)?.makeKeyAndOrderFront(nil)
-        if browser.inMail { browser.leaveMail() }
         guard let tab = open(in: browser) else {
             _ = browser.open(url(section: section), foreground: true)
             return

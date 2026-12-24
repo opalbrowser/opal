@@ -40,7 +40,7 @@ struct SettingsItem: Identifiable, Hashable {
     @MainActor
     static var all: [SettingsItem] {
         fixed.filter { $0.id != "engine-default" || EngineRules.available }
-            + Keymap.shared.index.filter { MailExperiment.enabled() || !$0.id.hasPrefix("key:mail") }
+            + Keymap.shared.index
     }
 
     /// Also offered by General in the command field, as a setting destination.
@@ -52,8 +52,6 @@ struct SettingsItem: Identifiable, Hashable {
         SettingsItem(id: "peek-address", page: .appearance, title: "Show address bar in Peek", words: "peek preview url site address bar toolbar link"),
         SettingsItem(id: "link-routes-default", page: .spaces, title: "Default Space", words: "air traffic control recent fallback external links"),
         SettingsItem(id: "shield-lists", page: .privacy, title: "Filter lists", words: "ad blocker easylist privacy custom subscription update"),
-        SettingsItem(id: "experimental-mail", page: .experimental, title: "Mail (Experimental)",
-                     words: "experimental experiment labs beta mail email gmail imap smtp icloud zoho yahoo fastmail aol gmx yandex other mail account app password enable disable"),
         SettingsItem(id: "experimental-requests", page: .experimental, title: "Actions in the Field (Experimental)",
                      words: "experimental actions field omnibox request meeting return time off agent card preview"),
         SettingsItem(id: "experimental-menu-commands", page: .experimental, title: "More Commands in the Field (Experimental)",
@@ -79,16 +77,16 @@ struct SettingsItem: Identifiable, Hashable {
                      within: "updates", shown: { _ in !Links.isDefault }),
         SettingsItem(id: "search-engine", page: .search, title: "Search with",
                      words: "search engine google duckduckgo ddg bing ecosia startpage kagi brave qwant custom default"),
-        SettingsItem(id: "search-suggest", page: .search, title: "Suggest searches from your search engine",
+        SettingsItem(id: "search-suggest", page: .fieldShows, title: "Suggest searches from your search engine",
                      words: "autocomplete suggestions google duckduckgo bing ecosia startpage kagi brave qwant",
-                     within: "search-engine", shown: { $0.engine != .custom }),
+                     within: "field-fallbacks", shown: { $0.engine != .custom }),
         SettingsItem(id: "site-search", page: .searchSites, title: "Sites",
                      words: "tab site search youtube github wikipedia chatgpt keyword alias shortcut opensearch arc scope add"),
         SettingsItem(id: "site-search-space", page: .searchSites, title: "Keyboard shortcut",
                      words: "space or tab site search alias keyword shortcut start activate trigger chrome search engines"),
-        SettingsItem(id: "quick-action:new-document", page: .search, title: "New document",
+        SettingsItem(id: "quick-action:new-document", page: .fieldShows, title: "New document",
                      words: "quick action alias doc notion google docs create page shortcut"),
-        SettingsItem(id: "quick-action:new-meeting", page: .search, title: "New meeting",
+        SettingsItem(id: "quick-action:new-meeting", page: .fieldShows, title: "New meeting",
                      words: "quick action alias meet google meet create call shortcut"),
         SettingsItem(id: "warn-quit", page: .general, title: "Warn Before Quitting",
                      words: "warn confirm ask quit quitting close closing cmd q ⌘q accidentally"),
@@ -343,15 +341,15 @@ struct SettingsItem: Identifiable, Hashable {
                      words: "battery saver power saving low power mode energy battery life unplugged 20% frame rate fps smooth scrolling video performance chrome"),
         SettingsItem(id: "field-rows", page: .search, title: "Results shown",
                      words: "results rows shown how many number count field list suggestions places more fewer longer shorter six twelve reset"),
-        SettingsItem(id: "page-kept", page: .search, title: "On a Page",
+        SettingsItem(id: "page-kept", page: .fieldShows, title: "On a Page",
                      words: "this page over a page field keep kept remove copy URL markdown link duplicate tab always actions float video translate reading mode mute actual size PDF fill sign tracking extensions buttons commands userscripts developer errors inspect element reload cache localhost developer mode hidden show add row priority order reorder"),
-        SettingsItem(id: "field-fallbacks", page: .search, title: "While You Type",
+        SettingsItem(id: "field-fallbacks", page: .fieldShows, title: "While You Type",
                      words: "fallback commands below results raycast matches open tabs history bookmarks settings return"),
-        SettingsItem(id: "field-sections", page: .search, title: "Before You Type",
+        SettingsItem(id: "field-sections", page: .fieldShows, title: "Before You Type",
                      words: "field new tab empty cmd t sections blocks hide customize order reorder now favorites recent tabs frequent quick actions reading mode"),
-        SettingsItem(id: "frequent-reach", page: .search, title: "Frequent comes from",
+        SettingsItem(id: "frequent-reach", page: .fieldShows, title: "Frequent comes from",
                      words: "frequent field new tab spaces every all this space workspace", shown: { $0.usesSpaces }),
-        SettingsItem(id: "suggestions", page: .search, title: "Suggestions",
+        SettingsItem(id: "suggestions", page: .fieldShows, title: "Suggestions",
                      words: "suggestions hints new tab empty field copied link meeting calendar habit usually now raycast"),
         SettingsItem(id: "spaces", page: .spaces, title: "Spaces",
                      words: "spaces profiles workspaces sets of tabs work personal arc switch control number sign ins cookies"),
@@ -403,73 +401,6 @@ struct SettingsItem: Identifiable, Hashable {
         SettingsItem(id: "extensions-private", page: .extensions, title: "Allow in private tabs",
                      words: "extensions incognito private tabs shy allow run"),
 
-        // Mail
-        SettingsItem(id: "mail", page: .mail, title: "Mail",
-                     words: "email gmail inbox google"),
-        SettingsItem(id: "mail-accounts", page: .mailAccounts, title: "Mail accounts",
-                     words: "gmail connect disconnect sign in google account add", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-all-accounts", page: .mail, title: "Show in All Accounts",
-                     words: "unified inbox all inboxes combined accounts include exclude separate count badge spark",
-                     shown: { _ in !MailArrival.shows && MailCenter.shared.accounts.count > 1 }),
-        SettingsItem(id: "mail-pin", page: .mail, title: "Mail pin",
-                     words: "pin envelope count door", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-default", page: .mail, title: "Default mail app",
-                     words: "mailto mail links email client default handler other apps make default",
-                     shown: { _ in !MailArrival.shows && !MailDefault.isDefault }),
-        SettingsItem(id: "mail-notify", page: .mailNotify, title: "Notifications for new mail",
-                     words: "notify notification banner alert new mail needs you everything inbox allow", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-needs", page: .mailInbox, title: "What needs you",
-                     words: "needs you important asks question priority people everything sort", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-window", page: .mailInbox, title: "How far back",
-                     words: "week month window archive older age connect first", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-ads", page: .mailInbox, title: "Ads and promos",
-                     words: "ads promotions promos social marketing hide spam newsletters archive", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-pitches", page: .mailInbox, title: "Cold pitches",
-                     words: "cold pitch sales outreach decline no thanks stranger reply ahead", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-people", page: .mailAgents, title: "People in memory",
-                     words: "people memory contacts who person page signature how you write", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-badge", page: .mailNotify, title: "Count on the pin and the Dock",
-                     words: "badge dock icon count unread needs you number pin", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-sorting", page: .mailInbox, title: "Sorting",
-                     words: "sorting kinds invoices invitations shipping codes newsletters cold pitches label gmail phone goes to auto labels",
-                     shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-splits", page: .mailInbox, title: "Splits",
-                     words: "split splits vip team calendar receipts dev skip the inbox auto archive order hide empty lists your lists notify",
-                     shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-splits-hide", page: .mailInbox, title: "Hide empty splits",
-                     words: "split splits empty hide column tab", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-sense", page: .mailReading, title: "Sort and sum up on this Mac",
-                     words: "sort split needs you apple intelligence summary gist on device", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-summaries", page: .mailReading, title: "Split summaries",
-                     words: "split summary summaries line claude chatgpt codex ai what matters", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-pixels", page: .mailReading, title: "Block tracking pixels",
-                     words: "tracking pixel privacy images read receipt opened", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-pdf-opal", page: .mailReading, title: "Open PDFs from Mail in Opal",
-                     words: "pdf attachment file open preview sign fill contract tab", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-motion", page: .mailReading, title: "Mail animations",
-                     words: "animations motion reduce still fly morph transitions fast speed", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-ahead", page: .mailWriting, title: "Write replies ahead",
-                     words: "draft replies ahead claude chatgpt codex ai write", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-undo", page: .mailWriting, title: "Undo send",
-                     words: "undo send delay seconds cancel", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-reads", page: .mailWriting, title: "Read statuses",
-                     words: "read status receipt receipts opened open seen tracking pixel superhuman", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-hours", page: .mailCalendar, title: "Working hours for free slots",
-                     words: "calendar free slots availability working hours schedule meeting time", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-slot-length", page: .mailCalendar, title: "Slot length",
-                     words: "calendar free slots availability length minutes meeting", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-booking", page: .mailCalendar, title: "Booking link",
-                     words: "calendly cal.com booking link schedule availability calendar", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-agents", page: .mailAgents, title: "Mail you hand to your AI",
-                     words: "agents do it claude chatgpt codex tools draft consent read let", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-ahead-consent", page: .mailAgents, title: "Replies written ahead",
-                     words: "draft replies ahead claude chatgpt codex ai write consent", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-agents-others", page: .mailAgents, title: "Mail tools in other apps",
-                     words: "mcp opal mcp cursor zed windsurf other apps mail tools", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-memory", page: .mailAgents, title: "Let agents search all your mail",
-                     words: "agents search index memory five years mail", shown: { _ in !MailArrival.shows }),
-        SettingsItem(id: "mail-signature-replies", page: .mailWriting, title: "Signature in replies and forwards",
-                     words: "signature signatures sign off replies forwards gmail", shown: { _ in !MailArrival.shows }),
         // Snippets
         SettingsItem(id: "snippets-list", page: .snippets, title: "Snippets",
                      words: "snippets templates canned replies text expansion semicolon"),
@@ -496,8 +427,6 @@ struct SettingsItem: Identifiable, Hashable {
                      words: "one time code otp verification 2fa email mail gmail sign in"),
         SettingsItem(id: "codes-texts", page: .autofill, title: "Texted one-time codes",
                      words: "one time code otp verification 2fa sms text messages imessage sign in macos fills privacy"),
-        SettingsItem(id: "codes-archive", page: .autofill, title: "Archive code mails after use",
-                     words: "one time code otp archive inbox mail", shown: { _ in MailCenter.shared.connected }),
         SettingsItem(id: "never", page: .passwords, title: "Sites you turned down",
                      words: "never save refused blocked forget exceptions",
                      within: "save-passwords", shown: { _ in !Vault.never.isEmpty }),
@@ -637,6 +566,18 @@ enum SettingsResult: Hashable {
             return nil
         }
         return "\(tab.title) ▸ \(page.title)"
+    }
+
+    /// The place, or the page's name alone where the list has no room for
+    /// both: a name cut short says neither. In the list's font, as a picked
+    /// row draws it.
+    @MainActor func place(fitting width: CGFloat) -> String {
+        guard let place else {
+            if case .tab(let tab) = self { return tab.title }
+            return page.title
+        }
+        let wide = (place as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)]).width
+        return wide <= width ? place : page.title
     }
 
     /// The pages that answered, best first, each followed by its rows that

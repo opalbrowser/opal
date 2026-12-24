@@ -47,7 +47,6 @@ struct ChatDeletionTests {
         let projects = Projects(folder: root.appendingPathComponent("projects"))
         let chats = Chats(folder: root.appendingPathComponent("chats"), projects: projects)
         let browsers = (0..<3).map { _ in Browser(windowID: UUID()) }
-        for browser in browsers { browser.lookForMailSignInLink = {} }
         // Browser.init may make its first fixture the shared folder owner.
         // Keep the benchTask refresh inert after construction as well.
         Folders.shared.browser = nil

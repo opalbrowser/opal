@@ -22,7 +22,6 @@ extension NativeAppleModelTests {
             AppleModelAccess.setEnabled(false, in: defaults)
 
             #expect(!FormModel.ready)
-            #expect(!MailSense.ready)
             #expect(FormModel.why == "Apple Intelligence is disabled in Opal")
             #expect(await FormModel.Asker().ask("Fixture label") == "none")
             #expect(await ShortNames.model("Fixture title") == nil)
@@ -35,7 +34,7 @@ extension NativeAppleModelTests {
             #expect(await TidyTabs.model("Fixture tabs") == nil)
             #expect(await LinkSummary.gist(LinkSummary.Page(title: "Fixture", text: "Owned fixture")) == nil)
             #expect(await ThreadNamer.mac("Fixture thread") == nil)
-            #expect(await SystemReader.read("Fixture words", people: [], hosts: []) == nil)
+            #expect(await SystemReader.read("Fixture words", hosts: []) == nil)
             #expect(await SystemReader.pick("Fixture", options: ["Fixture"]) == nil)
 
             var partials = 0
@@ -45,11 +44,6 @@ extension NativeAppleModelTests {
             } catch MacAnswer.Failure.unavailable {
                 #expect(partials == 0)
             }
-
-            let message = MailMessage(id: "apple-model-disabled", thread: "fixture",
-                                      from: MailPerson(name: "Fixture", address: "fixture@example.invalid"),
-                                      subject: "Owned fixture", date: Date(timeIntervalSince1970: 1), text: "Fixture body")
-            #expect(await MailSense.Reader().read(message) == nil)
         }
     }
 }

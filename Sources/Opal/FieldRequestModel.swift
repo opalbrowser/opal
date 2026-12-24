@@ -7,10 +7,10 @@ import FoundationModels
 
 // Jev reads the words for Actions in the Field (Experimental), through
 // OpenRouter's decisions endpoint: TypeSafe's model never writes text, it
-// picks. One pass answers three questions: which kind of request the words
-// are, which of your mail's people they name, and which of the sites you go
+// picks. One pass answers two questions: which kind of request the words
+// are, and which of the sites you go
 // to. Times, dates and the rest are read from the words here, and every
-// value still comes from the mail, the calendar or the history. Jev is
+// value still comes from the calendar or the history. Jev is
 // asked only on the user's own OpenRouter key, straight from this Mac:
 // nothing goes through Opal's servers. Without a key this Mac's own model
 // reads, and without that the patterns alone (RequestReader).
@@ -62,13 +62,12 @@ final class RequestModel {
     /// What Jev picked for some words.
     struct Read {
         let kind: String
-        let person: MailDesk.Contact?
         let host: String?
         let confidence: Double
         /// The model that answered, with its date.
         let model: String
         let seconds: Double
-        /// Every other pick, by question: a tab, a page, a thread…
+        /// Every other pick, by question: a tab, a page, a file…
         var picks: [String: String] = [:]
         /// What Opal found before asking, which the picks point into.
         var found = Candidates()
@@ -80,7 +79,6 @@ final class RequestModel {
         // Finding what was seen
         "find_tab": "find one of the open tabs",
         "find_page": "find a page the person saw before, by what was on it or who showed it",
-        "find_mail": "find an email by who sent it or what it was about",
         "find_file": "find a file the person downloaded",
         "find_clip": "find something the person copied",
         "find_answer": "find what an AI agent answered or found before",
@@ -98,21 +96,10 @@ final class RequestModel {
         "zoom": "make the current site's text bigger or smaller",
         "archive_tabs": "put away old tabs not opened for a while",
         "site_perm": "let a site use the camera or the microphone",
-        // Mail
-        "reply": "reply to an email",
-        "forward": "forward an email to someone",
-        "send_file": "send a file to a person by email",
-        "archive_mail": "archive an email",
-        "unsubscribe": "unsubscribe from a mailing list or newsletter",
-        "remind": "be reminded if someone does not reply",
-        "snooze": "snooze an email until later",
-        "mail": "write a new email to a person",
         // Calendar
         "meeting": "set up a meeting or a call with a person",
         "focus": "block time in the calendar for oneself",
         "join": "join the next video call",
-        "invite_answer": "accept a calendar invitation",
-        "free": "ask when the person is free",
         // Sites
         "issue": "open a new issue in a GitHub repository",
         "linear": "open a new issue in Linear",
@@ -126,12 +113,9 @@ final class RequestModel {
         "book": "book or reserve something",
         "check_in": "check in for a flight or a stay",
         "pay": "pay an invoice or a bill",
-        "track": "where a package or delivery is",
         "compare": "compare prices or options across sites",
-        // Answers and memory
-        "spend": "how much was spent on something",
-        "who": "who a person is",
-        "remember": "remember a fact about a person or for later",
+        // Memory
+        "remember": "remember a fact for later",
     ]
 
     private var answers: [String: Read] = [:]
@@ -146,15 +130,15 @@ final class RequestModel {
 
     func answer(_ words: String) -> Read? { answers[words] }
 
-    /// What was read of some words, for the bench: the kind, how sure, the
-    /// person, the site and the other picks, or why nothing was asked.
+    /// What was read of some words, for the bench: the kind, how sure,
+    /// the site and the other picks, or why nothing was asked.
     func said(_ words: String) -> [String: Any] {
         guard let read = answers[words] else {
             return ["asked": asking.contains(words), "reader": FieldReader.chosen.rawValue, "key": OpenRouterKey.read() != nil]
         }
-        return ["kind": read.kind, "confidence": read.confidence, "person": read.person?.said ?? "", "host": read.host ?? "",
+        return ["kind": read.kind, "confidence": read.confidence, "host": read.host ?? "",
                 "picks": read.picks, "model": read.model, "seconds": read.seconds,
-                "found": ["tabs": read.found.tabs.count, "pages": read.found.pages.count, "threads": read.found.threads.count,
+                "found": ["tabs": read.found.tabs.count, "pages": read.found.pages.count,
                           "files": read.found.files.count, "settings": read.found.settings.count]]
     }
 
@@ -177,45 +161,39 @@ final class RequestModel {
             guard !Task.isCancelled, let browser, Self.same(browser.typed, words) else { return }
             asking.insert(words)
             defer { asking.remove(words) }
-            // A role the words say ("my lawyer"): its people lead the ones
-            // Jev may pick, the words naming nobody.
-            let typed = Candidates.content(words)
-            let role = await FieldRoles.find(typed + FieldRoles.mended(typed).values)
-            guard !Task.isCancelled else { return }
-            let people = Self.people(for: words, first: role?.people ?? [])
             let hosts = Self.sites(for: words)
             let start = Date()
-            let found = await Candidates.gather(words, browser: browser, people: people, hosts: hosts, role: role)
+            let found = await Candidates.gather(words, browser: browser, hosts: hosts)
             guard !Task.isCancelled else { return }
-            let picked: (kind: String, person: String?, host: String?, confidence: Double, model: String?, picks: [String: String])?
+            let picked: (kind: String, host: String?, confidence: Double, model: String?, picks: [String: String])?
             if reader == .jev, let key {
-                let reply = await Self.call(Self.body(words, model: model, people: people, hosts: hosts, found: found), key: key)
+                let reply = await Self.call(Self.body(words, model: model, hosts: hosts, found: found), key: key)
                 // Jev answers with numbers: back to what they stand for.
                 let asked = found.questions()
                 func at<T>(_ list: [T], _ number: String?) -> T? { number.flatMap(Int.init).flatMap { list.indices.contains($0) ? list[$0] : nil } }
                 picked = reply.flatMap(Self.picked).map { said in
                     var picks: [String: String] = [:]
                     for (name, number) in said.picks { if let option = at(asked[name] ?? [], number) { picks[name] = option.id } }
-                    return (kind: said.kind, person: at(people, said.person)?.address, host: at(hosts, said.host),
+                    return (kind: said.kind, host: at(hosts, said.host),
                             confidence: said.confidence, model: said.model, picks: picks)
                 }
             } else {
-                // The Mac's own model picks the kind, the person and the
+                // The Mac's own model picks the kind and the
                 // site; for the rest, what Opal ranked first.
-                let read = await SystemReader.read(words, people: people.map(\.said), hosts: hosts)
+                let read = await SystemReader.read(words, hosts: hosts)
                 var picks: [String: String] = [:]
                 if read?.kind == "setting", let options = found.questions()["setting"],
                    let number = await SystemReader.pick(words, options: options.map(\.label)) {
                     picks["setting"] = options[number].id
                 }
                 picked = read.map {
-                    (kind: $0.kind, person: $0.person.map { people[$0].address }, host: $0.host.map { hosts[$0] },
+                    (kind: $0.kind, host: $0.host.map { hosts[$0] },
                      confidence: 0, model: "Apple Intelligence", picks: picks)
                 }
             }
             // A reading stopped by the next letter says nothing.
             guard !Task.isCancelled, let picked else { return }
-            answers[words] = Read(kind: picked.kind, person: people.first { $0.address == picked.person },
+            answers[words] = Read(kind: picked.kind,
                                   host: hosts.contains(picked.host ?? "") ? picked.host : nil, confidence: picked.confidence,
                                   model: picked.model ?? model, seconds: Date().timeIntervalSince(start),
                                   picks: picked.picks, found: found)
@@ -225,19 +203,6 @@ final class RequestModel {
 
     private static func same(_ typed: String, _ words: String) -> Bool {
         typed.trimmingCharacters(in: .whitespacesAndNewlines) == words
-    }
-
-    /// Whom Jev may pick: the people of a role the words say, then people
-    /// the words' own letters find in your mail, then the ones you write to
-    /// most, a dozen in all.
-    private static func people(for words: String, first: [MailDesk.Contact] = []) -> [MailDesk.Contact] {
-        let desk = MailDesk.shared
-        var found = first
-        for word in RequestModel.tokens(words) {
-            for person in desk.people(matching: word, limit: 3) where !found.contains(person) { found.append(person) }
-        }
-        for person in desk.topContacts(12) where found.count < 12 && !found.contains(person) { found.append(person) }
-        return found
     }
 
     /// The sites Jev may pick: the ones the words' own letters name, then
@@ -251,7 +216,7 @@ final class RequestModel {
         return found
     }
 
-    /// The words to look people and sites up by: each one of three
+    /// The words to look sites up by: each one of three
     /// letters or more, once.
     nonisolated static func tokens(_ words: String) -> [String] {
         var out: [String] = []
@@ -264,24 +229,13 @@ final class RequestModel {
     // MARK: OpenRouter's decisions
 
     /// The question set, as the decisions endpoint takes it.
-    static func body(_ words: String, model: String, people: [MailDesk.Contact], hosts: [String], found: Candidates = Candidates()) -> [String: Any] {
+    static func body(_ words: String, model: String, hosts: [String], found: Candidates = Candidates()) -> [String: Any] {
         var questions: [String: Any] = [
             "kind": ["type": "choice", "criteria": kinds,
                      "instructions": "Words typed in a web browser's address bar. Which one thing do they ask the browser to do?"],
         ]
-        // Every choice by its number: people's addresses, pages' addresses
+        // Every choice by its number: pages' addresses
         // and the rest stay on this Mac, only the labels go.
-        if !people.isEmpty {
-            var criteria = ["nobody": "the words name no person, or someone not listed here"]
-            for (index, person) in people.enumerated() {
-                // Who they are to you, where the mail says it: "Luca Amato,
-                // 4 mail threads, the person's lawyer".
-                let role = found.role.flatMap { $0.people.contains(person) ? ", the person's \($0.role.name)" : nil } ?? ""
-                criteria["\(index)"] = "\(person.name.isEmpty ? person.said : person.name), \(person.threads) mail threads" + role
-            }
-            questions["person"] = ["type": "choice", "criteria": criteria,
-                                   "instructions": "Which of these people do the words name, in any language or form of the name?"]
-        }
         if !hosts.isEmpty {
             var criteria = ["none": "the words name no site, or one not listed here"]
             for (index, host) in hosts.enumerated() { criteria["\(index)"] = Address.siteName(host) + " (" + host + ")" }
@@ -297,7 +251,7 @@ final class RequestModel {
     }
 
     /// Jev's picks from its reply.
-    nonisolated static func picked(_ reply: [String: Any]) -> (kind: String, person: String?, host: String?, confidence: Double, model: String?, picks: [String: String])? {
+    nonisolated static func picked(_ reply: [String: Any]) -> (kind: String, host: String?, confidence: Double, model: String?, picks: [String: String])? {
         guard let answers = reply["answers"] as? [String: Any], let kind = answers["kind"] as? [String: Any],
               let choice = kind["choice"] as? String else { return nil }
         func pick(_ name: String, unless none: String) -> String? {
@@ -305,10 +259,10 @@ final class RequestModel {
             return choice
         }
         var picks: [String: String] = [:]
-        for name in answers.keys where !["kind", "person", "site"].contains(name) {
+        for name in answers.keys where !["kind", "site"].contains(name) {
             if let one = pick(name, unless: "none") { picks[name] = one }
         }
-        return (choice, pick("person", unless: "nobody"), pick("site", unless: "none"),
+        return (choice, pick("site", unless: "none"),
                 kind["confidence"] as? Double ?? 0, reply["model"] as? String, picks)
     }
 
@@ -479,15 +433,14 @@ enum OpenRouterKey {
 }
 
 /// This Mac's own model reading the words, in two short steps it can't
-/// answer outside of: first the family (find, the browser, mail…), then the
-/// kind within it with the person and the site by number. Each answer is held
+/// answer outside of: first the family (find, the browser, the calendar…), then the
+/// kind within it with the site by number. Each answer is held
 /// to its list by generation (`@Generable` enums), greedily, so the same
 /// words read the same. A long free list of 46 kinds read 2 of 12 right on
 /// the user's history (2026-10-13). Nothing leaves the Mac.
 enum SystemReader {
     struct Read: Sendable {
         let kind: String
-        let person: Int?
         let host: Int?
     }
 
@@ -496,7 +449,6 @@ enum SystemReader {
     static let families: [String: [(kind: String, examples: String)]] = [
         "find": [("find_tab", "where is the figma tab"),
                  ("find_page", "the page about pricing I read last week"),
-                 ("find_mail", "elizabeth's mail about the round"),
                  ("find_file", "the deck I downloaded yesterday"),
                  ("find_clip", "the link I copied from slack"),
                  ("find_answer", "what claude found about pricing"),
@@ -513,19 +465,9 @@ enum SystemReader {
                     ("zoom", "make this site bigger"),
                     ("archive_tabs", "clean up old tabs"),
                     ("site_perm", "let meet use the camera")],
-        "mail": [("reply", "reply to taro that thursday works"),
-                 ("forward", "forward the invoice to accounting"),
-                 ("send_file", "send elizabeth the deck"),
-                 ("archive_mail", "archive the newsletter"),
-                 ("unsubscribe", "unsubscribe from substack"),
-                 ("remind", "remind me if hugo doesn't reply"),
-                 ("snooze", "snooze the deel mail till monday"),
-                 ("mail", "email elizabeth about the update")],
         "calendar": [("meeting", "meeting with taro thursday at 3"),
                      ("focus", "block two hours tomorrow morning"),
-                     ("join", "join my next call"),
-                     ("invite_answer", "accept the plain invite"),
-                     ("free", "when am I free with taro")],
+                     ("join", "join my next call")],
         "site": [("issue", "issue in fast: tab crashes · github issue"),
                  ("linear", "linear issue: returns row"),
                  ("new_doc", "new doc for the launch"),
@@ -538,47 +480,39 @@ enum SystemReader {
                   ("check_in", "check in for my flight"),
                   ("pay", "pay the vercel invoice"),
                   ("compare", "cheapest flight to lisbon")],
-        "answer": [("who", "who is taro"),
-                   ("track", "where is my keyboard"),
-                   ("spend", "how much on uber in september")],
-        "memory": [("remember", "remember that elizabeth prefers mornings")],
+        "memory": [("remember", "remember that the launch is in march")],
     ]
 
     static let first = """
     You read words typed in a web browser's address bar and say which family of thing \
     they ask the browser to do. find: find something already seen (an open tab, a page \
-    from the history, a mail, a file, a copied link, an agent's answer). browser: change \
-    the browser itself (theme, a setting, tabs, spaces, sound, zoom). mail: act on email. \
+    from the history, a file, a copied link, an agent's answer). browser: change \
+    the browser itself (theme, a setting, tabs, spaces, sound, zoom). \
     calendar: meetings and time. site: a new issue, doc or post on a site. agent: a task \
-    done on a website (return, cancel, book, pay, time off, compare). answer: who someone \
-    is, where a package is, how much was spent. memory: remember a fact. none: a web \
+    done on a website (return, cancel, book, pay, time off, compare). \
+    memory: remember a fact. none: a web \
     search, a question to answer, an address or a site's name.
     """
 
     /// Words people type for each family, for the first step: where a
-    /// thing already seen is ("where is the tab", "mail about") reads as
-    /// find, even when it names a tab or a mail.
+    /// thing already seen is ("where is the tab") reads as
+    /// find, even when it names a tab.
     static let familyExamples = """
     Examples:
     where is the figma tab → find
     the linear tab → find
-    elizabeth's mail about the round → find
     the deck I downloaded → find
     supabase logs for 2labs → find
     dark mode → browser
     compact sidebar → browser
     close all youtube tabs → browser
-    reply to taro that thursday works → mail
-    snooze the deel mail till monday → mail
-    email elizabeth about the update → mail
     meeting with taro thursday at 3 → calendar
     block two hours tomorrow morning → calendar
     issue in fast: tab crashes → site
     linear issue: returns row → site
     return the airpods on amazon → agent
     pay the vercel invoice → agent
-    who is taro → answer
-    remember that elizabeth prefers mornings → memory
+    remember that the launch is in march → memory
     weather in lisbon → none
     how to center a div → none
     github.com → none
@@ -586,7 +520,7 @@ enum SystemReader {
 
     static let second = """
     Say which kind the words are, from the listed kinds and their examples, and which \
-    listed person and listed site the words name, by number, in any language or form \
+    listed site the words name, by number, in any language or form \
     of the name; -1 when none is named.
     """
 
@@ -606,7 +540,7 @@ enum SystemReader {
 
     /// Whether the words say this name or site: a word of theirs, in any
     /// case, starts one of the name's words. The
-    /// Mac's model otherwise picks someone for words that name nobody.
+    /// Mac's model otherwise picks a site for words that name none.
     nonisolated static func named(_ name: String, in words: String) -> Bool {
         matches(name, in: words) > 0
     }
@@ -656,7 +590,7 @@ enum SystemReader {
     }
 
     @MainActor
-    static func read(_ words: String, people: [String], hosts: [String]) async -> Read? {
+    static func read(_ words: String, hosts: [String]) async -> Read? {
         #if canImport(FoundationModels)
         guard #available(macOS 26, *) else { return nil }
         let families = families
@@ -666,15 +600,12 @@ enum SystemReader {
             let family = try? await LanguageModelSession(instructions: first)
                 .respond(to: "\(familyExamples)\n\nWords: \(words)", generating: FamilyGuess.self, options: options).content.family
             guard !Task.isCancelled, FormModel.ready else { return nil }
-            guard let family, family != .none, let kinds = families[family.rawValue] else { return Read(kind: "none", person: nil, host: nil) }
+            guard let family, family != .none, let kinds = families[family.rawValue] else { return Read(kind: "none", host: nil) }
             let prompt = """
             Words: \(words)
 
             Kinds:
             \(kinds.map { "\($0.kind): \($0.examples)" }.joined(separator: "\n"))
-
-            People:
-            \(people.enumerated().map { "\($0.offset): \($0.element)" }.joined(separator: "\n"))
 
             Sites:
             \(hosts.enumerated().map { "\($0.offset): \($0.element)" }.joined(separator: "\n"))
@@ -685,7 +616,6 @@ enum SystemReader {
             // the first step chose falls back to that family's first kind.
             let kind = kinds.contains { $0.kind == answer.kind.rawValue } ? answer.kind.rawValue : kinds[0].kind
             return Read(kind: kind,
-                        person: people.indices.contains(answer.person) && named(people[answer.person], in: words) ? answer.person : nil,
                         host: hosts.indices.contains(answer.site) && named(hosts[answer.site], in: words) ? answer.site : nil)
         }
         return read
@@ -699,7 +629,7 @@ enum SystemReader {
 @available(macOS 26, *)
 @Generable
 enum FieldFamily: String {
-    case none, find, browser, mail, calendar, site, agent, answer, memory
+    case none, find, browser, calendar, site, agent, memory
 }
 
 @available(macOS 26, *)
@@ -719,13 +649,12 @@ struct PickGuess {
 @available(macOS 26, *)
 @Generable
 enum FieldKind: String {
-    case find_tab, find_page, find_mail, find_file, find_clip, find_answer, open_deep
+    case find_tab, find_page, find_file, find_clip, find_answer, open_deep
     case theme, pin, close_tabs, move_tabs, split, space, video, mute, setting, zoom, archive_tabs, site_perm
-    case reply, forward, send_file, archive_mail, unsubscribe, remind, snooze, mail
-    case meeting, focus, join, invite_answer, free
+    case meeting, focus, join
     case issue, linear, new_doc, post
     case `return`, cancel, time_off, reorder, book, check_in, pay, compare
-    case who, track, spend, remember
+    case remember
 }
 
 @available(macOS 26, *)
@@ -733,8 +662,6 @@ enum FieldKind: String {
 struct KindGuess {
     @Guide(description: "The kind from the listed kinds")
     var kind: FieldKind
-    @Guide(description: "The listed person's number, or -1")
-    var person: Int
     @Guide(description: "The listed site's number, or -1")
     var site: Int
 }

@@ -124,13 +124,10 @@ struct ShortcutCatalogTests {
             guard let action = item.action, let key = item.key else { return nil }
             return (Shortcut.context(action), key, action)
         }, by: { $0.0 })
-        // One key may name two of mail's actions that are never heard in the
-        // same place (Keymap.apart): ⇧⌘A selects every row in the list and
-        // puts free slots in a draft.
         for bindings in groups.values {
             for (index, one) in bindings.enumerated() {
-                for other in bindings[(index + 1)...] where one.1 == other.1 {
-                    #expect(Keymap.apart(one.2, other.2), "\(one.2.rawValue) and \(other.2.rawValue) share a key")
+                for other in bindings[(index + 1)...] {
+                    #expect(one.1 != other.1, "\(one.2.rawValue) and \(other.2.rawValue) share a key")
                 }
             }
         }
@@ -181,24 +178,21 @@ struct ShortcutCatalogTests {
     @Test func resetFindsAllIndependentContextsBlockingADefault() {
         let commandY = Hotkey("y", .command)
         let current: [Shortcut.Action: Hotkey] = [
-            .mailCommands: commandY,
+            .chatDone: commandY,
             .fieldActions: commandY,
         ]
-        #expect(Set(Keymap.displacedByReset(.history, in: current)) == [.mailCommands, .fieldActions])
+        #expect(Set(Keymap.displacedByReset(.history, in: current)) == [.chatDone, .fieldActions])
         #expect(Keymap.displacedByReset(.history, in: [.fieldShow: commandY]).isEmpty)
     }
 
     @MainActor
     @Test func contextualDefaultsAndChangedKeysHaveDifferentConflictRules() {
-        let commandOne = Hotkey("1", .command)
         let commandR = Hotkey("r", .command)
         let commandT = Hotkey("t", .command)
-        #expect(!Keymap.conflicts(.mailAccount1, commandOne, .tab1, commandOne))
         #expect(!Keymap.conflicts(.selectionRetry, commandR, .reload, commandR))
         #expect(!Keymap.conflicts(.fieldAnswerAgain, commandR, .reload, commandR))
         let commandReturn = Hotkey("↩", .command)
         #expect(!Keymap.conflicts(.agentHandBack, commandReturn, .fieldCopy, commandReturn))
-        #expect(Keymap.conflicts(.mailCommands, commandT, .newTab, commandT))
         #expect(Keymap.conflicts(.agentAsk, commandT, .newTab, commandT))
         #expect(Keymap.conflicts(.answerRewrite, commandT, .newTab, commandT))
         #expect(Keymap.conflicts(.fieldAnswerTask, commandT, .newTab, commandT))
@@ -206,7 +200,6 @@ struct ShortcutCatalogTests {
         #expect(Keymap.conflicts(.chatDone, commandT, .newTab, commandT))
         #expect(Keymap.conflicts(.chatDone, commandT, .agentAsk, commandT))
         #expect(Keymap.conflicts(.pageCopyMarkdown, commandT, .newTab, commandT))
-        #expect(Keymap.conflicts(.chatDone, commandT, .mailCommands, commandT))
         #expect(Keymap.conflicts(.agentHandBack, commandT, .fieldActions, commandT))
         #expect(Keymap.keysOverlap(Hotkey("+", .command), Hotkey("=", .command)))
         #expect(Keymap.keysOverlap(Hotkey("+", .command), Hotkey("=", [.command, .shift])))
@@ -214,10 +207,6 @@ struct ShortcutCatalogTests {
 
     @MainActor
     @Test func recordingRejectsKeysConsumedByContextNavigation() {
-        #expect(!Keymap.valid(Hotkey("c", []), for: .mailCommands))
-        #expect(!Keymap.valid(Hotkey("c", []), for: .mailWriteDraft))
-        #expect(Keymap.valid(Hotkey("space", []), for: .mailWriteDraft))
-        #expect(!Keymap.valid(Hotkey("↩", []), for: .mailReply))
         #expect(!Keymap.valid(Hotkey("↑", []), for: .captureWhole))
         #expect(Keymap.valid(Hotkey("↑", .command), for: .captureWhole))
         #expect(!Keymap.valid(Hotkey("s", []), for: .captureSave))
@@ -695,14 +684,10 @@ struct ShortcutCatalogTests {
     }
 
     @MainActor
-    @Test func freshUserHasShiftCommandBOnTheBookmarksBarAndBccInADraft() {
+    @Test func freshUserHasShiftCommandBOnTheBookmarksBar() {
         #expect(Shortcut.byAction[.bookmarksBar]?.key == Self.shiftCommandB)
         let keys = Keymap.resolved(chosen: [:])
         #expect(keys[.bookmarksBar] == Self.shiftCommandB)
-        // Mail's Bcc keeps ⇧⌘B while a mail is written: two defaults heard
-        // in different places, never a clash.
-        #expect(keys[.mailBcc] == Self.shiftCommandB)
-        #expect(!Keymap.conflicts(.bookmarksBar, Self.shiftCommandB, .mailBcc, Self.shiftCommandB))
         #expect(browserOn(Self.shiftCommandB, keys) == [.bookmarksBar])
         // ⌃⌘B, the old key, still toggles it as a second key.
         #expect(Shortcut.also[Self.controlCommandB] == .bookmarksBar)
@@ -718,7 +703,6 @@ struct ShortcutCatalogTests {
         #expect(Keymap.valid(mine, for: .bookmarksBar))
         let keys = Keymap.resolved(chosen: [Shortcut.Action.bookmarksBar.rawValue: mine.stored])
         #expect(keys[.bookmarksBar] == mine)
-        #expect(keys[.mailBcc] == Self.shiftCommandB)
         #expect(browserOn(Self.shiftCommandB, keys).isEmpty)
         // ⇧⌘B chosen by hand before, now the default: the same key.
         let shift = Keymap.resolved(chosen: [Shortcut.Action.bookmarksBar.rawValue: Self.shiftCommandB.stored])
@@ -749,12 +733,11 @@ struct ShortcutCatalogTests {
 }
 
 /// Register 1163: ⌘1 to ⌘3 freed from Go to Tab could not go to Go to
-/// Space, as Mail's accounts and an answer's picks still held them.
+/// Space, as an answer's picks still held them.
 struct SpaceDigitShortcutTests {
     @MainActor @Test func digitsFreedFromTabsGoToSpaces() {
         let one = Hotkey("1", .command)
         // The pairs the tabs always shared stay shared once a space has the key.
-        #expect(!Keymap.conflicts(.mailAccount1, one, .space1, one))
         #expect(!Keymap.conflicts(.answerPick1, one, .space1, one))
         #expect(!Keymap.conflicts(.space1, one, .answerPick1, one))
         // Two browser actions still can't have one key.
@@ -762,10 +745,10 @@ struct SpaceDigitShortcutTests {
         // Nor a context action moved onto a key a tab has.
         #expect(Keymap.conflicts(.answerPick2, one, .space1, one))
         // Only the spaces share the digits: another browser action doesn't.
-        #expect(Keymap.conflicts(.mailAccount1, one, .duplicate, one))
+        #expect(Keymap.conflicts(.answerPick1, one, .duplicate, one))
         // A key no browser action has by default is still not shared.
         let j = Hotkey("9", [.command, .option])
-        #expect(Keymap.conflicts(.mailAccount1, j, .space1, j))
+        #expect(Keymap.conflicts(.answerPick1, j, .space1, j))
 
         var chosen: [String: String] = [:]
         for n in 1...3 { chosen["tab\(n)"] = "" }
@@ -788,7 +771,6 @@ struct SpaceDigitShortcutTests {
             #expect(resolved[Shortcut.numbered("space", n)!] == key)
             #expect(resolved[Shortcut.numbered("tab", n)!] == nil)
             #expect(Keymap.mappedBrowserAction(for: key, owners: owners) == Shortcut.numbered("space", n))
-            #expect(resolved[Shortcut.numbered("mailAccount", n)!] == key)
         }
         #expect(resolved[.answerPick1] == one)
         #expect(resolved[.tab4] == Hotkey("4", .command))

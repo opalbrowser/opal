@@ -1,7 +1,6 @@
 import Foundation
 import Testing
 @testable import Opal
-@testable import MailCore
 
 /// What an agent was given on 2026-10-14: the iPhone's history and tabs,
 /// the calendar, and the settings it could not reach before.

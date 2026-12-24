@@ -66,7 +66,7 @@ struct FieldUnderSettings: View {
     /// What can be added, in the list's order: Opal's places, then every
     /// site but the one the search already is.
     private var addable: [String] {
-        let places = FieldUnder.places.filter(FieldUnder.offered).map(FieldUnder.place).filter { !under.rows.contains($0) }
+        let places = FieldUnder.places.map(FieldUnder.place).filter { !under.rows.contains($0) }
         let sites = Scopes.on.filter { $0.home != nil && $0.name != prefs.engine.title }.map(FieldUnder.site).filter { !under.rows.contains($0) }
         return places + sites
     }

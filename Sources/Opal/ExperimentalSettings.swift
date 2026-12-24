@@ -10,13 +10,6 @@ struct ExperimentalPage: View {
     var body: some View {
         PageHero(page: .experimental)
         Section {
-            SettingsRow("Mail", detail: "Experimental support for Gmail, iCloud, Zoho, Yahoo, Fastmail and other IMAP accounts. Turning off hides Mail and stops syncing; local mail and accounts are kept.") {
-                Toggle(SettingsWords.text("Mail"), isOn: $prefs.usesMail)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-            }
-            .settingsAnchor("experimental-mail")
             SettingsRow("More Commands in the Field", detail: "Find the rest of the menu actions in ⌘T and Actions: more folder, Space, window, project and developer commands.") {
                 Toggle("More Commands in the Field", isOn: $prefs.menuCommands)
                     .labelsHidden()

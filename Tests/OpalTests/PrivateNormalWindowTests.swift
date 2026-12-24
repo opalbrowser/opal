@@ -229,7 +229,7 @@ struct PrivateNormalWindowTests {
             browser.spaces = [Space(id: Space.firstID, name: "Personal", icon: "🏠", ownSignIns: false), work]
             #expect(!browser.spacesShown && !browser.footShowsSpaces && !browser.swipesSpaces && !browser.namesSpaces)
             #expect(browser.turnOrder.map(\.id) == [browser.spaceID])
-            #expect(!browser.turnOrder.contains { $0.id == work.id || $0.id == Space.mailID })
+            #expect(!browser.turnOrder.contains { $0.id == work.id })
             let here = browser.spaceID
             browser.switchSpace(to: work.id)
             #expect(browser.spaceID == here)

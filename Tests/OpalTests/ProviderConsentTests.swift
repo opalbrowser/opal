@@ -225,17 +225,4 @@ struct ProviderConsentTests {
             #expect(!permit.valid)
         }
     }
-
-    @Test func mailAheadAndMorningHaveIndependentConsent() {
-        isolated { _, settings in
-            BackgroundConsent.enableMorning(settings: settings)
-            #expect(!BackgroundConsent.canStartMailReply(settings: settings))
-            settings.set(true, forKey: MailConsent.agentsKey)
-            #expect(!BackgroundConsent.canStartMailReply(settings: settings))
-            settings.set(true, forKey: MailConsent.aheadKey)
-            BackgroundConsent.revokeMorning(settings: settings)
-            #expect(BackgroundConsent.canStartMailReply(settings: settings))
-            #expect(!BackgroundConsent.canStartMorning(settings: settings))
-        }
-    }
 }

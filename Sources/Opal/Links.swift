@@ -2,7 +2,7 @@ import AppKit
 import CoreSpotlight
 import SyncKit
 
-// Links from elsewhere. A click in Mail, in Slack, in a PDF, macOS hands the
+// Links from elsewhere. A click in a mail app, in Slack, in a PDF, macOS hands the
 // address to whichever app owns http, and this is how that app takes it.
 //
 // The bundle says it owns http and https (build.sh writes that into the
@@ -480,11 +480,6 @@ final class Links: NSObject, NSApplicationDelegate {
             }
             return
         }
-        // A mail link from another app, Opal the Mac's mail app (MailtoPeek.swift).
-        if url.scheme?.lowercased() == "mailto" {
-            Links.takeMail(url)
-            return
-        }
         guard url.scheme?.lowercased().hasPrefix("http") == true else { return }
         Links.take(url)
     }
@@ -850,7 +845,8 @@ final class Links: NSObject, NSApplicationDelegate {
 
     /// The field, the Help menu, and the About page all come here: a sheet on the
     /// window you are in that already knows what build this is, and sends
-    /// only when Send is pressed. A build with no site gets a draft in Mail.
+    /// only when Send is pressed. A build with no site gets a draft in the
+    /// Mac's mail app.
     static func writeFeedback(on window: NSWindow? = nil) {
         // A sheet here that sends straight to the site (Feedback.swift).
         if Updater.site != nil {

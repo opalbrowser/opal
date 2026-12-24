@@ -163,7 +163,7 @@ struct ProfileSyncTests {
     }
 
     @Test func theFirstProfileIsNeverErasable() {
-        let saved = [record(Space.firstID, "Personal", gone: true), record(Space.mailID, "Mail", gone: true), record(Space.pinsID, "Pins", gone: true)]
+        let saved = [record(Space.firstID, "Personal", gone: true), record(Space.retiredMailID, "Mail", gone: true), record(Space.pinsID, "Pins", gone: true)]
         #expect(Profiles.erasable(saved, spaces: [], done: []).isEmpty)
     }
 }

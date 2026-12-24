@@ -108,22 +108,18 @@ struct AppIconRow: View {
     @State private var dark = AppIconStyle.systemDark
 
     var body: some View {
-        Button { model.go(.appIcon) } label: {
-            SettingsRow("App icon") {
-                HStack(spacing: 6) {
-                    Image(nsImage: StoneIcons.picture(dark: dark))
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: 24, height: 24)
-                    Text(StoneIcons.title)
-                        .foregroundStyle(.secondary)
-                    SettingsChevron()
-                }
+        SettingsRow("App icon") {
+            HStack(spacing: 6) {
+                Image(nsImage: StoneIcons.picture(dark: dark))
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 24, height: 24)
+                Text(StoneIcons.title)
+                    .foregroundStyle(.secondary)
+                SettingsOpenButton(page: .appIcon, model: model)
+                    .padding(.leading, 4)
             }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityHint("Opens App Icon")
         .onReceive(AppIconStyle.systemChangedLate) { _ in dark = AppIconStyle.systemDark }
     }
 }

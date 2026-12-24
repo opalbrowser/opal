@@ -1,6 +1,5 @@
 import SyncKit
 import AppKit
-import MailCore
 import UniformTypeIdentifiers
 
 // The box's places beside Clipboard History and Emoji: Downloads, Passwords,
@@ -48,7 +47,7 @@ struct PlaceItem: Identifiable {
 enum PlaceThing {
     case kept(Keep)
     case file(URL)
-    /// A file mail carried, or one you gave a site (FileShelf).
+    /// A file you gave a site (FileShelf).
     case shelf(ShelfFile)
     case fetch(Hoard.Fetch)
     case login(Vault.Entry)
@@ -80,8 +79,6 @@ enum PlaceThing {
     case storeMake(String)
     /// One of Now's rows, by its id (Hints).
     case hint(String)
-    /// A subscription, an order or a receipt, by its id (Purchases).
-    case purchase(String)
 }
 
 /// What a row wears at its head.
@@ -179,8 +176,6 @@ struct PlaceStock {
     var keeping: (Int, Int)?
     /// Bumped when what is kept was read again, so the rows are made again.
     var version = 0
-    /// What Mail is open over: the page's thread, commands or times.
-    var mail: MailFieldContext?
 }
 
 /// A completed read belongs to the stock that asked for it. Check its
@@ -337,8 +332,6 @@ extension Browser {
                 }
             }
         case .downloads:
-            // Mail's files and the words inside all of them, read again.
-            FileShelf.shared.refresh()
             // The newest of them, as the list below has them (downloadItems).
             let recent = loot.kept.prefix(Loot.recent)
             FileShelf.shared.learn(recent.filter(\.stillThere).map(\.path))
@@ -359,8 +352,6 @@ extension Browser {
             Hints.shared.compose()
         case .store:
             StoreCatalog.shared.refresh()
-        case .purchases:
-            Purchases.shared.refresh()
         default: break
         }
     }
@@ -403,7 +394,7 @@ extension Browser {
         // ⌘K, and making them checks every download's file on the disk.
         let stock = query.stock
         let snippetsKey: String = place == .snippets ? MailSnippets.shared.all.map { one -> String in
-            "\(one.id)\(one.name)\(one.body.hashValue)\(one.uses)\(one.mailOnly)\(one.hotkey)"
+            "\(one.id)\(one.name)\(one.body.hashValue)\(one.uses)\(one.hotkey)"
         }.joined() : ""
         // Parts with their own closures and joins, typed apart: inside the
         // one array literal they were more than the type checker would take.
@@ -423,7 +414,6 @@ extension Browser {
                    routinesKey,
                    "\(stock.files.count).\(fileVersion)",
                    place == .downloads ? "\(FileShelf.shared.version)" : "",
-                   place == .purchases ? "\(Purchases.shared.version)" : "",
                    snippetsKey,
                    place == .store ? "\(StoreCatalog.shared.version).\(Boosts.shared.records.count).\(Boosts.shared.records.filter(\.enabled).count)" : "",
                    // Now's rows come and go, and "in 6m" counts down by the minute.
@@ -469,7 +459,6 @@ extension Browser {
             return items
         case .store: return storeItems()
         case .now: return nowItems(filter).filter(finds)
-        case .purchases: return purchaseItems(filter).filter(finds)
         default: return []
         }
     }
@@ -493,66 +482,20 @@ extension Browser {
         }
     }
 
-    /// Purchases: subscriptions (their monthly total in the heading, the
-    /// ones ending after), what is on the way, or receipts by day.
-    private func purchaseItems(_ filter: Int) -> [PlaceItem] {
-        let book = Purchases.shared
-        let now = Date()
-        let day = AppDates.formatter()
-        day.setLocalizedDateFormatFromTemplate("MMMd")
-        switch filter {
-        case 1:
-            return book.orders.map { item in
-                let p = item.purchase
-                let arrives = p.arrives.map { Calendar.current.isDateInToday($0) ? "today" : "by " + day.string(from: $0) }
-                let section = p.shipping == .delivered ? "Delivered" : p.arrives.map { Calendar.current.isDateInToday($0) } == true ? "Today" : "Coming Up"
-                let source = [Purchases.status(p), p.carrier, arrives].compactMap { $0 }.joined(separator: " · ")
-                return PlaceItem(id: item.id, section: section, title: p.title, source: source.isEmpty ? p.merchant : source,
-                                 tile: .site(p.host ?? p.merchant), search: p.merchant + " " + (p.order ?? "") + " " + (p.tracking ?? ""),
-                                 what: .purchase(item.id))
-            }
-        case 2:
-            return book.receipts.map { item in
-                let p = item.purchase
-                let source = [item.price, p.title == p.merchant ? nil : p.merchant, item.card].compactMap { $0 }.joined(separator: " · ")
-                return PlaceItem(id: item.id, section: Browser.day(p.date), title: p.title, source: source,
-                                 tile: .site(p.host ?? p.merchant), search: p.merchant + " " + (p.order ?? ""), what: .purchase(item.id))
-            }
-        default:
-            let heading = book.monthlySaid.map { "Subscriptions · " + $0 } ?? "Subscriptions"
-            return book.subscriptions.map { item in
-                let p = item.purchase
-                var source: String
-                if p.canceled {
-                    source = p.ends.map { "Yours until " + day.string(from: $0) } ?? "Canceled"
-                } else {
-                    source = [item.price, item.card, p.renews.map { "renews " + day.string(from: $0) }].compactMap { $0 }.joined(separator: " · ")
-                }
-                let unused = !p.canceled && item.unused(now: now)
-                if unused, let idle = item.idle(now: now) {
-                    source = (idle >= Purchases.window ? "Not opened this year" : "Not opened in \(idle) days") + " · " + source
-                }
-                return PlaceItem(id: item.id, section: p.canceled ? "Ending" : heading, title: p.title, source: source,
-                                 tile: .site(p.host ?? p.merchant), search: p.merchant, faded: p.canceled,
-                                 tag: unused ? "Unused" : nil, alarm: unused, what: .purchase(item.id))
-            }
-        }
-    }
-
     /// The row chosen in the place.
     var placeItem: PlaceItem? {
         let list = placeItems
         return list.indices.contains(query.spot) ? list[query.spot] : nil
     }
 
-    /// Files: what is coming, then everything downloaded, mail's files
-    /// both ways and what you gave sites, newest first. Its filters are
+    /// Files: what is coming, then everything downloaded
+    /// and what you gave sites, newest first. Its filters are
     /// where a file came from, then its kind (FieldPlace.filters). A search
     /// looks in the names, where each came from and the words inside; a
     /// file found by its words says them under its name.
     private func downloadItems(_ filter: Int, words: [String]) -> [PlaceItem] {
-        let kinds: [Int: [String]] = [4: ["png", "jpg", "jpeg", "gif", "webp", "heic", "svg", "tiff"],
-                                      5: ["pdf", "doc", "docx", "txt", "md", "rtf", "pages", "key", "numbers", "xls", "xlsx", "csv", "ppt", "pptx"]]
+        let kinds: [Int: [String]] = [3: ["png", "jpg", "jpeg", "gif", "webp", "heic", "svg", "tiff"],
+                                      4: ["pdf", "doc", "docx", "txt", "md", "rtf", "pages", "key", "numbers", "xls", "xlsx", "csv", "ppt", "pptx"]]
         func kept(_ name: String) -> Bool {
             guard let wanted = kinds[filter] else { return true }
             return wanted.contains((name as NSString).pathExtension.lowercased())
@@ -596,16 +539,14 @@ extension Browser {
             }
         }
         var others: [ShelfFile] = []
-        if filter != 1 { others += shelf.mail.filter { filter == 2 ? !$0.sent : filter == 3 ? $0.sent : true } }
-        if filter == 0 || filter == 3 || kinds[filter] != nil { others += shelf.sentFiles }
+        if filter == 0 || filter == 2 || kinds[filter] != nil { others += shelf.sentFiles }
         for one in others where kept(one.name) {
             let host: String
             switch one.origin {
-            case .mail(_, _, _, let person, let to, _, let sent): host = ((sent ? to.first?.address : person.address) ?? "").split(separator: "@").last.map(String.init) ?? ""
             case .upload(let site): host = site
             }
             guard from(host) else { continue }
-            let source = one.said + (one.subject.map { " · " + $0 } ?? "")
+            let source = one.said
             let (hit, line) = found(one.name + " " + source, path: one.path)
             guard hit else { continue }
             dated.append((one.date, PlaceItem(id: one.id, section: Browser.day(one.date), title: one.name, source: line ?? source,
@@ -835,7 +776,7 @@ extension Browser {
             MailSnippets.shared.used(id)
         }
         var out: [FieldAction] = []
-        if pastesIntoPage, !snippet.mailOnly, let tab = active {
+        if pastesIntoPage, let tab = active {
             out.append(FieldAction(id: "paste", title: "Put into Page", symbol: "opal.text.right") {
                 self.close()
                 PageSnippets.shared.put(snippet, into: tab, replacing: false, after: 0.08)
@@ -1052,14 +993,10 @@ extension Browser {
                           "No leaked passwords", "No reused passwords", "No weak passwords"])
         case .downloads:
             guard !loot.kept.isEmpty || !hoard.fetches.isEmpty else { return nil }
-            title = pick(["No files", "Nothing downloaded", "No files from mail", "Nothing sent", "No images", "No documents"]) + (site.map { " from " + $0 } ?? "")
-        case .purchases:
-            let book = Purchases.shared
-            guard !book.subscriptions.isEmpty || !book.orders.isEmpty || !book.receipts.isEmpty else { return nil }
-            title = pick(["No subscriptions", "Nothing on the way", "No receipts"]) + " in your mail"
+            title = pick(["No files", "Nothing downloaded", "Nothing sent", "No images", "No documents"]) + (site.map { " from " + $0 } ?? "")
         case .now:
             guard !nowHints().isEmpty else { return nil }
-            title = pick(["Nothing", "No promises", "No mail", "No meetings", "Nothing from agents", "No links copied", "Nothing from your iPhone"]) + " in Now"
+            title = pick(["Nothing", "No promises", "No meetings", "Nothing from agents", "No links copied", "Nothing from your iPhone"]) + " in Now"
         default:
             return nil
         }
@@ -1192,14 +1129,7 @@ extension Browser {
                                   detail: "Now’s rows are found by their words and what is said under them.")
             }
             return PlaceEmpty(place: place, searching: false, title: "Nothing in Now",
-                              detail: "A meeting about to start, mail to answer, a link just copied and what agents found come here as they happen.")
-        case .purchases:
-            if searching {
-                return PlaceEmpty(place: place, searching: true, title: "Nothing for “\(words)”",
-                                  detail: "Purchases are found by the shop and what was bought.")
-            }
-            return PlaceEmpty(place: place, searching: false, title: "No purchases yet",
-                              detail: "Receipts, renewals and shipping mail in your inbox come here: what you pay for each month, what is on the way, and every receipt.")
+                              detail: "A meeting about to start, a link just copied and what agents found come here as they happen.")
         default:
             return nil
         }
@@ -1337,7 +1267,6 @@ extension Browser {
         case .boost(let id): return storeActions(id)
         case .storeMake(let kind): return storeMakeActions(kind)
         case .hint(let id): return hintActions(id)
-        case .purchase(let id): return purchaseActions(id)
         }
     }
 
@@ -1397,12 +1326,11 @@ extension Browser {
         return out
     }
 
-    /// A file of mail's or one you gave a site. Mail's is fetched the
-    /// first time it is opened, copied or shown.
+    /// A file you gave a site.
     private func shelfActions(_ one: ShelfFile) -> [FieldAction] {
         let shelf = FileShelf.shared
         func with(_ act: @escaping @MainActor (URL) -> Void) -> () -> Void {
-            { Task { @MainActor in if let url = await shelf.fetch(one) { act(url) } } }
+            { if let path = one.path, FileManager.default.fileExists(atPath: path) { act(URL(fileURLWithPath: path)) } }
         }
         var out: [FieldAction] = [
             FieldAction(id: "open", title: "Open", symbol: "arrow.up.right", image: one.path.map { ActionIcons.app(opening: URL(fileURLWithPath: $0)) } ?? nil) {
@@ -1419,13 +1347,6 @@ extension Browser {
             },
         ]
         switch one.origin {
-        case .mail(_, _, _, let from, _, _, let sent):
-            if let thread = one.thread {
-                out.append(FieldAction(id: "page", title: sent ? "Show the Mail" : "Show the Mail from \(ShelfFile.person(from))", keys: Keymap.shared.text(.fieldPage), symbol: "envelope", group: 1) {
-                    self.close()
-                    self.enterMail(thread)
-                })
-            }
         case .upload(let host):
             if let page = URL(string: "https://" + host) {
                 out.append(FieldAction(id: "page", title: "Go to \(Browser.siteName(host))", keys: Keymap.shared.text(.fieldPage), symbol: "opal.page.left", group: 1, image: ActionIcons.site(page)) {
@@ -1450,53 +1371,6 @@ extension Browser {
             })
         }
         out.append(contentsOf: downloadsKit())
-        return out
-    }
-
-    /// A purchase's: its site (a subscription's billing is there), Do It
-    /// to stop one renewing, its mail, the carrier's page.
-    private func purchaseActions(_ id: String) -> [FieldAction] {
-        guard let item = Purchases.shared.item(id) else { return [] }
-        let p = item.purchase
-        var out: [FieldAction] = []
-        if p.kind == .order, let track = Purchases.tracking(p) {
-            out.append(FieldAction(id: "open", title: "Open \(p.carrier ?? "Carrier") Tracking", symbol: "shippingbox", image: ActionIcons.site(track)) {
-                self.close()
-                self.open(track, foreground: true)
-            })
-        }
-        if let site = item.site {
-            out.append(FieldAction(id: out.isEmpty ? "open" : "site", title: "Open \(Browser.siteName(site.host() ?? p.merchant))", symbol: "arrow.up.right",
-                                   group: out.isEmpty ? 0 : 1, image: ActionIcons.site(site)) {
-                self.close()
-                self.open(site, foreground: true)
-            })
-        }
-        if p.kind == .subscription, !p.canceled, Agents.ready {
-            out.append(FieldAction(id: "hand", title: "Do It: Don’t Renew", keys: Keymap.shared.text(.fieldCopy), symbol: "agent.face", featured: true) {
-                let hint = Purchases.hint(item, now: Date())
-                guard let session = Agents.shared.task(Browser.doItWords(hint, now: Date()), context: [], on: nil, said: "Do It",
-                                                       carrying: [Browser.handed(hint, now: Date()).label], name: "Don’t renew \(p.merchant)") else { return }
-                Hints.shared.hand(hint.id, to: session.id)
-                self.close()
-            })
-        }
-        if let thread = item.thread {
-            out.append(FieldAction(id: "page", title: p.kind == .order ? "Show the Mail" : "Show the Receipt", keys: Keymap.shared.text(.fieldPage), symbol: "envelope", group: 1) {
-                self.close()
-                self.enterMail(thread)
-            })
-        }
-        if let price = item.price {
-            out.append(FieldAction(id: "second", title: "Copy Amount", keys: Keymap.shared.text(.fieldSecond), symbol: "opal.copyframe.doc", group: 1) {
-                self.copyPlain(price)
-            })
-        }
-        if p.kind == .subscription, let host = p.host, !p.canceled {
-            out.append(FieldAction(id: "quiet", title: "Ask Again Next Year", symbol: "clock", group: 3) {
-                Purchases.shared.askNextYear(host)
-            })
-        }
         return out
     }
 

@@ -26,7 +26,13 @@ struct SettingsText: View {
     // Explicit spans also cover reassigned shortcuts with no modifiers.
     // Unmarked symbols cover the fixed hints in Settings' existing copy.
     private static let pattern = try! NSRegularExpression(pattern:
-        "\u{E000}[^\u{E001}]+\u{E001}|[⌃⌥⇧⌘]+(?=-click)|[⌃⌥⇧⌘]+(?:Page Up|Page Down|Space|Home|End|esc|F[0-9]{1,2}|Key [0-9]+|[A-Z0-9↩⏎⇥⌫⌦⎋←→↑↓\\[\\]{}=+;,./`'\\\\-])?|[↩⏎⇥⌫⌦⎋]")
+        "\u{E000}[^\u{E001}]+\u{E001}|[⌃⌥⇧⌘]+(?=-click)|[⌃⌥⇧⌘]+(?:Page Up|Page Down|Space|Home|End|Tab(?![a-z])|esc|F[0-9]{1,2}|Key [0-9]+|[A-Z0-9↩⏎⇥⌫⌦⎋←→↑↓\\[\\]{}=+;,./`'\\\\-])?|[↩⏎⇥⌫⌦⎋]")
+
+    /// The keys the words name, as each is drawn on a plate.
+    static func keys(in words: String) -> [String] {
+        let source = words as NSString
+        return pattern.matches(in: words, range: NSRange(location: 0, length: source.length)).map { plain(source.substring(with: $0.range)) }
+    }
 
     private static func line(_ words: String, size: CGFloat) -> Text {
         let source = words as NSString

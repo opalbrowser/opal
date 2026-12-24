@@ -173,7 +173,7 @@ enum MenuCommands {
         add(.moveToSpace, "Move Tab to Space…", ["move tabs to space", "move tab to space"], symbol: "square.2.layers.3d",
             opens: true, when: { hasTargets(.moveToSpace, in: $0) }) { choose(.moveToSpace, in: $0) }
         add(.renameSpace, "Rename Space…", ["rename space"], symbol: "pencil", opens: true,
-            when: { spaces($0) && $0.spaceID != Space.mailID }) { browser in
+            when: spaces) { browser in
             guard let space = browser.spaces.first(where: { $0.id == browser.spaceID }) else { return }
             SpaceAsk.name(space, browser: browser) { browser.renameSpace(space.id, to: $0) }
         }
@@ -184,7 +184,7 @@ enum MenuCommands {
             }
         }
         add(.deleteSpace, "Delete Space…", ["delete space"], symbol: "trash",
-            when: { spaces($0) && $0.canDeleteSpace($0.spaceID) && $0.spaceID != Space.mailID }) { browser in
+            when: { spaces($0) && $0.canDeleteSpace($0.spaceID) }) { browser in
             if let space = browser.spaces.first(where: { $0.id == browser.spaceID }) {
                 SpaceTray.confirmDelete(space, browser: browser)
             }
@@ -297,8 +297,6 @@ enum MenuCommands {
             when: { $0.call.map { $0.microphone != .none && $0.mic == .muted } == true }) { $0.toggleCallMic() }
         add(.joinMeeting, "Join Next Meeting", ["join call", "join meeting"], symbol: "video", key: .joinMeeting,
             opens: true, when: { _ in Meetings.shared.next() != nil }) { $0.joinNextMeeting() }
-        add(.openMeetingThread, "Open Meeting Thread", symbol: "bubble", key: .openMeetingThread,
-            opens: true, when: { _ in Meetings.shared.next() != nil }) { _ = $0.openMeetingThread() }
 
         add(.inspectElement, "Inspect Element", ["inspect an element"], symbol: "square.cursor", key: .inspectElement,
             opens: true, when: page) { $0.inspectElement() }
@@ -430,7 +428,7 @@ enum MenuCommands {
         .closeAfter: .closeAfter, .folderWithTabs: .folderWithTabs, .newTabInFolder: .newTabInFolder,
         .blankWindow: .blankWindow,
         .splitView: .split, .separate: .split, .showBar: .addressBar, .hideBar: .addressBar,
-        .showShelf: .bookmarksBar, .hideShelf: .bookmarksBar, .mail: .mail,
+        .showShelf: .bookmarksBar, .hideShelf: .bookmarksBar,
         .devModeOn: .devMode, .devModeOff: .devMode, .feedback: .sendFeedback,
         .showSidebar: .column, .hideSidebar: .column, .showStrip: .column, .hideStrip: .column,
         .newYork: .sidebarTabs, .sanFrancisco: .sidebarTabs, .jsonText: .jsonView, .jsonTree: .jsonView,

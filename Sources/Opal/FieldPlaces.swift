@@ -17,14 +17,10 @@ enum FieldPlace: String, Equatable, CaseIterable {
     case snippets
     /// Text selected on the page, and what can be done to it: ⌘J.
     case selection
-    /// Mail: the chosen thread's actions, threads by their words (MailField).
-    case mail
     /// Boosts and plugins to try on your page (StoreCatalog, docs/store.md).
     case store
     /// All of Now, past the four the plain list has room for.
     case now
-    /// What you pay for and have coming, read from mail (Purchases).
-    case purchases
 
     var title: String {
         switch self {
@@ -40,10 +36,8 @@ enum FieldPlace: String, Equatable, CaseIterable {
         case .snippets: return "Snippets"
         case .files: return "Files"
         case .selection: return "Selection"
-        case .mail: return "Mail"
         case .store: return "Store"
         case .now: return "Now"
-        case .purchases: return "Purchases"
         }
     }
 
@@ -70,10 +64,8 @@ enum FieldPlace: String, Equatable, CaseIterable {
         case .snippets: return "character.cursor.ibeam"
         case .files: return "doc.badge.plus"
         case .selection: return "spark"
-        case .mail: return "envelope"
         case .store: return "storefront"
         case .now: return "clock.circle"
-        case .purchases: return "bag"
         }
     }
 
@@ -95,10 +87,8 @@ enum FieldPlace: String, Equatable, CaseIterable {
         case .files: return .systemTeal
         // Settings' Commands tile.
         case .selection: return .systemPurple
-        case .mail: return .systemCyan
         case .store: return .systemOrange
         case .now: return .systemRed
-        case .purchases: return .systemGreen
         }
     }
 
@@ -117,10 +107,8 @@ enum FieldPlace: String, Equatable, CaseIterable {
         case .snippets: return "Search snippets…"
         case .files: return "Find a file on this Mac…"
         case .selection: return "Ask about the selection…"
-        case .mail: return "Search mail, or a command…"
         case .store: return "Find a boost or describe a change…"
         case .now: return "Type to filter…"
-        case .purchases: return "Search purchases…"
         }
     }
 
@@ -128,12 +116,11 @@ enum FieldPlace: String, Equatable, CaseIterable {
     /// steps through them. Clipboard History has its own (Clips.Filter).
     var filters: [String] {
         switch self {
-        case .downloads: return ["All Files", "Downloaded", "From Mail", "Sent by You", "Images", "Documents"]
+        case .downloads: return ["All Files", "Downloaded", "Sent by You", "Images", "Documents"]
         case .passwords: return ["All Accounts", "Used Lately", "With Codes", "Leaked", "Reused", "Weak"]
         case .autofill: return ["Everything", "You", "Cards", "Addresses"]
         case .history: return ["All Time", "Today", "This Week", "By Thread"]
-        case .now: return ["All Kinds", "Promises", "Mail", "Meetings", "Agents", "Copied", "From iPhone"]
-        case .purchases: return ["Subscriptions", "On the Way", "Receipts"]
+        case .now: return ["All Kinds", "Promises", "Meetings", "Agents", "Copied", "From iPhone"]
         default: return []
         }
     }
@@ -154,10 +141,8 @@ enum FieldPlace: String, Equatable, CaseIterable {
         case .chats: return ["chats", "chat", "agents"]
         case .routines: return ["routines", "routine"]
         case .snippets: return ["snippets", "snippet", "text replacement"]
-        case .mail: return ["mail", "inbox", "gmail"]
         case .store: return ["store", "boosts", "boost", "plugins"]
         case .now: return ["now"]
-        case .purchases: return ["purchases", "subscriptions", "receipts", "orders", "packages", "deliveries"]
         case .files, .selection: return []
         }
     }
@@ -191,7 +176,6 @@ enum FieldPlace: String, Equatable, CaseIterable {
         case .routines: return .routines
         case .store: return .boostStore
         case .now: return .now
-        case .purchases: return .purchases
         case .history: return .history
         case .downloads: return .downloads
         case .passwords: return .passwords
@@ -201,8 +185,7 @@ enum FieldPlace: String, Equatable, CaseIterable {
         }
     }
 
-    /// Page selection and file dialogs require their own context. Mail's
-    /// existing shortcut toggles its space rather than opening this place.
+    /// Page selection and file dialogs require their own context.
     static func opened(by shortcut: Shortcut.Action) -> FieldPlace? {
         allCases.first { $0.shortcut == shortcut }
     }
@@ -212,17 +195,11 @@ enum FieldPlace: String, Equatable, CaseIterable {
     static func named(_ typed: String) -> FieldPlace? {
         let words = typed.trimmingCharacters(in: .whitespaces).lowercased()
         guard words.count >= 3 else { return nil }
-        return allCases.first { place in place != .files && place.offered && place.names.contains { $0.hasPrefix(words) } }
+        return allCases.first { place in place != .files && place.names.contains { $0.hasPrefix(words) } }
     }
 
-    /// Mail is offered only once an account is connected.
-    var offered: Bool {
-        switch self {
-        // Read from mail: offered once an account is connected, as Mail is.
-        case .mail, .purchases: return MailExperiment.enabled() && !(Store.settings.stringArray(forKey: "mail.accounts") ?? []).isEmpty
-        default: return true
-        }
-    }
+    /// Every place is offered. Kept for the callers outside this file.
+    var offered: Bool { true }
 
     /// Whether it can be kept among Favorites (FieldFavorites): all but the
     /// two about the page under the field, its selection and its file box.
@@ -513,7 +490,7 @@ extension Browser {
     /// The same destination and availability as its searchable field row.
     @discardableResult
     func openPlace(shortcut: Shortcut.Action) -> Bool {
-        guard let place = FieldPlace.opened(by: shortcut), place.offered else { return false }
+        guard let place = FieldPlace.opened(by: shortcut) else { return false }
         openPlace(place)
         return true
     }
@@ -661,7 +638,6 @@ extension Browser {
     func leavePlace() -> Bool {
         query.returnPlace = nil
         if query.place == .files { dropFiles(); return true }
-        if mailStepBack() { return true }
         if query.acting != nil {
             query.acting = nil
             return true
@@ -733,7 +709,7 @@ extension Browser {
         // The selection's commands are the field's own rows: walked as those.
         if query.place == .selection, emojiWords == nil { return false }
         let count: Int
-        if emojiWords != nil { count = placeEmoji.count } else if query.place == .clipboard { count = placeClips.count } else if let place = query.place, place != .mail {
+        if emojiWords != nil { count = placeEmoji.count } else if query.place == .clipboard { count = placeClips.count } else if query.place != nil {
             if let empty = placeEmpty { count = empty.sources.count } else { count = placeItems.count }
             // Writing a row: the arrows stay in its fields.
             if query.edit != nil { return true }
@@ -883,7 +859,6 @@ extension Browser {
             parts[.reading] = [Suggestion(key: Command.reader.title(in: self), title: Command.reader.keys, url: nil, kind: .command(.reader))]
         }
         var nowRows: [Suggestion] = []
-        if !off.contains(.now), asked != .split, let mail = mailNowRow(now: now) { nowRows.append(mail) }
         if !off.contains(.now) {
             // Opal Wrapped, its row at the top of Now while a moment is due and
             // not yet played: the first 100 days, a December's year (Wrapped.swift).
@@ -1071,14 +1046,13 @@ extension Browser {
         if query.place == .selection { return nil }
         if let heading = offer.pageHeading { return heading }
         if offer.favorite { return "Favorites" }
-        if case .page(let what) = offer.kind, what.hasPrefix("mail:") { return Browser.mailRows[String(what.dropFirst(5))]?.section }
         switch offer.kind {
         case .page(let what) where what.hasPrefix("sel:"): return "Selection"
         case .hint(let id):
             let hint = Hints.shared.row(id)
             if hint?.setup == true { return "Set up Opal" }
             return hint?.source == .habit ? "Frequent" : "Now"
-        case .clip, .page("agent-now"), .page("wrapped"), .page("mail-now"), .place: return "Now"
+        case .clip, .page("agent-now"), .page("wrapped"), .place: return "Now"
         case .open: return "Recent Tabs"
         case .visited: return "Frequent"
         case .quickAction: return "Quick Actions"
@@ -1216,13 +1190,6 @@ extension Browser {
             close()
             if let tab = active { TaskLine.shared.open(on: tab, selection: snap?.text) }
             return true
-        case .page(let what) where what.hasPrefix("mail:"):
-            takeMail(String(what.dropFirst(5)))
-            return true
-        case .mailAccount(let account):
-            close()
-            showMail(account: account)
-            return true
         case .page(let what) where what.hasPrefix("sel-ask:"):
             // Words of your own about the selection, to your agent, answered
             // in the field (FieldAnswer).
@@ -1270,9 +1237,6 @@ extension Browser {
         case .page("wrapped"):
             close()
             Wrapped.shared.show(in: self)
-            return true
-        case .page("mail-now"):
-            takeMailNow()
             return true
         case .page("setup"):
             // Getting started's rows, in the list's place; Escape goes back.
@@ -1350,7 +1314,6 @@ extension Browser {
             return count == 0 ? "" : count == 1 ? "1 kept" : "\(count) kept"
         case .files: return "choose a file for this page"
         case .selection: return ""
-        case .mail: return "search mail and act on it"
         case .store:
             let here = StoreCatalog.shared.on(active?.address?.host()).count
             if here > 0, let host = active?.address?.host() { return "\(here) for \(StoreCatalog.bare(host))" }
@@ -1358,10 +1321,6 @@ extension Browser {
         case .now:
             let count = nowHints().count
             return count == 0 ? "" : count == 1 ? "1 thing" : "\(count) things"
-        case .purchases:
-            let book = Purchases.shared
-            if let total = book.monthlySaid { return total + " in subscriptions" }
-            return book.orders.isEmpty ? "subscriptions, orders and receipts" : "\(book.orders.count) on the way"
         }
     }
 
@@ -1372,11 +1331,10 @@ extension Browser {
         let kind = Noticing.Kind.of(hint)
         switch filter {
         case 1: return kind?.isPromise == true
-        case 2: return kind?.isMail == true
-        case 3: return kind == .meeting
-        case 4: return kind == .task || kind == .wake || (kind == nil && hint.source != .noticed)
-        case 5: return kind == .copied
-        case 6: return kind == .phone
+        case 2: return kind == .meeting
+        case 3: return kind == .task || kind == .wake || (kind == nil && hint.source != .noticed)
+        case 4: return kind == .copied
+        case 5: return kind == .phone
         default: return true
         }
     }
@@ -1537,7 +1495,7 @@ extension Browser {
             }
             return out
         }
-        if let place = query.place, place != .clipboard, place != .emoji, place != .selection, place != .mail {
+        if let place = query.place, place != .clipboard, place != .emoji, place != .selection {
             if query.edit != nil { return editActions }
             if let empty = placeEmpty { return empty.actions }
             if let item = placeItem { return placeActions(item) }
@@ -1582,10 +1540,6 @@ extension Browser {
         }
         guard let index = query.current, offers.indices.contains(index) else { return [] }
         let offer = offers[index]
-        // Mail's rows: one action each (MailField).
-        if case .page(let what) = offer.kind, what.hasPrefix("mail:") {
-            return Browser.mailRows[String(what.dropFirst(5))].map { mailActions($0.row) } ?? []
-        }
         // ⇧⌘F's, and a favorite's ⌥⌘↑ and ⌥⌘↓ (FieldFavorites).
         return pageRowActions(offer, plainActions(offer) + fallbackActions(offer))
     }
@@ -1662,8 +1616,6 @@ extension Browser {
             let title = command == .darkPage ? darkPageAction : "Run Command"
             return [FieldAction(id: "run", title: title, keys: command == .pasteAndMatchStyle ? command.keys : "",
                                 symbol: command.symbol, run: take(.here))]
-        case .mailAccount:
-            return [FieldAction(id: "open", title: "Go to Account", symbol: "opal.mail.right", run: take(.here))]
         case .setting:
             return [FieldAction(id: "run", title: "Open Settings", symbol: "gearshape", run: take(.here))]
         case .sum:
@@ -1707,8 +1659,6 @@ extension Browser {
                                 symbol: MenuCommands.symbol(forTargetID: String(what.dropFirst(5))), run: take(.here))]
         case .page("wrapped"):
             return [FieldAction(id: "run", title: "Play", symbol: "gamecontroller", run: take(.here))]
-        case .page("mail-now"):
-            return mailNowActions(primary: take(.here))
         case .page, .task, .ask:
             // The verb alone ("Ask Claude"): the row says the quoted words,
             // and in the foot's pill they stretched it across the card.
@@ -1744,20 +1694,9 @@ extension Browser {
                 // about today, and tomorrow is worked out afresh.
                 out.append(FieldAction(id: "later", title: "Not Today", keys: Keymap.shared.text(.fieldAlternate), symbol: "opal.calendar.right") { Noticing.shared.hideToday(hint); self.typed = "" })
                 out.append(FieldAction(id: "done", title: "Done", keys: Keymap.shared.text(.fieldDone), symbol: "opal.check") { Noticing.shared.hideToday(hint); self.typed = "" })
-                // A renewal you mean to keep: quiet until next year's.
-                if Noticing.Kind.of(hint) == .renewal, let host = hint.url?.host() {
-                    out.append(FieldAction(id: "next-year", title: "Ask Again Next Year", symbol: "clock") {
-                        Purchases.shared.askNextYear(host)
-                        Noticing.shared.hideToday(hint)
-                        self.typed = ""
-                    })
-                }
                 if hint.source == .habit {
                     out.append(FieldAction(id: "never", title: "Don’t Suggest This", symbol: "eye.slash") { Hints.shared.never(hint); self.typed = "" })
                 } else {
-                    if let sender = hint.sender {
-                        out.append(FieldAction(id: "never-person", title: "Don’t Show Mail from \(sender.name)", symbol: "opal.person.minus") { Hints.shared.never(hint, person: true); self.typed = "" })
-                    }
                     out.append(FieldAction(id: "never", title: "Don’t Show Things Like This", symbol: "opal.eye.slash") { Hints.shared.never(hint); self.typed = "" })
                 }
                 if let url = hint.url { out.append(copyLink(url)) }
@@ -1814,13 +1753,6 @@ extension Browser {
             out.append(FieldAction(id: "never", title: "Don’t Show Things Like This", symbol: "opal.eye.slash") { Hints.shared.never(hint); self.typed = "" })
             return out
         }
-    }
-
-    /// A row of Now's own Do It, Later and Done, for its thread's card over
-    /// the page (MailThreadPeek): the same actions ⌘K lists for it.
-    func hintPeekActions(_ id: String) -> [FieldAction] {
-        let all = plainActions(Suggestion(key: id, title: "", url: nil, kind: .hint(id)))
-        return ["hand", "later", "done"].compactMap { want in all.first { $0.id == want } }
     }
 
     /// Do It: the row given to the agent to see through in tabs of its
@@ -1888,7 +1820,7 @@ extension Browser {
         if hint.id.hasPrefix("promise.mine.") {
             return """
             Keep a promise the user made. They wrote \(said)\(who.isEmpty ? "" : " to " + who), \(hint.detail). It was said at \(place). \
-            Do what was promised: find the file, link or answer it needs (their Downloads, Drive, open tabs, mail), and write the \
+            Do what was promised: find the file, link or answer it needs (their Downloads, Drive, open tabs), and write the \
             reply in their own voice right where they said it, with it attached. \(stop)
             """
         }
@@ -1898,19 +1830,10 @@ extension Browser {
             it (\(place)) asking for it. \(stop)
             """
         }
-        if Noticing.Kind.of(hint) == .renewal {
-            return """
-            Stop this subscription from renewing: \(hint.title) (\(hint.detail)). The user hasn't opened it lately. Open the \
-            merchant's billing or subscription settings \(place.isEmpty ? "" : "(start at " + place + ")") in your own tab, signed in \
-            as the user, and find where the plan is canceled or auto-renew turned off. Press up to the merchant's last button and stop \
-            there: Opal asks the user before it. Never pay, never change the plan to another, never type a card. Say what changes \
-            and until when they keep it.
-            """
-        }
         if Noticing.Kind.of(hint) == .meeting {
             return """
             Prepare the user for the meeting "\(hint.title)"\(hint.due.map { " at " + $0.englishFormatted(date: .omitted, time: .shortened) } ?? ""): \
-            from their mail with these people, notes of past calls and what is open between them, write a short brief they can \
+            from notes of past calls and what is open between them, write a short brief they can \
             read in a minute. \(place.isEmpty ? "" : "The meeting: " + place + ".") Send nothing.
             """
         }
@@ -2004,7 +1927,7 @@ extension Browser {
         // ⇧⌘F keeps the chosen row among Favorites or takes it out, ⌥⌘↑ and
         // ⌥⌘↓ move a favorite, from the list or over ⌘K's (FieldFavorites);
         // in History and Bookmarks, the page chosen there. Not in the other
-        // places: Mail's ⇧⌘F is its draft's From there.
+        // places.
         if query.place == nil || query.place == .history || query.place == .bookmarks, emojiWords == nil {
             if map.matches(event, .fieldFavorite) { return favoriteKey("favorite") }
             if map.matches(event, .fieldFavoriteUp) { return favoriteKey("moveup") }
@@ -2054,7 +1977,7 @@ extension Browser {
     /// than the click, which first puts away a panel already up (ClickAway).
     func showActions(forRow index: Int) {
         DispatchQueue.main.async { [self] in
-            guard offers.indices.contains(index), !inert(index) else { return }
+            guard offers.indices.contains(index) else { return }
             query.acting = nil
             query.pointed = nil
             picked = index
@@ -2197,7 +2120,7 @@ extension Browser {
     /// found, not getting started's (which has neither Done nor Later).
     nonisolated static func hintKeyed(typed: String, bare: Bool, chosen: Suggestion.Kind?, setup: (String) -> Bool) -> Bool {
         guard typed.isEmpty, bare else { return false }
-        if chosen == .place(.downloads) || chosen == .page("mail-now") { return true }
+        if chosen == .place(.downloads) { return true }
         guard case .hint(let id)? = chosen else { return false }
         return !setup(id)
     }

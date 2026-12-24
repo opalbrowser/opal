@@ -38,7 +38,6 @@ struct PDFWorkingState: Codable {
     /// Finished copies can still be edited with Fill & Sign, but must not
     /// automatically reopen an unfinished mode on the next launch.
     var active = true
-    var mail: PDFMailOrigin?
 }
 
 /// All disk IO is ordered on one queue. A discard follows every earlier

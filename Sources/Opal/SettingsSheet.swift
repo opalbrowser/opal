@@ -29,7 +29,8 @@ extension SettingsPage {
     /// so the tab draws none of its own for it.
     var rowOnParent: Bool {
         switch self {
-        case .bringIn, .backups, .appIcon, .commands, .agentRoutines, .agentMemory, .agentSkills, .credits, .bestFriend: return true
+        case .bringIn, .backups, .appIcon, .commands, .agentRoutines, .agentMemory, .agentSkills, .credits, .bestFriend,
+             .fieldShows, .searchSites, .reading, .notificationSites: return true
         default: return false
         }
     }
@@ -71,16 +72,21 @@ struct SettingsMasterRow: View {
     }
 }
 
-/// A list's row on its tab: what it is, how much is in it, its switch
-/// where it has one, and Open….
+/// The row that opens a list or an editor in a sheet, the same wherever it
+/// stands: what it is, how much is in it, its switch where it has one, and
+/// Open….
 struct SettingsSheetRow: View {
     let page: SettingsPage
-    let browser: Browser
+    /// The row's own name where it isn't the page's.
+    var title: String?
+    /// How much it holds or how it is set, as data. Never what it is for.
+    let data: String?
     @ObservedObject var model: SettingsModel
     @ObservedObject var prefs: Preferences
     @Environment(\.settingsSpot) private var spot
 
     var body: some View {
+        let title = title.map { SettingsWords.text($0) } ?? page.title
         HStack(alignment: .center, spacing: 10) {
             if let picture = SettingsPicture(list: page) {
                 SettingsPictureView(picture: picture)
@@ -88,9 +94,9 @@ struct SettingsSheetRow: View {
                 SettingsCategoryIconView(page: page, side: 28).frame(width: 28, height: 28)
             }
             VStack(alignment: .leading, spacing: 2) {
-                SettingsText(page.title, size: 13)
-                if let summary = SettingsSheetRow.summary(page, browser: browser) {
-                    Text(summary)
+                SettingsText(title, size: 13)
+                if let data {
+                    Text(data)
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
@@ -103,14 +109,12 @@ struct SettingsSheetRow: View {
                     .controlSize(.small)
                     .keyTip(SettingsWords.text(about.title))
             }
-            Button(SettingsWords.text("Open…")) { model.openSheet(page) }
-                .settingsButton()
-                .accessibilityLabel(SettingsWords.format("Open %@", [page.title]))
+            SettingsOpenButton(page: page, model: model)
         }
-        .settingsAnchor(page.sectionAnchor)
+        .settingsAnchor(page.openAnchor)
         // A search's row inside the list lights the list's row until
         // Return opens it.
-        .environment(\.settingsSpot, model.spot?.page == page ? page.sectionAnchor : spot)
+        .environment(\.settingsSpot, model.spot?.page == page ? page.openAnchor : spot)
     }
 
     /// How much the list holds, as data: "3 spaces". Nil where there is
@@ -121,13 +125,45 @@ struct SettingsSheetRow: View {
         }
         switch page {
         case .spaces: return browser.prefs.usesSpaces ? count(browser.spaces.count, "%@ space", "%@ spaces") : nil
+        case .profiles: return count(browser.profiles.count, "%@ profile", "%@ profiles")
+        case .liveFolders: return browser.prefs.usesLiveFolders ? count(LiveFolderSummary.all(in: browser).count, "%@ folder", "%@ folders") : nil
         case .boosts: return count(Boosts.shared.records.count + Userscripts.shared.records.count, "%@ boost", "%@ boosts")
+        case .snippets: return count(MailSnippets.shared.all.count, "%@ snippet", "%@ snippets")
+        case .fieldShows: return offWords(fieldOff(browser.prefs))
         case .searchSites: return count(Scopes.all.count, "%@ site", "%@ sites")
+        case .reading: return ReaderStyle.shared.prefs.spec.name
         case .notificationSites: return count(SiteNotices.sites().count, "%@ site", "%@ sites")
+        case .engine: return count(EngineRulesModel.shared.own.count, "%@ site", "%@ sites")
         case .extensions: return count(Extensions.shared.installed.count, "%@ installed", "%@ installed")
-        case .mailAccounts: return count(MailCenter.shared.accounts.count, "%@ account", "%@ accounts")
+        case .backups: return SettingsWords.format("Kept for %@ days", [String(BackupDays.saved.rawValue)])
+        case .agentMemory: return browser.prefs.agentsRemember ? count(MemoryShelf.shared.notes.count, "%@ note", "%@ notes") : SettingsWords.text("Off")
         default: return nil
         }
+    }
+
+    static func offWords(_ off: Int) -> String? { off == 0 ? nil : SettingsWords.format("%@ off", [String(off)]) }
+
+    /// How many of the Field's rows are switched off, of those its page has
+    /// a switch for now.
+    @MainActor static func fieldOff(_ prefs: Preferences) -> Int {
+        let under = FieldUnder.shared
+        var off = FieldSections.shared.off.count + under.off.count
+        off += [under.tabs, under.pages, under.commands, !under.firstRow, under.tabAsks].filter { !$0 }.count
+        if prefs.engine != .custom, !prefs.searchSuggest { off += 1 }
+        if !Hints.shared.suggesting { off += 1 }
+        return off + QuickActions.shared.actions.filter { !$0.enabled }.count
+    }
+}
+
+/// Open…, at the end of a row whose page opens in a sheet.
+struct SettingsOpenButton: View {
+    let page: SettingsPage
+    let model: SettingsModel
+
+    var body: some View {
+        Button(SettingsWords.text("Open…")) { model.openSheet(page) }
+            .settingsButton()
+            .accessibilityLabel(SettingsWords.format("Open %@", [page.title]))
     }
 }
 

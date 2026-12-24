@@ -74,11 +74,11 @@ struct SymbolTileTests {
         #expect(general.ink == .white)
         #expect(TileArt.fill(general.tint) == neutral)
 
-        let mail = SettingsCategoryIcon.tile(for: .mail)
-        let tint = try #require(SettingsPage.mail.tint)
-        #expect(mail.symbol == SettingsPage.mail.icon)
-        #expect(mail.tint == tint)
-        #expect(TileArt.fill(mail.tint) == tint.blended(withFraction: 0.22, of: .black))
+        let privacy = SettingsCategoryIcon.tile(for: .privacy)
+        let tint = try #require(SettingsPage.privacy.tint)
+        #expect(privacy.symbol == SettingsPage.privacy.icon)
+        #expect(privacy.tint == tint)
+        #expect(TileArt.fill(privacy.tint) == tint.blended(withFraction: 0.22, of: .black))
 
         #expect(SettingsCategoryIcon.tile(for: .snippets).ink == NSColor(white: 0.08, alpha: 1))
         #expect(SettingsCategoryIcon.tile(for: .about).tint == nil)

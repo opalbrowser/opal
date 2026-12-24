@@ -112,7 +112,7 @@ enum AgentRow {
     }
 
     static func shown(in browser: Browser) -> Shown? {
-        guard on, !browser.inMail else { return nil }
+        guard on else { return nil }
         if let active = browser.active, holds(active) { return .front(active) }
         let held = browser.tabs.filter(holds)
         let asking = held.filter { $0.handoff != nil }

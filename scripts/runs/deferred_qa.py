@@ -35,7 +35,7 @@ FAIL = 75
 MANUAL = 76
 SCHEMA = 1
 ID = re.compile(r'[a-z0-9][a-z0-9-]{0,95}')
-SUITE = re.compile(r'(?:OpalTests\.|MailCoreTests\.)?[A-Za-z][A-Za-z0-9_]*Tests')
+SUITE = re.compile(r'(?:OpalTests\.)?[A-Za-z][A-Za-z0-9_]*Tests')
 GLOBAL = ['Package.swift', 'Package.resolved', 'build.sh', 'Sources/OpalDesign']
 CHANNELS = ('nightly', 'stable')
 # Every release clicks a page, a tab and the sidebar with real events: 0.43.0
@@ -252,7 +252,7 @@ def suite_problem(root, commit, suite):
     if not declared:
         return 'no checked-in suite declares the type ' + suite
     if len({Path(n).parts[1] for n in declared}) != 1:
-        return 'qualify the suite with OpalTests. or MailCoreTests.: ' + suite
+        return 'qualify the suite with its target, as in OpalTests.: ' + suite
     parent = nested_in(root, commit, name, target)
     if parent:
         return '%s is nested in %s: test discovery finds only the outer type, name %s' % (suite, parent, parent)
@@ -390,7 +390,7 @@ class CommitView:
         if not declared:
             return 'no checked-in suite declares the type ' + suite
         if len({Path(n).parts[1] for n in declared}) != 1:
-            return 'qualify the suite with OpalTests. or MailCoreTests.: ' + suite
+            return 'qualify the suite with its target, as in OpalTests.: ' + suite
         parent = self.nested_in(name, target)
         if parent:
             return '%s is nested in %s: test discovery finds only the outer type, name %s' % (suite, parent, parent)
@@ -444,7 +444,7 @@ def cards_at(root, commit):
                 continue
             targets = {Path(n).parts[1] for n in declared}
             if len(targets) != 1:
-                raise ValueError('qualify the suite with OpalTests. or MailCoreTests.: ' + suite)
+                raise ValueError('qualify the suite with its target, as in OpalTests.: ' + suite)
             normalized.append(targets.pop() + '.' + name)
             test_paths += declared + view.declaring_files('extension', name, Path(declared[0]).parts[1])
         card = dict(card, suites=normalized, card_hash=raw_hash, scope_hash=view.scope(
@@ -703,12 +703,6 @@ def plan(root, commit, store, channel=None):
     suites = sorted({s for c in cards for s in c.get('suites', [])})
     # The fast gate's Mac holds no card's probe; a probe's reasons don't bind it.
     avoid = {'main'} | ({h for c in cards for h in c.get('avoid_hosts', [])} if gate == 'full' else set())
-    # The gate's MailCore and N-Z rules kept m4 out (no Russian dictionary,
-    # swipe suites wobbling on its virtual screens, 2026-10-12). m4 has the
-    # Russian dictionary now, and with a card that must avoid adhd (blackout
-    # covers hover probes) those rules left no signing Mac for the batch.
-    if any(s.startswith('MailCoreTests.') or 'MailMemory' in s for s in suites):
-        avoid.add('renderer-2')
     return dict(schema=SCHEMA, commit=commit, cards=cards, receipts=rows, manual_blocks=blocks, gate=gate,
                 retired=retired, total=len(every),
                 needs=sorted({n for c in cards for n in c.get('needs', [])}) if gate == 'full' else [],
@@ -835,7 +829,7 @@ def generic_complete(text):
 
 
 def unit_batch(root, suites, out, env, commit):
-    """One compiled test product, with native Opal and plain MailCore runners."""
+    """One compiled test product, run by the native Opal runner."""
     if not suites:
         return {'passed': True, 'suites': []}
     rc, text = logged(['swift', 'build', '--build-tests'], out / 'compile.log', root, env)
@@ -851,8 +845,7 @@ def unit_batch(root, suites, out, env, commit):
     suites = [s for s in suites if s not in absent] or suites
     if rc or missing:
         return dict(passed=False, phase='test-discovery', suites=suites, missing=missing, rc=rc)
-    fast = [s for s in suites if not s.startswith('MailCoreTests.')]
-    core = [s for s in suites if s.startswith('MailCoreTests.')]
+    fast = suites
     result = dict(passed=True, suites=suites, phases=[])
     if fast:
         rc, text = neutral_modifiers(root, out / 'modifiers.log', env)
@@ -870,20 +863,9 @@ def unit_batch(root, suites, out, env, commit):
         ok = rc == 0 and completed.get('complete') is True and completed.get('selectedSwiftMethods', 0) > 0
         result['phases'].append(dict(kind='native', passed=ok, rc=rc, detail=text[-12000:] if not ok else ''))
         result['passed'] &= ok
-    if core:
-        rc, text = logged(['swift', 'test', '--skip-build', '--filter', suite_pattern(core)],
-                           out / 'core.log', root, env)
-        spec = importlib.util.spec_from_file_location('qa_gate_parser', root / 'scripts/runs/release_gate.py')
-        gate = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(gate)
-        problems = gate.test_problems(text, rc)
-        ok = rc == 0 and not problems
-        result['phases'].append(dict(kind='core', passed=ok, rc=rc, problems=problems,
-                                     detail=text[-12000:] if not ok else ''))
-        result['passed'] &= ok
     result['missing'] = absent
     if not result['passed']:
-        result['failed_suites'] = failed_suites(root, commit, suites, [out / 'native.log', out / 'core.log'])
+        result['failed_suites'] = failed_suites(root, commit, suites, [out / 'native.log'])
     return result
 
 

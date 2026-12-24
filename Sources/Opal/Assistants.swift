@@ -27,7 +27,8 @@ struct AssistantGrant: Codable, Identifiable, Equatable {
     var allSpaces: Bool? = nil
     /// Ask or Auto; Bypass only when the user picked it for this one.
     var mode: AgentAsking = .auto
-    /// Mail tools (search, read, draft, send after a yes).
+    /// Once the mail tools' switch. Nothing reads it: kept so grants saved
+    /// and synced with it still load and are written back as they were.
     var mail = false
     /// Sign-in codes from Messages.
     var messages = false
@@ -66,7 +67,7 @@ struct AssistantGrant: Codable, Identifiable, Equatable {
 struct AssistantRequest: Codable, Equatable {
     var id: String = UUID().uuidString.lowercased()
     let assistant: String
-    /// mail, messages, cards or site.
+    /// messages, cards or site.
     let what: String
     var site: String?
     var reason: String
@@ -151,7 +152,6 @@ final class Assistants: ObservableObject {
         guard yes else { return }
         update(request.assistant) { grant in
             switch request.what {
-            case "mail": grant.mail = true
             case "messages": grant.messages = true
             case "cards": grant.cards = true
             case "site":
@@ -278,7 +278,6 @@ enum AssistantBoundary {
         "agent-run", "agent-wait", "agent-stop", "agent-steer", "agent-queue", "app-status",
         "agent-assistant", "agent-approval", "agent-approval-wait", "agent-access-request",
     ]
-    static let mailVerbs: Set<String> = ["agent-mail-search", "agent-mail-read", "agent-mail-draft", "agent-mail-send", "agent-mail-code"]
     static let messagesVerbs: Set<String> = ["agent-sms"]
     static let cardsVerbs: Set<String> = ["agent-autofill"]
     /// Words that open or go to an address.
@@ -337,9 +336,7 @@ enum AssistantBoundary {
             return .pass(request)
         }
         if !allowed.contains(verb) {
-            if mailVerbs.contains(verb) {
-                if !grant.mail { return .refuse("status: refused_tool\nThe user hasn't let \(grant.name) use their mail. They can switch it on in Opal › Settings › AI › Assistants › \(grant.name).") }
-            } else if messagesVerbs.contains(verb) {
+            if messagesVerbs.contains(verb) {
                 if !grant.messages { return .refuse("status: refused_tool\nThe user hasn't let \(grant.name) read codes from Messages.") }
             } else if cardsVerbs.contains(verb) {
                 if !grant.cards { return .refuse("status: refused_tool\nThe user hasn't let \(grant.name) fill their saved cards and addresses.") }

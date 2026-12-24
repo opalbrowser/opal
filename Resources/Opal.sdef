@@ -149,11 +149,6 @@
       </parameter>
     </command>
 
-    <command name="show mail" code="OplSMail" description="Show a thread in Mail, by the 'account|thread id' opal mcp's mail tools give.">
-      <cocoa class="OpalShowMailCommand"/>
-      <direct-parameter description="The thread: 'serena@example.com|1a16d91e433c8fe4'." type="text"/>
-    </command>
-
     <class name="tab" code="tAbB" description="A tab." plural="tabs">
       <cocoa class="OpalScriptTab"/>
       <property name="id" code="ID  " description="The tab's unique identifier." type="text" access="r">

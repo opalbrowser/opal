@@ -342,7 +342,7 @@ final class BrowserWindows: ObservableObject {
 
     /// Every space a window can have a row of, with its name for the Archive.
     static func spaces(of browser: Browser) -> [(id: UUID, name: String)] {
-        browser.spaces.map { (id: $0.id, name: $0.name) } + [(id: Space.mailID, name: Space.mail.name)]
+        browser.spaces.map { (id: $0.id, name: $0.name) }
     }
 
     /// Windows that are not coming back, by their files: every one of

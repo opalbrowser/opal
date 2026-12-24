@@ -12,8 +12,8 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-TEST_DIRS = (('Tests', 'OpalTests'), ('Tests', 'MailCoreTests'))
-SOURCES = (('Sources', 'Opal'), ('Sources', 'OpalDesign'), ('Sources', 'MailCore'),
+TEST_DIRS = (('Tests', 'OpalTests'),)
+SOURCES = (('Sources', 'Opal'), ('Sources', 'OpalDesign'),
            ('Sources', 'OpalStore'), ('Sources', 'OpalUpdate'))
 
 

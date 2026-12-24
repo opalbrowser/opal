@@ -193,7 +193,7 @@ struct FieldPageRowsTests {
             #expect(!SyncShapes.settingKeys.contains("field.page." + group))
         }
         for id in ["page-kept"] {
-            #expect(SettingsItem.all.contains { $0.id == id && $0.page == .search })
+            #expect(SettingsItem.all.contains { $0.id == id && $0.page == .fieldShows })
         }
     }
 

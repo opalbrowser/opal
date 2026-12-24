@@ -2,7 +2,6 @@ import AppKit
 import Foundation
 import Testing
 @testable import Opal
-@testable import MailCore
 
 @Suite(.serialized, .spacesListAlone)
 struct NativeControlTests {
@@ -115,8 +114,6 @@ struct NativeControlTests {
         #expect(MailOAuthCallback.read("GET /oauth?state=ours&code=a&error=x&error=y HTTP/1.1", state: "ours") == nil)
         #expect(MailOAuthCallback.read("POST /oauth?state=ours&code=fake HTTP/1.1", state: "ours") == nil)
         #expect(MailOAuthCallback.read("GET /oauth?state=ours&error=access_denied HTTP/1.1", state: "ours")?.error == "access_denied")
-        #expect(!MailClient.accepts(MailClient.calendarScope))
-        #expect(MailClient.accepts(MailClient.scope))
     }
 
     @MainActor private func call(_ control: NativeControl, _ verb: String, _ browser: Browser, _ session: Agents.Session,

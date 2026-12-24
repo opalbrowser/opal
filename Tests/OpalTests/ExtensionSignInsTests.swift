@@ -81,7 +81,7 @@ struct ExtensionSignInsTests {
         defer { Spaces.sharing = before }
         Spaces.sharing = [sharing]
         #expect(Extensions.signIn(of: Space.firstID) == nil)
-        #expect(Extensions.signIn(of: Space.mailID) == nil)
+        #expect(Extensions.signIn(of: Space.retiredMailID) == nil)
         #expect(Extensions.signIn(of: Space.pinsID) == nil)
         #expect(Extensions.signIn(of: sharing) == nil)
         #expect(Extensions.signIn(of: own) == own)

@@ -69,7 +69,7 @@ struct GeminiArrival: View {
         Button { choices.chosen = choice.id } label: {
             HStack(spacing: 12) {
                 if let email = choice.email {
-                    MailFace(email: email, photo: choice.photo, side: 28)
+                    AccountFace(email: email, photo: choice.photo, side: 28)
                         .overlay(alignment: .bottomTrailing) {
                             if choice.source == .mac {
                                 Symbol("laptopcomputer", size: 9).background(Circle().fill(Color(nsColor: .windowBackgroundColor)))
@@ -117,7 +117,7 @@ struct GeminiAccountMark: View {
             .notched(email != nil || another, side: corner, radius: corner / 2, offset: corner * 0.28, gap: side > 30 ? 2.5 : 1.5)
             .overlay(alignment: .bottomTrailing) {
                 if let email {
-                    MailFace(email: email, photo: photo, side: corner)
+                    AccountFace(email: email, photo: photo, side: corner)
                         .offset(x: corner * 0.28, y: corner * 0.28)
                 } else if another {
                     Text("G").font(.system(size: corner * 0.55, weight: .bold))

@@ -4,8 +4,8 @@ import Testing
 
 // What `opal mcp` says on the wire, held still: tools/list for every kind of
 // server the browser starts (a client's own, a task's, a subagent's, a
-// context_explorer's, an iPhone task's), with the user's caps off, all on,
-// and mail alone, and the refusal each of them gives for every tool. Kept in
+// context_explorer's, an iPhone task's), with the user's caps off and all
+// on, and the refusal each of them gives for every tool. Kept in
 // Tests/Snapshots/mcp-tools.json; a change to a tool's words or to who gets
 // it shows up as a change there. OPAL_RECORD_MCP=1 prints the new one.
 @Suite struct McpSnapshotTests {
@@ -21,10 +21,9 @@ import Testing
     static let caps: [(String, (inout Mcp.Audience) -> Void)] = [
         ("none", { _ in }),
         ("all", { a in
-            a.knowing = true; a.keepsFolder = true; a.mailbox = true; a.mailAgents = true; a.recall = true
+            a.knowing = true; a.keepsFolder = true
             a.mailCodes = true; a.messages = true; a.boost = true
         }),
-        ("mailbox", { a in a.mailbox = true; a.mailAgents = true }),
     ]
 
     static func json(_ value: Any) -> String {
@@ -74,13 +73,13 @@ import Testing
     }
 
     /// An argument a tool doesn't take is refused with the ones it does,
-    /// for every tool: mail_file's `file` for its `name`.
+    /// for every tool: files_search's `words` for its `query`.
     @Test func anUnknownArgumentSaysWhatTheToolTakes() throws {
-        let file = try #require(Mcp.byName["mail_file"])
-        #expect(file.strangers(["thread": "t1", "file": "a.pdf"]) == "mail_file has no argument `file`; it takes thread (required), index, name.")
-        #expect(file.strangers(["thread": "t1", "name": "a.pdf", "index": 2]) == nil)
+        let search = try #require(Mcp.byName["files_search"])
+        #expect(search.strangers(["words": "lease", "limit": 5]) == "files_search has no argument `words`; it takes from, limit, query.")
+        #expect(search.strangers(["query": "lease", "from": "sent", "limit": 5]) == nil)
         // `tab` goes to any tool; a client's own underscored keys are let be.
-        #expect(file.strangers(["thread": "t1", "tab": "x", "_meta": [:] as [String: Any]]) == nil)
+        #expect(search.strangers(["query": "lease", "tab": "x", "_meta": [:] as [String: Any]]) == nil)
         let read = try #require(Mcp.byName["files_read"])
         #expect(read.strangers(["path": "/tmp/a", "words": true]) == "files_read has no arguments `path`, `words`; it takes id (required).")
         if let none = Mcp.registry.first(where: { $0.properties.isEmpty }) {
@@ -93,24 +92,17 @@ import Testing
         }
     }
 
-    /// `opal mail file` and `opal files read` are those tools' calls, and a
-    /// task is still a task.
+    /// `opal files search` and `opal files read` are those tools' calls, and
+    /// a task is still a task.
     @Test func theTerminalVerbsAreTheToolsCalls() throws {
-        #expect(CliFiles.mailWords(["file", "me@example.com|19a2f0c4e1b2d3a4", "2"]))
-        #expect(CliFiles.mailWords(["read", "19a2f0c4e1b2d3a4"]))
-        #expect(!CliFiles.mailWords(["read", "my", "latest", "email"]))
-        #expect(CliFiles.filesWords(["search", "lease"]) && CliFiles.filesWords(["read", "mail.me@x.test|m1|1"]))
+        #expect(CliFiles.filesWords(["search", "lease"]) && CliFiles.filesWords(["read", "/tmp/a.mov"]))
         #expect(!CliFiles.filesWords(["from", "last", "week"]))
-        let file = try #require(CliFiles.call("mail", ["file", "t1", "2", "--path"]))
-        #expect(file.tool == "mail_file" && file.input["index"] as? Double == 2 && file.path)
-        let named = try #require(CliFiles.call("mail", ["file", "t1", "Signed", "lease.pdf"]))
-        #expect(named.input["name"] as? String == "Signed lease.pdf" && !named.path)
-        let search = try #require(CliFiles.call("files", ["search", "signed", "lease", "--from", "mail", "--limit", "5"]))
+        let search = try #require(CliFiles.call("files", ["search", "signed", "lease", "--from", "downloaded", "--limit", "5"]))
         #expect(search.tool == "files_search" && search.input["query"] as? String == "signed lease"
-                && search.input["from"] as? String == "mail" && search.input["limit"] as? Double == 5)
+                && search.input["from"] as? String == "downloaded" && search.input["limit"] as? Double == 5)
         let read = try #require(CliFiles.call("files", ["read", "/tmp/a.mov", "--path"]))
         #expect(read.tool == "files_read" && read.input["id"] as? String == "/tmp/a.mov" && read.path)
-        for call in [file, named, search, read] {
+        for call in [search, read] {
             #expect(Mcp.byName[call.tool]?.strangers(call.input) == nil, "\(call.tool)")
         }
         #expect(CliFiles.path(in: "File a.mov.\npath: /x/a.mov\n(No words)") == "/x/a.mov")

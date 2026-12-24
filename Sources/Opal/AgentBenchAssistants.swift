@@ -31,13 +31,6 @@ extension Bench {
     /// any: what `needs_user` says.
     func handleAgentApproval(_ c: AgentCall) {
         guard let session = c.request["callerSession"] as? String ?? c.session else { c.answer(["error": "no session"]); return }
-        if let mail = c.request["mailAsk"] as? String {
-            guard let record = AssistantApprovals.shared.records.values.first(where: {
-                $0.place == .mail(mail) && $0.session == session && $0.state == .open
-            }) else { c.answer(["none": true]); return }
-            c.answer(Bench.approval(record))
-            return
-        }
         let tab = find(c.request, in: c.browser)
         // A task this assistant started asks under its own session.
         let task = c.request["task"] as? String
@@ -75,7 +68,7 @@ extension Bench {
     func handleAgentAccessRequest(_ c: AgentCall) {
         guard let grant = c.agents.assistant(of: c.request["callerSession"] as? String ?? c.session) else { c.answer(["error": "not an assistant's session"]); return }
         let what = c.request["what"] as? String ?? ""
-        guard ["mail", "messages", "cards", "site"].contains(what) else { c.answer(["error": "what is mail, messages, cards or site"]); return }
+        guard ["messages", "cards", "site"].contains(what) else { c.answer(["error": "what is messages, cards or site"]); return }
         let reason = String((c.request["reason"] as? String ?? "").prefix(300))
         let site = (c.request["site"] as? String).map { AgentRules.site(Address.url(from: $0)) }
         Assistants.shared.ask(AssistantRequest(assistant: grant.id, what: what, site: site, reason: reason, at: Date()))
@@ -111,7 +104,6 @@ extension Bench {
                         made.space = (request["space"] as? String).flatMap { name in c.browser.spaces.first { $0.name.lowercased() == name.lowercased() }?.id }
                             ?? c.browser.spaces.first?.id
                         made.allSpaces = request["allSpaces"] as? Bool
-                        made.mail = request["mail"] as? Bool ?? false
                         made.messages = request["messages"] as? Bool ?? false
                         made.cards = request["cards"] as? Bool ?? false
                         if request["guarded"] as? Bool == true { made.never = Assistants.guarded }
@@ -133,7 +125,6 @@ extension Bench {
                     grant.space = space.id
                 }
                 if let v = request["paused"] as? Bool { grant.paused = v }
-                if let v = request["mail"] as? Bool { grant.mail = v }
                 if let v = request["messages"] as? Bool { grant.messages = v }
                 if let v = request["cards"] as? Bool { grant.cards = v }
                 if let v = request["never"] as? [String] { grant.never = v }
@@ -149,7 +140,7 @@ extension Bench {
                   let found = assistants.requests.first(where: { $0.assistant == id && $0.what == what && $0.site == site })
             else { c.answer(["error": "no access request"]); return }
             assistants.answer(found, yes: request["yes"] as? Bool ?? true)
-            c.answer(["ok": true, "grantMail": assistants.grant(id)?.mail ?? false])
+            c.answer(["ok": true])
         case "grant":
             // An assistant as if linked, with no server: for pictures of
             // the page with one connected, and its own page.
@@ -157,7 +148,6 @@ extension Bench {
                                       client: request["client"] as? String ?? "dots", made: Date().addingTimeInterval(-3 * 86_400))
             made.space = c.browser.spaces.first?.id
             made.allSpaces = request["allSpaces"] as? Bool
-            made.mail = request["mail"] as? Bool ?? false
             made.never = Assistants.guarded + ((request["never"] as? [String]) ?? [])
             made.allowedSites = request["allowed"] as? [String]
             if let mode = (request["mode"] as? String).flatMap(AgentAsking.init) { made.mode = mode }

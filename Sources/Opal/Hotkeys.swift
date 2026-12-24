@@ -246,7 +246,6 @@ final class Hotkeys: ObservableObject {
         (.library, ["Show Library", "Hide Library"]),
         (.closeBefore, ["Close Tabs to the Left", "Close Tabs Above"]),
         (.closeAfter, ["Close Tabs to the Right", "Close Tabs Below"]),
-        (.mail, ["Mail", "Back to Your Tabs"]),
         (.pin, ["Pin Tab", "Unpin Tab"]),
         (.history, ["Search History", "Show History"]),
         (.downloads, ["Search Downloads", "Show Downloads"]),
@@ -266,7 +265,6 @@ final class Hotkeys: ObservableObject {
         var titles: [Shortcut.Action: String] = [
             .column: browser.columnTitle,
             .library: browser.libraryOpen ? "Hide Library" : "Show Library",
-            .mail: browser.inMail ? "Back to Your Tabs" : "Mail",
             .split: browser.pair(of: browser.activeID) != nil ? "Separate Split View" : "Split View",
             .closeBefore: Shortcut.titles(sidebar: browser.prefs.sidebar)[.closeBefore]!,
             .closeAfter: Shortcut.titles(sidebar: browser.prefs.sidebar)[.closeAfter]!,
@@ -896,7 +894,7 @@ private struct KeyTipped: ViewModifier {
     @State private var anchor = KeyTipAnchor()
     /// The AppKit view the tip is placed by, made at the first hover, not
     /// with the view: one for every tipped button was most of what a screen
-    /// of mail cost to bring up (a letter's ••• and its people's chevron).
+    /// of them cost to bring up.
     @State private var placed = false
     @ObservedObject private var hotkeys = Hotkeys.shared
 

@@ -48,8 +48,7 @@ struct LibrarySpaceCard: Identifiable {
 
 extension Browser {
     /// The spaces the section shows, in their order: yours, or with spaces
-    /// off the one there is, as the column's foot shows it. Never Mail's,
-    /// which is no space of tabs.
+    /// off the one there is, as the column's foot shows it.
     var librarySpaces: [Space] {
         guard windowPurpose == .normal else { return [] }
         if prefs.usesSpaces { return spaces }
@@ -87,7 +86,7 @@ extension Browser {
 
     /// The rows of a space not opened since launch, from its file, as the
     /// row would be made from it (loadRow): every window's kept tabs and
-    /// pins joined in a window other than the first, Mail only as a pin.
+    /// pins joined in a window other than the first.
     /// Reads the disk: asked once as the section comes up, never as it draws.
     func librarySavedItems(of id: UUID) -> [LibrarySpaceItem] {
         guard windowPurpose == .normal else { return [] }
@@ -95,7 +94,7 @@ extension Browser {
         if let list = sharedKept(for: id) { saved = KeptEverywhere.joined(saved, list: list).shape }
         return saved.tabs.compactMap { entry in
             guard let item = LibrarySpacesModel.item(entry) else { return nil }
-            if MailPage.isMail(item.url), !prefs.usesMail || !item.pinned { return nil }
+            if Session.retiredMail(item.url) { return nil }
             return item
         }
     }

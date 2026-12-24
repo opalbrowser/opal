@@ -7,7 +7,7 @@ import SwiftUI
 /// drawing's, are mapped to the plainest system symbol that says the same.
 enum TileArt {
     /// A feature's color, by its page or its key.
-    static let mark: [String: UInt32] = ["inviteFriends": 0xe8b33a, "bestFriend": 0xe8b33a, "ai": 0xa96be0, "mail": 0x2f8cf6, "spaces": 0x34b85a, "smallWindow": 0xe84c6c, "passwords": 0x808087, "autofill": 0x34b85a, "privacy": 0x3b82f0, "downloads": 0x2fa3b8, "extensions": 0x615fd8, "developers": 0xef9530, "experimental": 0xa26de0, "about": 0x8b6cf0,
+    static let mark: [String: UInt32] = ["inviteFriends": 0xe8b33a, "bestFriend": 0xe8b33a, "ai": 0xa96be0, "spaces": 0x34b85a, "smallWindow": 0xe84c6c, "passwords": 0x808087, "autofill": 0x34b85a, "privacy": 0x3b82f0, "downloads": 0x2fa3b8, "extensions": 0x615fd8, "developers": 0xef9530, "experimental": 0xa26de0, "about": 0x8b6cf0,
         "bringIn": 0x808087, "history": 0xf0943a, "watch": 0x2fa3b8, "folder": 0xf0943a, "doc": 0xe8b33a, "models": 0xe5534b, "commands": 0xa96be0, "agents": 0x2f8cf6, "assistants": 0x22a88f, "agentRoutines": 0xe84c6c, "agentMemory": 0xa2845e, "agentSkills": 0x36a7d3, "credits": 0xe84c6c,
         "reading": 0x34b85a, "snippets": 0xe8b33a, "liveFolders": 0xf0943a, "boosts": 0xaf52de]
 

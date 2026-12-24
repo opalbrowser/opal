@@ -35,15 +35,6 @@ struct AssistantConnectionTests {
         #expect(missing.matches(client: nil, nonce: nil))
     }
 
-    @Test func mailConsentNamesTheConnectedProviderAndKeepsExternalNames() {
-        #expect(MailConsent.company("Cursor") == "Cursor")
-        #expect(MailConsent.company("Gemini") == "Google")
-        #expect(MailConsent.company("Claude") == "Anthropic")
-        #expect(MailConsent.company("ChatGPT") == "OpenAI")
-        #expect(MailConsent.company("Grok Bot") == "Grok Bot")
-        #expect(MailConsent.company("My external assistant") == "My external assistant")
-        #expect(!MailConsent.terms("Cursor").contains("Anthropic"))
-    }
     @Test func manualInputInvalidatesAnAlreadyQueuedAutomaticReply() {
         let connect = AssistantConnect()
         let attempt = connect.begin(.grok)

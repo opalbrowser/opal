@@ -118,12 +118,12 @@ struct GeminiAccountsTests {
     }
 
     @Test func googleDiscoveryAlsoIncludesAccountsAlreadyConnectedToMail() async {
-        let previous = MailFound.fake
-        defer { MailFound.fake = previous }
-        let account = MailFound.Account(email: "mail@example.com", name: "Mail", photo: nil, space: UUID())
-        MailFound.fake = [account]
+        let previous = GoogleAccounts.fake
+        defer { GoogleAccounts.fake = previous }
+        let account = GoogleAccounts.Account(email: "mail@example.com", name: "Mail", photo: nil, space: UUID())
+        GoogleAccounts.fake = [account]
         let browser = Browser()
-        let found = await MailFound.shared.discover(browser)
+        let found = await GoogleAccounts.shared.discover(browser)
         #expect(found == [account])
     }
 
@@ -506,7 +506,6 @@ struct GeminiAccountsTests {
         #expect(choices.inSettings(.models))
         #expect(choices.inSettings(.agents))
         #expect(choices.inSettings(.ai))
-        #expect(!choices.inSettings(.mail))
         #expect(!choices.inSettings(.general))
         choices.showing = false
         #expect(!choices.inSettings(.models))

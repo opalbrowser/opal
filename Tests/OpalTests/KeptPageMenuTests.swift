@@ -36,7 +36,6 @@ struct KeptPageMenuTests {
         Keymap.shared.adoptStored()
         FieldUnder.shared.commands = true
         let id = UUID(), browser = Browser(windowID: id)
-        browser.lookForMailSignInLink = {}
         browser.dropSpare()
         browser.history = History([])
         var made: [Opal.Tab] = []

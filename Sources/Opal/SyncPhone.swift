@@ -69,10 +69,10 @@ enum SyncPhones {
     nonisolated static func isAndroid(_ model: String) -> Bool { model.hasPrefix("Android") }
 
     /// A tab's page as it would go to an iPhone, or nil for one that can't:
-    /// an agent's or Opal's own, Mail's, an address only this Mac
+    /// an agent's or Opal's own, an address only this Mac
     /// reaches (ContinuePage).
     static func page(_ tab: Tab, in browser: Browser) -> ContinuePage.Page? {
-        guard !tab.shy, !tab.isBlank, !browser.inMail, !Agents.shared.sealed(tab) else { return nil }
+        guard !tab.shy, !tab.isBlank, !Agents.shared.sealed(tab) else { return nil }
         return ContinuePage.page(url: tab.address, title: tab.title,
                                  space: browser.prefs.usesSpaces ? browser.spaceID.uuidString : nil)
     }

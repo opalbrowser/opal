@@ -48,7 +48,7 @@ struct ProfilesTests {
     }
 
     @Test func mailAndTheSharedPinsAreNobodysSpaces() {
-        let mail = space("Mail", id: Space.mailID)
+        let mail = space("Mail", id: Space.retiredMailID)
         let pins = space("Pins", id: Space.pinsID, own: true)
         let listed = Profiles.listed([mail, pins], saved: [])
         #expect(listed.map(\.id) == [Space.firstID])

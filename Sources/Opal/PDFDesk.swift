@@ -122,7 +122,6 @@ final class PDFDesk: ObservableObject {
     private var restoredChanges = false
     private var discardWorking = false
     private var workingActive = true
-    var mailOrigin: PDFMailOrigin? { didSet { scheduleWorkingSave() } }
     private var quitWatch: NSObjectProtocol?
     private(set) var viewport: PDFWorkingState.Viewport?
     private(set) var restored = false
@@ -216,7 +215,7 @@ final class PDFDesk: ObservableObject {
                 button: Int(box.annotation.buttonWidgetState.rawValue))
         }
         return PDFWorkingState(fields: fields, marks: marks, mode: mode.rawValue, current: current, draft: draft,
-            writing: writingIndex, note: note, lastPage: lastPage, changed: changed, viewport: viewport, mail: mailOrigin)
+            writing: writingIndex, note: note, lastPage: lastPage, changed: changed, viewport: viewport)
     }
 
     private func restoreWorking(_ state: PDFWorkingState) {
@@ -255,7 +254,6 @@ final class PDFDesk: ObservableObject {
         lastPage = min(max(0, state.lastPage), max(0, document.pageCount - 1))
         viewport = state.viewport
         restoredChanges = state.changed
-        mailOrigin = state.mail
     }
 
     // MARK: - modes
@@ -680,13 +678,6 @@ final class SignatureSheetModel: ObservableObject {
 
 // MARK: - the tab's PDF
 
-/// Where a PDF in a tab came from in Mail: the thread its reply goes to.
-struct PDFMailOrigin: Codable, Equatable {
-    var account: String
-    var thread: String
-    var message: String
-}
-
 /// A tab's PDF, as Fill & Sign sees it: whether the page in front is one,
 /// whether it has boxes to fill, the mode while it is on, and the file
 /// Done made while the tab shows it.
@@ -699,8 +690,6 @@ final class PDFPaper: ObservableObject {
     @Published private(set) var desk: PDFDesk?
     /// The file Done made, while the tab shows it.
     @Published private(set) var signed: URL?
-    /// Opened from a mail: Done's corner offers the reply.
-    @Published var mail: PDFMailOrigin? { didSet { desk?.mailOrigin = mail } }
     @Published private(set) var starting = false
     /// The last main document's answer said PDF.
     private var heardPDF = false
@@ -734,7 +723,7 @@ final class PDFPaper: ObservableObject {
         fillable = false
         near = false
         if desk != nil { desk = nil }
-        if let signed, url?.path != signed.path { self.signed = nil; mail = nil }
+        if let signed, url?.path != signed.path { self.signed = nil }
     }
 
     /// Loaded: WebKit says whether it is showing a PDF, and the PDF says
@@ -916,9 +905,7 @@ final class PDFPaper: ObservableObject {
                     let address = Wallet.preferredAddress()
                     let desk = PDFDesk(document: document, source: source, name: name, address: address,
                         shelf: shelf ?? (Store.testing && Store.settings.bool(forKey: "pdf.memory") ? PDFPaper.memory : SignatureKeychain.shared))
-                    desk.mailOrigin = self.mail
                     desk.keepWorking(in: copy, restoring: state)
-                    self.mail = desk.mailOrigin
                     let begin = { [weak self] (share: CGFloat?) in
                         guard let self, self.generation == expected, tab.address == source else {
                             desk.flushWorking(); then?(nil); return
@@ -1000,19 +987,6 @@ final class PDFPaper: ObservableObject {
         desk?.discardWorkingCopy()
         desk = nil
     }
-
-    /// Reply with Signed PDF: Mail's reply to the thread it came from, the
-    /// file on it. Sending is the person's.
-    func reply(_ browser: Browser) {
-        guard let mail, let signed else { return }
-        browser.showMail()
-        MailDesk.shared.openThread(account: mail.account, thread: mail.thread, reply: true)
-        MailDesk.shared.attach([signed])
-        self.mail = nil
-    }
-
-    /// The bench's own way to say a PDF came from a mail.
-    func cameFrom(_ origin: PDFMailOrigin?) { mail = origin }
 
     // MARK: keys
 

@@ -3,9 +3,10 @@ import SyncKit
 import Testing
 @testable import Opal
 
-/// A question for the whole chat, its mail, is asked of the chat: by the
-/// Mac's notification with its buttons, or in the chat's field, never on
-/// whatever tab is in front (docs/chat-asks.md).
+/// A question for the whole chat is asked of the chat: in the chat's field
+/// or the window's corner, never on whatever tab is in front
+/// (docs/chat-asks.md). No kind of question is placed there now
+/// (AgentPermit.place), so these ask one of the chat directly (Agents.askChat).
 @MainActor
 @Suite(.serialized)
 struct ChatAskPlaceTests {
@@ -16,12 +17,7 @@ struct ChatAskPlaceTests {
         let other: Tab
         let session: Agents.Session
 
-        /// Mail you hand to Claude as it was: on for these, put back after.
-        let consent: Any?
-
         init(cli: String = "claude") {
-            consent = Store.settings.object(forKey: MailConsent.agentsKey)
-            Store.settings.set(true, forKey: MailConsent.agentsKey)
             browser = Browser(windowID: UUID())
             x = Tab(bench: true)
             x.restore(url: URL(string: "https://x.com/home")!, title: "Home / X")
@@ -36,11 +32,11 @@ struct ChatAskPlaceTests {
             session.cli = cli
         }
 
-        func call(_ verb: String, _ request: [String: Any] = [:]) -> (handled: Bool, said: [String: Any]) {
+        /// A question asked of the whole chat, as a call that needs its yes asks it.
+        func ask(_ kind: AgentPermit.Kind = .use, detail: String = "") -> (handled: Bool, said: [String: Any]) {
             var said: [String: Any] = [:]
-            var full = request
-            full["session"] = session.id
-            let handled = Bench().mailAsks(AgentCall(bench: Bench(), verb: verb, request: full, browser: browser) { said = $0 })
+            let permit = AgentPermit(kind: kind, session: session.id, detail: detail)
+            let handled = Agents.shared.askChat(permit, root: session, browser: browser) { said = $0 }
             return (handled, said)
         }
 
@@ -55,7 +51,6 @@ struct ChatAskPlaceTests {
 
         func dispose() {
             session.permit = nil
-            Store.settings.set(consent, forKey: MailConsent.agentsKey)
             for tab in browser.everyTab { tab.permit = nil; tab.handoff = nil; tab.close() }
         }
     }
@@ -79,42 +74,43 @@ struct ChatAskPlaceTests {
 
     @Test func aSyncedChatAnswerSettlesOnceAndClearsTheMacNotice() throws {
         let w = World(); defer { w.dispose() }
-        _ = w.call("agent-mail-search", ["query": "private search words"])
+        _ = w.ask(detail: "private search words")
         let (record, request) = try synced(w)
         #expect(record.place == .chat(w.session.id))
         #expect(!record.lines.joined().contains("private search words"))
         AssistantApprovals.shared.answerFromSync(request, yes: true)
-        #expect(w.session.mailReading && w.session.permit == nil)
+        #expect(w.session.permit == nil)
         #expect(AssistantApprovals.shared.records[record.id]?.state == .approved)
         #expect(AgentNotices.shared.cleared.contains("agent.permit." + w.session.id))
-        w.session.mailReading = false
+        // The same question asked again: the answer already taken doesn't answer it.
+        _ = w.ask(detail: "private search words")
         AssistantApprovals.shared.answerFromSync(request, yes: true)
-        #expect(!w.session.mailReading)
+        #expect(w.session.permit != nil)
     }
 
     @Test func renamingTheChatDoesNotInvalidateItsPendingAnswer() throws {
         let w = World(); defer { w.dispose() }
-        _ = w.call("agent-mail-search")
+        _ = w.ask()
         let (_, request) = try synced(w)
         w.session.title = "Renamed travel plans"
         AssistantApprovals.shared.answerFromSync(request, yes: true)
-        #expect(w.session.permit == nil && w.session.mailReading)
+        #expect(w.session.permit == nil)
     }
 
     @Test func aStaleSyncedAnswerCannotAnswerAReplacement() throws {
         let w = World(); defer { w.dispose() }
-        _ = w.call("agent-mail-search")
+        _ = w.ask()
         let (record, request) = try synced(w)
-        w.session.permit = AgentPermit(kind: .mailChange(label: "Archive", act: "archive"), session: w.session.id, detail: "")
+        w.session.permit = AgentPermit(kind: .computer, session: w.session.id, detail: "")
         AssistantApprovals.shared.answerFromSync(request, yes: true)
-        #expect(!w.session.mailReading && w.session.permit != nil)
+        #expect(w.session.permit?.kind == .computer)
         AssistantApprovals.shared.left(session: w.session.id)
         #expect(AssistantApprovals.shared.records[record.id]?.state == .skipped)
     }
 
     @Test func openingAQuestionMarksItOnceAndKeepsItAnswerable() throws {
         let w = World(); defer { w.dispose() }
-        _ = w.call("agent-mail-search")
+        _ = w.ask()
         let (record, request) = try synced(w)
         AssistantApprovals.shared.seen(.chat(w.session.id), key: "another-question")
         #expect(AssistantApprovals.shared.records[record.id]?.seen == false)
@@ -127,100 +123,74 @@ struct ChatAskPlaceTests {
         #expect(AssistantApprovals.shared.records[record.id]?.state == .denied)
     }
 
-    @Test func openingAChatQuestionOnItsFallbackTabKeepsItsChatPlace() throws {
-        let w = World(cli: "external"); defer { w.dispose() }
-        _ = w.call("agent-mail-search")
-        let (record, _) = try synced(w)
-        w.x.permit = w.session.permit
-        AssistantApprovals.shared.seen(on: w.x)
-        #expect(AssistantApprovals.shared.records[record.id]?.seen == true)
-        #expect(AssistantApprovals.shared.records[record.id]?.state == .open)
-        #expect(w.session.permit != nil)
-    }
-
     @Test func everyQuestionHasItsPlace() {
         func place(_ kind: AgentPermit.Kind, amount: String = "") -> AgentPermit.Place {
             AgentPermit(kind: kind, session: "s", detail: "", amount: amount).place
         }
-        #expect(place(.mailRead) == .chat)
-        #expect(place(.mailChange(label: "Archive", act: "archive")) == .chat)
-        #expect(place(.mailSite(host: "a.io")) == .chat)
         #expect(place(.press(label: "Like", ref: "e1")) == .page)
         #expect(place(.press(label: "Pay", ref: "e1"), amount: "$12.00") == .send)
-        #expect(place(.sendMail(to: "Ann", mail: "k")) == .send)
         #expect(place(.sendMessage(to: "Ann")) == .send)
         #expect(place(.computer) == .mac)
         #expect(place(.use) == .page)
         // Only what can be taken back gets buttons in the notification.
-        for kind: AgentPermit.Kind in [.sendMail(to: "Ann", mail: "k"), .sendMessage(to: "Ann"), .computer, .press(label: "Pay", ref: "e")] {
+        for kind: AgentPermit.Kind in [.sendMessage(to: "Ann"), .computer, .press(label: "Pay", ref: "e")] {
             #expect(AgentNotices.permitCategory(kind) == nil)
         }
     }
 
-    @Test func aMailQuestionLeavesTheTabInFrontAlone() {
+    @Test func aChatQuestionLeavesTheTabInFrontAlone() {
         let w = World(); defer { w.dispose() }
-        let first = w.call("agent-mail-search", ["query": "boarding pass"])
+        let first = w.ask()
         #expect(first.handled && first.said["asking"] as? Bool == true)
         #expect(first.said["chat"] as? String == w.session.id)
         #expect(first.said["tab"] == nil)
         #expect(w.untouched(w.x))
-        #expect(w.session.permit?.kind == .mailRead)
+        #expect(w.session.permit?.kind == .use)
         #expect(w.session.state == .waiting)
-        let note = w.asked.last
-        #expect(note?.category == "agent.mail.read")
-        #expect(note?.id == "agent.permit.\(w.session.id)")
-        #expect(note?.body.hasPrefix("Search your mail?") == true)
-        #expect(note?.subtitle.hasSuffix("once for this chat") == true)
-        #expect(note?.info["permit"] == "mail.read")
     }
 
-    @Test func theNotificationsButtonAnswersOnceAndTheCallGoesOn() {
+    @Test func theNotificationsButtonAnswersOnce() {
         let w = World(); defer { w.dispose() }
-        _ = w.call("agent-mail-search", ["query": "boarding pass"])
-        let notes = w.asked.count
+        _ = w.ask()
         // A button for another question, or a later one, does nothing.
-        AgentNotices.answer(AgentNotices.permitYes, chat: w.session.id, key: "mail.change:archive")
-        #expect(w.session.permit != nil && !w.session.mailReading)
-        AgentNotices.answer(AgentNotices.permitYes, chat: w.session.id, key: "mail.read")
-        #expect(w.session.permit == nil && w.session.mailReading)
+        AgentNotices.answer(AgentNotices.permitYes, chat: w.session.id, key: "computer")
+        #expect(w.session.permit != nil)
+        AgentNotices.answer(AgentNotices.permitYes, chat: w.session.id, key: "use")
+        #expect(w.session.permit == nil)
         #expect(AgentNotices.shared.cleared.contains("agent.permit.\(w.session.id)"))
         #expect(w.session.state != .waiting)
-        // Another tab in front meanwhile: the call that comes again goes on, asked nothing.
         w.browser.activeID = w.other.id
-        #expect(!w.call("agent-mail-search", ["query": "boarding pass"]).handled)
-        #expect(w.asked.count == notes)
         #expect(w.untouched(w.x) && w.untouched(w.other))
     }
 
     @Test func notNowIsHeardOnce() {
         let w = World(); defer { w.dispose() }
-        _ = w.call("agent-mail-triage")
-        AgentNotices.answer(AgentNotices.permitNo, chat: w.session.id, key: "mail.read")
-        let refused = w.call("agent-mail-triage")
+        _ = w.ask()
+        AgentNotices.answer(AgentNotices.permitNo, chat: w.session.id, key: "use")
+        let refused = w.ask()
         #expect(refused.handled)
         #expect((refused.said["error"] as? String)?.contains("not now") == true)
-        #expect(!w.session.mailReading)
+        #expect(w.session.permit == nil)
         // Heard once: asked again later, it is a question again.
-        #expect(w.call("agent-mail-triage").said["asking"] as? Bool == true)
+        #expect(w.ask().said["asking"] as? Bool == true)
     }
 
     @Test func oneQuestionAChatAtATime() {
         let w = World(); defer { w.dispose() }
-        _ = w.call("agent-mail-search", ["query": "x"])
-        let next = w.call("agent-mail-act", ["act": "archive", "thread": "me@example.com|t1"])
+        _ = w.ask()
+        let next = w.ask(.computer)
         #expect(next.said["asking"] as? Bool == true)
-        // The first stays; the change waits for it.
-        #expect(w.session.permit?.kind == .mailRead)
+        // The first stays; the next waits for it.
+        #expect(w.session.permit?.kind == .use)
         Agents.shared.answer(chat: w.session.id, yes: true)
-        _ = w.call("agent-mail-act", ["act": "archive", "thread": "me@example.com|t1"])
-        #expect(w.session.permit?.kind == .mailChange(label: "Archive", act: "archive"))
-        #expect(w.asked.last?.category == "agent.mail.change")
+        _ = w.ask(.computer)
+        #expect(w.session.permit?.kind == .computer)
     }
 
     @Test func withoutNotificationsTheCornerHoldsIt() async {
         await denying {
             let w = World(); defer { w.dispose() }
-            _ = w.call("agent-mail-search", ["query": "x"])
+            _ = w.ask()
             await AgentNotices.shared.asking?.value
             // No column pulled out, nothing on x.com: the window's corner.
             #expect(w.browser.chatShown == nil)
@@ -238,30 +208,16 @@ struct ChatAskPlaceTests {
         }
     }
 
-    @Test func neverAskedMacOSIsAskedOnceAndTheNotificationComes() async {
-        let kept = AgentNotices.shared.testPermission
-        AgentNotices.shared.testPermission = .unasked
-        defer { AgentNotices.shared.testPermission = kept }
-        let w = World(); defer { w.dispose() }
-        let asks = AgentNotices.shared.permissionAsks
-        _ = w.call("agent-mail-search", ["query": "x"])
-        await AgentNotices.shared.asking?.value
-        #expect(AgentNotices.shared.permissionAsks == asks + 1)
-        #expect(w.asked.count == 1)
-        #expect(w.browser.chatShown == nil)
-        #expect(w.untouched(w.x))
-    }
-
     @Test func anotherAppsAgentWithoutNotificationsAsksInTheCorner() async {
         await denying {
             let w = World(cli: "external"); defer { w.dispose() }
-            _ = w.call("agent-mail-search", ["query": "x"])
+            _ = w.ask()
             await AgentNotices.shared.asking?.value
             // Never on the page in front: the corner, answered there.
             #expect(w.untouched(w.x))
             #expect(Agents.shared.cornered(in: w.browser) == .chat(w.session.id))
             Agents.shared.answer(chat: w.session.id, yes: true)
-            #expect(w.session.mailReading && w.session.permit == nil)
+            #expect(w.session.permit == nil)
         }
     }
 
@@ -281,7 +237,7 @@ struct ChatAskPlaceTests {
     @Test func theIPhoneHearsOnlyOnceYouAreAway() throws {
         let w = World(); defer { w.dispose(); AskPresence.shared.testAway = nil }
         AskPresence.shared.testAway = false
-        _ = w.call("agent-mail-search", ["query": "x"])
+        _ = w.ask()
         let permit = try #require(w.session.permit)
         AssistantApprovals.shared.opened(chat: w.session, permit, by: .init(id: "local.claude", name: "Claude", local: true))
         // At the Mac: held here.
@@ -341,7 +297,7 @@ struct ChatAskPlaceTests {
 
     @Test func aStoppedChatTakesItsQuestionAway() {
         let w = World(); defer { w.dispose() }
-        _ = w.call("agent-mail-search", ["query": "x"])
+        _ = w.ask()
         Agents.shared.leave(w.session)
         #expect(w.session.permit == nil)
         #expect(AgentNotices.shared.cleared.contains("agent.permit.\(w.session.id)"))

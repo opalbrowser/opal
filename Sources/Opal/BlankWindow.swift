@@ -61,7 +61,7 @@ extension Browser {
     /// there when not, into that space's row in a window of yours, the
     /// last of them in front there. The window goes when nothing is left.
     func moveOutOfBlank(_ picked: [Tab], to target: UUID, say: Bool = true) {
-        guard let space = spaces.first(where: { $0.id == target }), target != Space.mailID else { return }
+        guard let space = spaces.first(where: { $0.id == target }) else { return }
         settleNow()
         cancelTabEdit()
         var ids = Set(picked.map(\.id))

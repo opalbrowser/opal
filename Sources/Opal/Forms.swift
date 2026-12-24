@@ -53,18 +53,10 @@ final class FormRelay: NSObject, PageScriptReceiving {
                     password: body["password"] as? String ?? "",
                     action: body["action"] as? String ?? ""
                 )
-                // A new device's code or a blocked sign-in's mail comes next.
-                if let tab { MailLinks.awaited(tab) }
             case "name":
                 tab?.namedAccount(body["user"] as? String ?? "")
-                // A name sent alone may be a sign-in by mail: its link comes soon.
-                if let tab { MailLinks.awaited(tab) }
             case "codeAccepted":
                 if let tab, let text = body["text"] as? String, let host = tab.address?.host() {
-                    let codes = MailCodes.codes(in: MailCenter.shared.recent(minutes: MailCodes.fresh / 60), for: host)
-                    if let code = codes.first(where: { $0.code == text && MailCodeState.shared.available($0) }) {
-                        MailCodeState.shared.used(code, site: host)
-                    }
                     CodeClip.shared.consumed(text, site: host)
                 }
             case "codePasted":

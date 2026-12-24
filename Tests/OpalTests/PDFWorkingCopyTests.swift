@@ -121,8 +121,6 @@ struct PDFWorkingCopyTests {
         let fixture = try Fixture()
         defer { fixture.clean() }
         let desk = fixture.desk()
-        let origin = PDFMailOrigin(account: "fixture@example.test", thread: "fixture-thread", message: "fixture-message")
-        desk.mailOrigin = origin
         desk.focus(PDFSignTests.index(desk, "Name"))
         desk.draft = "Persisted name"
         desk.commitField()
@@ -140,7 +138,6 @@ struct PDFWorkingCopyTests {
 
         let restored = fixture.desk(restoring: true)
         #expect(restored.document !== desk.document)
-        #expect(restored.mailOrigin == origin)
         #expect(restored.restored && restored.changed && restored.steps.isEmpty)
         #expect(restored.boxes[PDFSignTests.index(restored, "Name")].value == "Persisted name")
         #expect(restored.boxes[PDFSignTests.index(restored, "Agree")].value == "on")

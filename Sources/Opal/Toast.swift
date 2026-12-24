@@ -31,17 +31,11 @@ final class Toaster: ObservableObject {
     /// the mark, as its row has it, there as soon as the tab has one. Set
     /// with the words.
     private(set) weak var page: Tab?
-    /// Something flew to where it stands and became it (mail's Send,
-    /// MailMorph): it comes up there, without coming out from under the edge.
-    @Published private(set) var landing = false
-    /// When what it says happens, for words that count down to it: mail's
-    /// "Sending in 5s" while ⌘Z can still take the send back. Set with the
-    /// words; `span` is the count it started from, for its width.
+    /// When what it says happens, for words that count down to it
+    /// ("Sending in 5s"). Set with the words; `span` is the count it
+    /// started from, for its width.
     @Published private(set) var until: Date?
     private(set) var span = 0
-    /// Taken off where it stands (mail's ⌘Z on a send): gone at once, what
-    /// flies from there is it now.
-    private(set) var lifted = false
 
     /// How long it stays up when it says something to act on.
     nonisolated static let stay: TimeInterval = 1.6
@@ -55,11 +49,9 @@ final class Toaster: ObservableObject {
     /// `stay`, for a notice that asks for something and is good for as long
     /// as the asking is: "Again to remove it" while the second press counts.
     func pop(_ words: String = "Link copied", mark: String? = nil, keys: [String] = [], stay asked: TimeInterval? = nil,
-             undo: (() -> Void)? = nil, act: String? = nil, feedback: NoticeFeedback? = nil, landing: Bool = false,
+             undo: (() -> Void)? = nil, act: String? = nil, feedback: NoticeFeedback? = nil,
              until: Date? = nil, page: Tab? = nil, undoValid: (() -> Bool)? = nil) {
         self.undoValid = undoValid
-        self.landing = landing
-        lifted = false
         // One apostrophe, the typeset one, whoever wrote the words.
         let words = words.replacingOccurrences(of: "'", with: "\u{2019}")
         let offered = (self.undo != nil) != (undo != nil) || self.act != act
@@ -126,12 +118,6 @@ final class Toaster: ObservableObject {
         undo = nil
         undoValid = nil
         shown = false
-    }
-
-    /// Put away where it stands, at once: something takes off from there.
-    func lift() {
-        lifted = true
-        dismiss()
     }
 
     /// The pointer over a notice with Undo holds it up; leaving gives it a
@@ -250,9 +236,8 @@ struct Notice: View {
     @ObservedObject var agents: Agents
     /// From the edge it comes out from under to where it rests.
     var top: CGFloat
-    /// The browser's own corner, which says an agent is waiting on you and
-    /// is where mail's Send lands; a small window's (LinkWindow) only says
-    /// its own copies.
+    /// The browser's own corner, which says an agent is waiting on you; a
+    /// small window's (LinkWindow) only says its own copies.
     var browsers = true
 
     @State private var say = Say.toast("Link copied", mark: nil)
@@ -266,8 +251,6 @@ struct Notice: View {
     /// some thirty more the window server kept compositing under every
     /// scroll of the page.
     @State private var lit = false
-    /// Come up where it stands, something having flown there (Toaster.landing).
-    @State private var landed = false
     /// The broom's sweep, in degrees, and each spark's size.
     @State private var sweep: Double = 0
     @State private var big: CGFloat = 1
@@ -396,10 +379,8 @@ struct Notice: View {
         }
         // Tucked up under the edge, whole, until it is wanted; with less
         // motion asked for, it is simply there.
-        .offset(y: up || still || landed ? 0 : -(top + Self.side + Self.air))
-        .opacity(up || !(still || landed) ? 1 : 0)
-        // Where it stands when up: mail's Send flies here (MailMorph).
-        .background { if browsers { MailPlace(kind: .notice) } }
+        .offset(y: up || still ? 0 : -(top + Self.side + Self.air))
+        .opacity(up || !still ? 1 : 0)
         .onHover { on in
             guard say.tail == .undo || say.act else { return }
             if toaster.shown, toaster.undo != nil { toaster.hold(on) } else { tidier.hold(on) }
@@ -545,7 +526,7 @@ struct Notice: View {
             // The words in place before anything moves.
             var quiet = Transaction()
             quiet.disablesAnimations = true
-            withTransaction(quiet) { say = new; over = false; lit = true; landed = toaster.landing }
+            withTransaction(quiet) { say = new; over = false; lit = true }
             withAnimation(still ? Motion.quick : Motion.arrive) { up = true }
         } else if new != say {
             withAnimation(still ? Motion.quick : Motion.arrive) { say = new }
@@ -589,11 +570,6 @@ struct Notice: View {
     }
 
     private func hide() {
-        var quiet = Transaction()
-        quiet.disablesAnimations = true
-        // Lifted: gone at once. Else back under the edge, however it came.
-        if toaster.lifted { return withTransaction(quiet) { landed = true; up = false; lit = false } }
-        withTransaction(quiet) { landed = false }
         withAnimation(still ? Motion.quick : Motion.depart) { up = false } completion: {
             if !up { lit = false }
         }

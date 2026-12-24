@@ -840,7 +840,7 @@ final class TabGlance: ObservableObject {
     }
 
     private func favorite(at spot: CGPoint) -> Tab? {
-        guard searching, let key = shownFolder, Self.isPin(key), let browser, !browser.inMail else { return nil }
+        guard searching, let key = shownFolder, Self.isPin(key), let browser else { return nil }
         let out = browser.prefs.sidebar ? browser.peek.out : browser.topPeek.out
         guard !browser.tabsAway || out else { return nil }
         return browser.gridPins.first { tab in
@@ -952,13 +952,8 @@ final class TabGlance: ObservableObject {
         case .sleep: browser.sleep([tab], byHand: true)
         case .reload: browser.reload(tab)
         case .connectCalendar:
-            // Where Google is connected, as the welcome's chapter does; with
-            // mail off, the Mac's own question, asked because Connect was pressed.
-            if SettingsPage.mail.available {
-                SettingsWindow.shared.show(.mail, for: browser)
-            } else {
-                Task { _ = await Meetings.shared.ask() }
-            }
+            // The Mac's own question, asked because Connect was pressed.
+            Task { _ = await Meetings.shared.ask() }
         }
     }
 
@@ -1243,7 +1238,7 @@ enum BookmarkGlance {
         let url: URL
 
         var text: String {
-            let name = space == Space.mailID ? Space.mail.name : browser.spaces.first { $0.id == space }?.name ?? browser.space.name
+            let name = browser.spaces.first { $0.id == space }?.name ?? browser.space.name
             return "Open in " + name + (count > 1 ? " · \(count) tabs" : "")
         }
 
@@ -1288,7 +1283,7 @@ enum BookmarkGlance {
             for tab in owner.everyTab where tab.shy == browser.privateBrowsing {
                 guard let address = tab.pending ?? tab.address, Diary.key(address) == key, seen.insert(tab.id).inserted else { continue }
                 let space = owner.tabs.contains { $0 === tab } ? owner.spaceID : owner.spaceHolding(tab.id) ?? owner.spaceID
-                guard space == owner.spaceID || owner.prefs.usesSpaces || space == Space.mailID && owner.prefs.usesMail else { continue }
+                guard space == owner.spaceID || owner.prefs.usesSpaces else { continue }
                 matches.append((owner, tab, space))
             }
         }

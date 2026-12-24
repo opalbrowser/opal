@@ -52,12 +52,8 @@ struct ChatComposer: View {
 
     private var trimmed: String { words.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var attached: [ChatAttachment] {
-        _ = mailShown
         return attach.current(chat: chat, browser: browser)
     }
-    /// What mail shows, for its chip to follow J and K: only the open
-    /// letter and the screen are watched, not all of mail.
-    @State private var mailShown = ""
     private var choosing: Bool { !(asking?.choices.isEmpty ?? true) }
     /// A card in the field's place (ChatAsk): the field gives it the keys
     /// while it stands, and takes them back once it has gone.
@@ -178,11 +174,6 @@ struct ChatComposer: View {
             // Another chat in the column: the edit was the one before's.
             if browser.chatEditing != nil, editing == nil { browser.chatEditing = nil }
         }
-        .onReceive(MailDesk.shared.$open.combineLatest(MailDesk.shared.$screen, MailDesk.shared.$who, MailDesk.shared.$rows)
-            .map { open, screen, who, rows in
-                "\(screen)|\(open?.id ?? "")|\(who?.address ?? "")|\(rows.count)|\(MailDesk.shared.split)|\(MailDesk.shared.query)"
-            }
-            .removeDuplicates()) { mailShown = $0 }
         .onDisappear {
             if let presses { NSEvent.removeMonitor(presses) }
             presses = nil
@@ -456,9 +447,7 @@ struct ChatComposer: View {
         if editing != nil { return "Edit your message\u{2026}" }
         if live { return "Tell it more while it works\u{2026}" }
         guard chat == nil else { return "Ask a follow-up\u{2026}" }
-        // In mail it reads the whole mailbox, not only what is on screen.
-        return browser.inMail && MailCenter.shared.connected && MailCenter.agentsAllowed
-            ? "Ask about any mail, or give a task\u{2026}" : "Ask anything, or give a task\u{2026}"
+        return "Ask anything, or give a task\u{2026}"
     }
 
     // MARK: its buttons
@@ -497,10 +486,6 @@ struct ChatComposer: View {
         case .quote(let text):
             ChatChip(words: ChatAttachment.short(text), tip: "Not about this", shrinks: shrinks, remove: away) {
                 Symbol("quote.bubble", size: 10).foregroundStyle(Palette.muted)
-            }
-        case .mail(let ref):
-            ChatChip(words: ref.chip, tip: ref.notAbout, shrinks: shrinks, remove: away) {
-                Symbol("envelope", size: 10).foregroundStyle(Palette.muted)
             }
         case .folder(let id):
             if let nest = browser.nests.first(where: { $0.id == id }) {
@@ -693,20 +678,17 @@ struct ChatComposer: View {
         let tabs = ChatAttachment.tabs(items, in: browser)
         let files = items.compactMap(\.file)
         let quotes = items.compactMap(\.quote)
-        let mail = items.compactMap(\.mail).map(MailChat.filled)
         let folders = items.compactMap(\.folder).compactMap { id in browser.nests.first { $0.id == id } }
         // Files and folders are said in the prompt; the chat shows only your words.
         let asked = text.isEmpty ? ChatAttachment.noWords : text
         let prompt = files.isEmpty && folders.isEmpty ? asked
             : asked + "\n\n" + ChatAttachment.said(tabs: [], files: files, folders: folders, in: browser)
-        let context = mail.map(TaskContext.mail) + tabs.map(TaskContext.tab) + quotes.map(TaskContext.selection)
+        let context = tabs.map(TaskContext.tab) + quotes.map(TaskContext.selection)
         guard let session = Agents.shared.task(prompt, context: context, on: nil, choice: browser.chatChoice, project: project) else { return nil }
         if !session.saying.isEmpty { session.saying[session.saying.count - 1] = text }
-        session.carrying.append(ChatAttachment.labels(tabs: tabs, files: files, quotes: quotes, mail: mail, folders: folders, in: browser))
+        session.carrying.append(ChatAttachment.labels(tabs: tabs, files: files, quotes: quotes, folders: folders, in: browser))
         session.attaching.append(items)
         for tab in tabs where tab.asleep { tab.wake() }
-        MailChat.took(mail, by: session)
-        if !mail.isEmpty { session.mail = true }
         // The page it began from goes into its folder with the tabs it opens.
         tabs.first?.began = session.id
         // A refused launch deliberately isn't admitted as an agent session.
@@ -1164,7 +1146,7 @@ private struct ChatChoice: View {
 /// A new chat's top: the site's own actions first, the ones ⌘J offers
 /// (Hints.actions), there at once; then things to ask about the page in
 /// front, written for that page by a small model, three rows in all, each
-/// picked with a click; in mail, mail's own (MailSuggestions).
+/// picked with a click.
 struct ChatSuggestions: View {
     let browser: Browser
     @ObservedObject private var peek: PeekFront
@@ -1178,11 +1160,7 @@ struct ChatSuggestions: View {
     }
 
     var body: some View {
-        if browser.inMail && peek.page == nil {
-            MailSuggestions(browser: browser, attach: browser.chatAttach)
-        } else {
-            page
-        }
+        page
     }
 
     @ViewBuilder private var page: some View {
@@ -1226,79 +1204,10 @@ struct ChatSuggestions: View {
     }
 }
 
-/// In mail: what mail shows, as the field's chip says it, asked about in a
-/// click (MailChat.ideas): mail's own actions first, with their keys, then
-/// what this Mac knows of it. The rows rise in as the column comes, as a
-/// page's ideas do, and change in place as J and K move, the chip with them.
-private struct MailSuggestions: View {
-    let browser: Browser
-    @ObservedObject var attach: ChatAttach
-    /// What mail shows, for the rows to follow it.
-    @State private var shown = ""
-    /// What Sense made of the email in front, read off the main thread.
-    @State private var sensed: MailSensed?
-    /// When the column came: only then do the rows rise in.
-    @State private var came = CACurrentMediaTime()
-
-    var body: some View {
-        let _ = shown
-        let ref = attach.current(chat: nil, browser: browser).lazy.compactMap(\.mail).first
-        let meetings = Meetings.shared.allowed ? Meetings.shared.list : []
-        let known = ref.flatMap { ref in sensed.flatMap { ref.thread?.hasSuffix("|" + $0.thread) == true ? $0 : nil } }
-        let rows = ref.map { MailChat.ideas($0, sensed: known, meetings: meetings) } ?? []
-        let rise = CACurrentMediaTime() - came < 0.5
-        VStack(alignment: .leading, spacing: 2) {
-            // Nothing of mail to ask about here (a new mail, an empty list,
-            // the chip taken off, agents kept out): nothing over the field.
-            if let ref, !rows.isEmpty {
-                ForEach(Array(rows.enumerated()), id: \.element.id) { index, action in
-                    ChatIdea(host: nil, words: action.say, keys: action.keys, order: index, rise: rise) {
-                        MailChat.start(action.words, say: action.say, refs: [ref], in: browser, open: true)
-                    }
-                }
-            }
-        }
-        .padding(.horizontal, ChatLook.fieldInset) // as a page's ideas: in line with the field under them
-        .padding(.bottom, 4)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-        .onReceive(MailDesk.shared.$open.combineLatest(MailDesk.shared.$screen, MailDesk.shared.$rows, MailDesk.shared.$person)
-            .combineLatest(MailDesk.shared.$selection, MailDesk.shared.$who, MailDesk.shared.$messages)
-            .map { first, selection, who, messages in
-                Self.key(open: first.0, screen: first.1, rows: first.2, person: first.3, picked: selection, who: who, messages: messages.count)
-            }
-            .removeDuplicates()) { shown = $0 }
-        .task(id: ref?.thread) {
-            sensed = nil
-            guard let key = ref?.thread else { return }
-            let parts = key.split(separator: "|", maxSplits: 1).map(String.init)
-            guard parts.count == 2, let store = MailCenter.shared.engines[parts[0]]?.store else { return }
-            let thread = parts[1]
-            let found = await Task.detached(priority: .userInitiated) { store.sensed(thread) }.value
-            if !Task.isCancelled { sensed = found }
-        }
-    }
-}
-
-extension MailSuggestions {
-    /// What the rows are worked out from, in a line: a change of it, and
-    /// they are worked out again.
-    static func key(open: MailDesk.Row?, screen: MailDesk.Screen, rows: [MailDesk.Row], person: MailDesk.Person?,
-                    picked: MailSelection, who: MailDesk.Filter?, messages: Int) -> String {
-        var parts: [String] = ["\(screen)", open?.id ?? "", String(rows.count), rows.first?.id ?? ""]
-        parts += [person?.address ?? "", String(person?.open.count ?? 0), String(person?.recent.count ?? 0)]
-        parts += [String(person?.meeting?.at.timeIntervalSince1970 ?? 0), String(picked.ids.hashValue), who?.address ?? ""]
-        parts += [String(messages), MailDesk.shared.split, MailDesk.shared.query]
-        return parts.joined(separator: "|")
-    }
-}
-
 private struct ChatIdea: View {
-    /// The page's site, for its mark; none for mail's, which carry the
-    /// envelope its chip has.
-    let host: String?
+    /// The page's site, for its mark.
+    let host: String
     let words: String
-    /// The key that does it in mail too (D), drawn at the row's end.
-    var keys: String? = nil
     let order: Int
     /// Coming in now, not standing already.
     let rise: Bool
@@ -1310,26 +1219,14 @@ private struct ChatIdea: View {
     var body: some View {
         Button(action: pick) {
             HStack(alignment: .top, spacing: 10) {
-                Group {
-                    if let host {
-                        SiteMark(host: host, size: 14)
-                    } else {
-                        Symbol("envelope", size: 13)
-                            .foregroundStyle(Palette.muted)
-                            .frame(width: 14, height: 14)
-                    }
-                }
-                .padding(.top, 2)
+                SiteMark(host: host, size: 14)
+                    .padding(.top, 2)
                 Text(words)
                     .font(.system(size: 13.5))
                     .foregroundStyle(Palette.ink.opacity(0.85))
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                if let keys, !keys.isEmpty {
-                    KeyGlyphs(keys: keys, size: 11.5, tint: nil, rest: 0.6)
-                        .padding(.top, 1)
-                }
             }
             // The mark starts where the field's words do (its 12 in an
             // opened field), the placeholder right under it.
@@ -1483,8 +1380,6 @@ enum ChatAttachment: Equatable, Identifiable {
     case file(URL)
     /// Words selected on a page, as Ask about this… hands them over.
     case quote(String)
-    /// What mail showed: an email, or a list (MailChat).
-    case mail(MailRef)
     /// A folder of yours, every tab under it, as Dia's tab groups go into chat.
     case folder(UUID)
 
@@ -1494,13 +1389,7 @@ enum ChatAttachment: Equatable, Identifiable {
         case .folder(let id): return "folder:" + id.uuidString
         case .file(let url): return "file:" + url.path
         case .quote(let text): return "quote:" + String(text.prefix(80))
-        case .mail(let ref): return "mail:" + ref.id
         }
-    }
-
-    var mail: MailRef? {
-        if case .mail(let ref) = self { return ref }
-        return nil
     }
 
     var file: URL? {
@@ -1611,9 +1500,8 @@ enum ChatAttachment: Equatable, Identifiable {
     }
 
     /// What went with a message, as its chat shows it over your words.
-    @MainActor static func labels(tabs: [Tab], files: [URL], quotes: [String] = [], mail: [MailRef] = [], folders: [Nest] = [], in browser: Browser? = nil) -> [String] {
+    @MainActor static func labels(tabs: [Tab], files: [URL], quotes: [String] = [], folders: [Nest] = [], in browser: Browser? = nil) -> [String] {
         folders.map { "n:" + $0.id.uuidString + "|" + chip($0, in: browser) }
-            + mail.map { "m:" + $0.label }
             + tabs.map { "t:" + ChatComposer.host($0) + "|" + ($0.title.isEmpty ? ChatComposer.host($0) : $0.title) }
             + files.map { "f:" + $0.lastPathComponent }
             + quotes.map { "q:" + short($0) }
@@ -1633,11 +1521,9 @@ enum ChatAttachment: Equatable, Identifiable {
     }
 
     /// The tabs and files said ahead of the words, for the agent.
-    @MainActor static func said(tabs: [Tab], files: [URL], quotes: [String] = [], mail: [MailRef] = [], folders: [Nest] = [], in browser: Browser? = nil) -> String {
+    @MainActor static func said(tabs: [Tab], files: [URL], quotes: [String] = [], folders: [Nest] = [], in browser: Browser? = nil) -> String {
         var out = ""
         if let browser { for nest in folders { out += said(nest, in: browser) } }
-        for ref in mail { out += MailChat.pointed(ref) + " " }
-        if !mail.isEmpty { out += MailChat.rules + " " }
         for quote in quotes { out += "They selected this on the page: «\(quote.prefix(4000))». " }
         for tab in tabs {
             out += "The user points you at their tab \(Bench.short(tab)) (\(tab.address?.absoluteString ?? "")), \"\(tab.title)\". "
@@ -1798,16 +1684,10 @@ final class ChatAttach: ObservableObject {
     /// The menu and +, where a click leaves the menu up (ClickZone).
     lazy var away = ClickAway { [weak self] in self?.menu = false }
 
-    /// The email or list mail shows, taken off with ×: not offered again
-    /// until mail shows another.
-    private var droppedMail: String?
-
     /// What goes with the words: yours once touched, else the tab in front
-    /// for a new chat; in mail, what mail shows too, following J and K.
+    /// for a new chat.
     func current(chat: Chat?, browser: Browser) -> [ChatAttachment] {
-        var out = base(chat: chat, browser: browser)
-        if !out.contains(where: { $0.mail != nil }), let offer = mailOffer(chat: chat, browser: browser) { out.insert(offer, at: 0) }
-        return out
+        base(chat: chat, browser: browser)
     }
 
     private func base(chat: Chat?, browser: Browser) -> [ChatAttachment] {
@@ -1836,19 +1716,6 @@ final class ChatAttach: ObservableObject {
         if hands[chat] != nil { hands[chat] = nil }
     }
 
-    /// In mail: for a new chat, the email or list in front; for a chat
-    /// begun in mail, an email it hasn't had yet. A chat begun on a site
-    /// gets one only from + Add.
-    func mailOffer(chat: Chat?, browser: Browser) -> ChatAttachment? {
-        guard browser.inMail, browser.peeking == nil, let ref = MailChat.now(), ref.id != droppedMail else { return nil }
-        if let chat {
-            let agents = Agents.shared
-            guard let thread = ref.thread, let session = agents.session(agents.root(of: chat.id)),
-                  !session.mailGiven.isEmpty, !session.mailGiven.contains(thread) else { return nil }
-        }
-        return .mail(ref)
-    }
-
     /// Anything here by hand, which can go with no words. The tab in front,
     /// on its own, is only what a new chat is about anyway.
     func carried(chat: Chat?, browser: Browser) -> Bool {
@@ -1857,8 +1724,8 @@ final class ChatAttach: ObservableObject {
         return hand.items.contains { $0 != front }
     }
 
-    /// From here on by hand, starting from what was going by default; mail's
-    /// own offer keeps following what mail shows. Then `change` to it.
+    /// From here on by hand, starting from what was going by default. Then
+    /// `change` to it.
     private func adopt(chat: Chat?, browser: Browser, _ change: (inout [ChatAttachment]) -> Void) {
         let key = Self.key(chat?.id)
         var hand = hands[key] ?? Hand()
@@ -1892,11 +1759,6 @@ final class ChatAttach: ObservableObject {
     }
 
     func remove(_ item: ChatAttachment, chat: Chat?, browser: Browser) {
-        if let ref = item.mail, !items(for: chat?.id).contains(item) {
-            droppedMail = ref.id
-            objectWillChange.send()
-            return
-        }
         adopt(chat: chat, browser: browser) { items in items.removeAll { $0 == item } }
     }
 
@@ -1904,7 +1766,6 @@ final class ChatAttach: ObservableObject {
     func clear(for chat: String?) {
         if hands[Self.key(chat)] != nil { hands[Self.key(chat)] = nil }
         menu = false
-        droppedMail = nil
     }
 
     /// Files from a drop or the Open panel, those small enough.
@@ -1970,8 +1831,6 @@ struct ChatAddMenu: View {
     @State private var chosen = 0
 
     private enum Row: Identifiable {
-        /// In mail: the email open, or the list, first.
-        case mail(MailRef)
         case tab(Tab)
         /// A folder of yours with tabs in it: all of them, as one chip.
         case folder(Nest)
@@ -1980,7 +1839,6 @@ struct ChatAddMenu: View {
 
         var id: String {
             switch self {
-            case .mail(let ref): return "mail." + ref.id
             case .tab(let tab): return "tab." + tab.id.uuidString
             case .folder(let nest): return "folder." + nest.id.uuidString
             case .screenshot: return "shot"
@@ -1996,7 +1854,7 @@ struct ChatAddMenu: View {
         let peek = browser.peeking.map { [$0] } ?? []
         let pages = (peek + browser.tabs.filter { tab in !peek.contains { $0.id == tab.id } })
             .filter { ChatComposer.page($0) != nil && (!words.isEmpty || $0.agent == nil) }
-        var out = browser.inMail && browser.peeking == nil ? (MailChat.now().map { [Row.mail($0)] } ?? []) : []
+        var out: [Row] = []
         // The folders first: a few, where the tabs are many. Not for a task
         // line, whose context is tabs one by one.
         if line == nil {
@@ -2017,7 +1875,6 @@ struct ChatAddMenu: View {
     /// What a row can be found by.
     private func said(_ row: Row) -> String {
         switch row {
-        case .mail(let ref): return title(row) + " " + ref.title + " mail email"
         case .tab(let tab): return tab.title + " " + (tab.address?.absoluteString ?? "")
         case .folder(let nest): return nest.name + " folder group " + ChatAttachment.tabs(of: nest, in: browser).map(\.title).joined(separator: " ")
         case .screenshot: return title(row) + " picture image capture"
@@ -2103,14 +1960,13 @@ struct ChatAddMenu: View {
 
     private func isTab(_ row: Row) -> Bool {
         switch row {
-        case .tab, .mail, .folder: return true
+        case .tab, .folder: return true
         default: return false
         }
     }
 
     private func isOn(_ row: Row, _ attached: [ChatAttachment]) -> Bool {
         if case .tab(let tab) = row { return attached.contains(.tab(tab.id)) }
-        if case .mail(let ref) = row { return attached.contains(.mail(ref)) }
         if case .folder(let nest) = row { return attached.contains(.folder(nest.id)) }
         return false
     }
@@ -2119,7 +1975,6 @@ struct ChatAddMenu: View {
         HStack(spacing: 12) {
             Group {
                 switch row {
-                case .mail: Symbol("envelope", size: 12).foregroundStyle(Palette.ink)
                 case .tab(let tab): SiteMark(host: ChatComposer.host(tab), size: 16)
                 case .folder(let nest): ChatFolderMark(nest: nest, size: 16, tint: Palette.ink)
                 case .screenshot: Symbol("capture.screen", size: 12).foregroundStyle(Palette.ink)
@@ -2158,7 +2013,6 @@ struct ChatAddMenu: View {
 
     private func title(_ row: Row) -> String {
         switch row {
-        case .mail(let ref): return ref.thread == nil ? ref.chip : "This email · " + (ref.title.isEmpty ? ref.detail : ref.title)
         case .tab(let tab): return tab.title.isEmpty ? ChatComposer.host(tab) : tab.title
         case .folder(let nest): return nest.name.isEmpty ? "Folder" : nest.name
         case .screenshot: return "A screenshot of this tab"
@@ -2168,7 +2022,6 @@ struct ChatAddMenu: View {
 
     private func hint(_ row: Row) -> String? {
         switch row {
-        case .mail: return nil
         case .tab(let tab): return tab.id == browser.chatPage?.id ? "This tab" : nil
         case .folder(let nest):
             let n = ChatAttachment.tabs(of: nest, in: browser).count
@@ -2181,9 +2034,6 @@ struct ChatAddMenu: View {
     private func run(_ row: Row) {
         if let line {
             switch row {
-            case .mail(let ref):
-                let item = TaskContext.mail(ref)
-                if line.context.contains(item) { line.drop(item) } else { line.context.insert(item, at: 0) }
             case .tab(let tab): line.toggle(tab)
             case .folder: break
             case .screenshot(let tab):
@@ -2196,10 +2046,6 @@ struct ChatAddMenu: View {
             return
         }
         switch row {
-        case .mail(let ref):
-            let item = ChatAttachment.mail(ref)
-            if attach.current(chat: chat, browser: browser).contains(item) { attach.remove(item, chat: chat, browser: browser) }
-            else { attach.add(item, chat: chat, browser: browser) }
         case .tab(let tab):
             attach.toggle(tab, chat: chat, browser: browser)
         case .folder(let nest):
@@ -2400,8 +2246,7 @@ struct ChatShelfTile: View {
     }
 }
 
-/// A file or a tab over the column: the whole column takes it. A mail
-/// being written says the same of its files (MailReply).
+/// A file or a tab over the column: the whole column takes it.
 struct ChatDropZone: View {
     var title = "Drop to add to the chat"
     var detail = "Files and images, up to 20 MB"

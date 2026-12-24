@@ -1,7 +1,6 @@
 import Foundation
 import Testing
 @testable import Opal
-@testable import MailCore
 
 // The one queue under the empty field (PLAN-hints §7): what an agent found,
 // what opal noticed itself and your habits, in one order, and a meeting off
@@ -33,50 +32,27 @@ struct NoticingTests {
         #expect(order == ["meeting", "flight", "copy", "mail", "habit", "routine", "setup.cli"])
     }
 
-    // A dispute due tomorrow, a party tonight: before mail that waits on a
-    // reply. One row a thread: the agent's, which read it, over opal's own.
-    @Test func whatCantWaitGoesBeforeMailAndAThreadIsOneRow() {
-        var danny = Self.hint("found.danny", source: .found)
-        danny.url = URL(string: "opal://mail#thread=me@example.com%7Cdanny")
+    // A dispute due tomorrow, a party tonight: before what can wait.
+    @Test func whatCantWaitGoesBeforeTheRest() {
         let found = [
-            Self.hint("found.stripe", source: .found, due: 30 * 3600),
             Self.hint("found.later", source: .found, due: 5 * 86_400),
-            danny,
+            Self.hint("found.danny", source: .found),
+            Self.hint("found.stripe", source: .found, due: 30 * 3600),
         ]
-        let noticed = [
-            Self.hint("mail.chase", source: .noticed),
-            Self.hint("mail.danny", source: .noticed),
-        ]
-        let order = Hints.order(found: found, noticed: noticed, setup: [], now: Self.now).map(\.id)
-        #expect(order == ["found.stripe", "mail.chase", "found.later", "found.danny"])
-        #expect(Hints.mailThread(danny.url)?.thread == "danny")
-        #expect(Hints.mailThread(URL(string: "https://mail.google.com/mail/u/0/#all/1a2b")) == nil)
-        // opal's own mail page is a place a row may open.
-        #expect(Hints.known("opal://mail#thread=me@example.com|danny", among: ["example.com"]))
-    }
-
-    // A short look at new mail: half an hour apart, eight a day.
-    @MainActor @Test func aGlanceWaitsHalfAnHourAndEightADay() {
-        #expect(Agents.mayGlance(now: Self.now, last: .distantPast, today: 0))
-        #expect(!Agents.mayGlance(now: Self.now, last: Self.now.addingTimeInterval(-20 * 60), today: 0))
-        #expect(Agents.mayGlance(now: Self.now, last: Self.now.addingTimeInterval(-31 * 60), today: 7))
-        #expect(!Agents.mayGlance(now: Self.now, last: .distantPast, today: 8))
-        let prompt = Agents.glancePrompt(threads: "- me@example.com|danny: Danny · Re: Fixed", rules: "", now: Self.now)
-        #expect(prompt.contains("me@example.com|danny"))
-        #expect(prompt.contains("`quiet`"))
-        #expect(prompt.contains("mark nothing read"))
+        let order = Hints.order(found: found, noticed: [], setup: [], now: Self.now).map(\.id)
+        #expect(order == ["found.stripe", "found.later", "found.danny"])
+        #expect(!Hints.known("https://mail.google.com/mail/u/0/#all/1a2b", among: ["example.com"]))
+        // A page of opal's own is a place a row may open.
+        #expect(Hints.known("opal://settings", among: ["example.com"]))
     }
 
     // Any mail the user reads in a browser: left as unread as it was found,
-    // and people waiting judged by the look too, with Opal's mail or without.
+    // and people waiting judged by the look too.
     @MainActor @Test func theLookLeavesMailUnreadAndJudgesPeople() {
         let web = Agents.lookPrompt(live: "", rules: "", now: Self.now)
         #expect(web.contains("mark it unread again"))
         #expect(web.contains("Superhuman"))
         #expect(web.contains("a person waiting on their answer"))
-        let here = Agents.lookPrompt(live: "", rules: "", now: Self.now, mailbox: true)
-        #expect(here.contains("`quiet`"))
-        #expect(!here.contains("opal puts what is due and who is waiting"))
     }
 
     @Test func aMeetingAnAgentFoundTooIsOneRow() {
@@ -205,32 +181,32 @@ struct NoticingTests {
     }
 
     // Don't Show Things Like This on a row of opal's own: its kind for
-    // everyone, or its sender's mail, and the look told the same in words.
+    // everyone, or its person's rows, and the look told the same in words.
     @MainActor @Test func thingsLikeThisTurnOffAKindOrAPerson() {
-        func notice(_ who: String, _ address: String, _ why: Noticing.MailNotice.Why) -> Noticing.MailNotice {
-            Noticing.MailNotice(account: "me@example.com", thread: who.lowercased(), who: who, host: "example.com", subject: "About \(who)",
-                                gist: "", last: Self.now.addingTimeInterval(-2 * 86_400), due: nil, why: why, address: address)
+        func row(_ id: String, _ who: String, _ address: String, _ kind: Noticing.Kind) -> Hint {
+            var hint = Self.hint(id, source: .noticed)
+            hint.kind = kind.rawValue
+            hint.sender = Hint.Sender(address: address, name: who)
+            return hint
         }
-        let rows = Noticing.mail([
-            notice("Anna", "anna@acme.com", .waitingOnYou),
-            notice("Anna", "anna@acme.com", .noAnswer),
-            notice("Petr", "petr@example.com", .waitingOnYou),
-        ].enumerated().map { var n = $1; n.thread += String($0); return n }, now: Self.now)
-        #expect(rows.compactMap(\.kind).sorted() == ["mail.noAnswer", "mail.waiting", "mail.waiting"])
-        #expect(Set(rows.compactMap(\.sender?.address)) == ["anna@acme.com", "petr@example.com"])
+        let rows = [
+            row("promise.theirs.anna", "Anna", "anna@acme.com", .promiseTheirs),
+            row("promise.mine.anna", "Anna", "anna@acme.com", .promiseMine),
+            row("promise.theirs.petr", "Petr", "petr@example.com", .promiseTheirs),
+        ]
 
         var off = Noticing.Off()
         off.people = [Hint.Sender(address: "anna@acme.com", name: "Anna")]
         #expect(rows.filter { !off.hides($0) }.map(\.sender?.name) == ["Petr"])
+        #expect(off.said == ["mail from anna@acme.com"])
 
-        off = Noticing.Off(kinds: ["mail.waiting"])
-        #expect(rows.filter { !off.hides($0) }.map(\.kind) == ["mail.noAnswer"])
-        #expect(off.said == ["mail where someone is waiting on the user's reply"])
+        off = Noticing.Off(kinds: [Noticing.Kind.promiseTheirs.rawValue])
+        #expect(rows.filter { !off.hides($0) }.map(\.kind) == ["promise.mine"])
+        #expect(off.said == ["what others promised the user; opal keeps those itself"])
 
-        // Mail as a whole, Settings' switch: every mail row, nothing else.
-        off = Noticing.Off(kinds: [Noticing.Kind.mail])
+        // Promises as a whole, Settings' switch: every promise row, nothing else.
+        off = Noticing.Off(kinds: [Noticing.Kind.promises])
         #expect(rows.allSatisfy(off.hides))
-        #expect(off.hides(Self.hint("mail.skipped", source: .noticed)))
         #expect(!off.hides(Self.hint("noticed.meeting.1", source: .noticed)))
 
         // Kinds of rows without a kind written on them come from their id.

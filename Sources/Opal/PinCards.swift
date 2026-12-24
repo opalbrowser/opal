@@ -34,7 +34,7 @@ enum PinList {
     /// its own preview, including pairs, calendars, mail and live folders.
     static func usesRecentItems(_ tab: Tab, in browser: Browser) -> Bool {
         wanted(tab) && browser.pinMate(of: tab) == nil && !Meetings.isCalendar(tab.address)
-            && !MailPage.isMail(tab.address) && tab.address?.host() != "mail.google.com"
+            && tab.address?.host() != "mail.google.com"
             && liveNest(for: tab, in: browser) == nil
     }
 
@@ -55,7 +55,6 @@ enum PinList {
     static func heading(_ tab: Tab, in browser: Browser) -> String {
         if browser.pinMate(of: tab) != nil { return "Split View" }
         if Meetings.isCalendar(tab.address) { return "Today" }
-        if MailPage.isMail(tab.address) { return "Needs you" }
         if tab.address?.host() == "mail.google.com" { return "Unread" }
         if let nest = liveNest(for: tab, in: browser) { return nest.name }
         return "Recent here"
@@ -81,7 +80,6 @@ enum PinList {
             })
         }
         if Meetings.isCalendar(tab.address) { return done(matching(meetings(in: browser))) }
-        if MailPage.isMail(tab.address) { return done(matching(needing(in: browser))) }
         if let nest = liveNest(for: tab, in: browser) { return done(matching(live(nest, in: browser))) }
         if tab.address?.host() == "mail.google.com" { return unread(on: tab, in: browser) { done(matching($0)) } }
         recent(on: tab, in: browser, words: words, done: done)
@@ -103,28 +101,6 @@ enum PinList {
                     tab.go(to: entry.link)
                 }
             })
-        }
-    }
-
-    /// The mail pin's: the threads that want you, the ones its count
-    /// counts, newest first: who, the subject, when; opened in mail's space.
-    static func needing(in browser: Browser) -> [PinItem] {
-        let center = MailCenter.shared
-        guard center.connected else { return [] }
-        let threads = center.showing("all").flatMap { engine in
-            MailSplit.threads(.needs, in: engine.store).map { (engine.account, $0.0) }
-        }
-        return threads.sorted { $0.1.last > $1.1.last }.map { account, thread in
-            let person = thread.people.first
-            let who = person.map { $0.said.components(separatedBy: " ").first ?? $0.said } ?? ""
-            let subject = thread.subject.isEmpty ? "(no subject)" : thread.subject
-            return PinItem(id: "mail:" + account + "|" + thread.id, title: who.isEmpty ? subject : "\(who): \(subject)",
-                           detail: PanelTime.short(thread.last),
-                           host: person.flatMap { $0.address.split(separator: "@").last.map(String.init) }) { [weak browser] in
-                var parts = URLComponents(string: "opal://mail")!
-                parts.fragment = "thread=" + account + "|" + thread.id
-                browser?.enterMail(parts.url)
-            }
         }
     }
 

@@ -128,9 +128,9 @@ import WebKit
         let store = Store.websites
         let a = Tab(configuration: Web.configuration(store: store))
         let b = Tab(configuration: Web.configuration(store: store))
-        let first = Browser(windowID: UUID()), mail = Browser(windowID: UUID())
-        first.spaceID = Space.firstID; mail.spaceID = Space.mailID
-        a.delegate = first; b.delegate = mail
+        let first = Browser(windowID: UUID()), pins = Browser(windowID: UUID())
+        first.spaceID = Space.firstID; pins.spaceID = Space.pinsID
+        a.delegate = first; b.delegate = pins
         defer { a.close(); b.close() }
         #expect(a.chromiumProfile == b.chromiumProfile)
         #expect(a.builtPage == nil && b.builtPage == nil)

@@ -92,7 +92,7 @@ struct ShowOpalHotkeyTests {
 
     @Test func sharesItsKeyWithNothing() {
         let key = Hotkey("y", [.control, .option])
-        #expect(Keymap.conflicts(.showOpal, key, .mailReply, key))
+        #expect(Keymap.conflicts(.showOpal, key, .chatDone, key))
         #expect(Keymap.conflicts(.newSmallWindow, key, .showOpal, key))
     }
 

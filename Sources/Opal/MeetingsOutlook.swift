@@ -1,15 +1,14 @@
 import AppKit
 import Foundation
-import MailCore
 
 // Meetings from Outlook and Microsoft 365 (docs/meetings-on-tabs.md,
 // Outlook): an account connected for its calendar alone, read only
-// (Calendars.Read), from Settings › Mail beside the Google accounts. Its
+// (Calendars.Read). Its
 // sign-in is Microsoft's page in a tab, its answer caught on a port of
-// this Mac as Google's is (MailSignIn, PKCE), the refresh token kept in
+// this Mac (MailSignIn, PKCE), the refresh token kept in
 // the keychain and nowhere else. Every calendar it has is read through
 // Microsoft Graph's calendarView, today's and tomorrow's, into the same
-// list as Google's (Meetings); Teams links are calls already (Calls.key).
+// list as the Mac's own (Meetings); Teams links are calls already (Calls.key).
 //
 // Off until Opal has a Microsoft app: OutlookClient.shippedID, or
 // OPAL_MICROSOFT_CLIENT_ID for a build of one's own. Without one nothing
@@ -93,7 +92,7 @@ final class OutlookCalendars: ObservableObject {
     /// Access tokens, each until a minute before it runs out.
     private var access: [String: (token: String, until: Date)] = [:]
 
-    /// Its refresh token's keychain item, beside the mail's.
+    /// Its refresh token's keychain item.
     static func item(_ account: String) -> String { "outlook:" + account.lowercased() }
 
     var available: Bool { OutlookClient.configured != nil }
@@ -181,7 +180,7 @@ final class OutlookCalendars: ObservableObject {
     static func address(token: String) async -> String? {
         var request = URLRequest(url: URL(string: "https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName")!, timeoutInterval: 20)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        guard let (data, response) = try? await MailGmail.uncached.data(for: request),
+        guard let (data, response) = try? await MailSignIn.uncached.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200,
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         let address = (json["mail"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? json["userPrincipalName"] as? String
@@ -196,7 +195,7 @@ final class OutlookCalendars: ObservableObject {
         if let kept = access[account], kept.until > Date().addingTimeInterval(60) { return kept.token }
         guard let client = OutlookClient.configured, let refresh = MailKeychain.token(for: Self.item(account)) else { return nil }
         do {
-            let got = try await client.tokens(["grant_type": "refresh_token", "refresh_token": refresh], session: MailGmail.uncached)
+            let got = try await client.tokens(["grant_type": "refresh_token", "refresh_token": refresh], session: MailSignIn.uncached)
             guard let token = got["access_token"] as? String else { return nil }
             if let next = got["refresh_token"] as? String, next != refresh { MailKeychain.save(next, for: Self.item(account)) }
             access[account] = (token, Date().addingTimeInterval((got["expires_in"] as? Double) ?? 3600))
@@ -284,7 +283,7 @@ final class OutlookCalendars: ObservableObject {
         var request = URLRequest(url: url, timeoutInterval: 20)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("outlook.timezone=\"UTC\"", forHTTPHeaderField: "Prefer")
-        guard let (data, response) = try? await MailGmail.uncached.data(for: request),
+        guard let (data, response) = try? await MailSignIn.uncached.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     }

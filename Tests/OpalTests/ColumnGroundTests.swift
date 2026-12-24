@@ -8,7 +8,7 @@ import Testing
 struct ColumnGroundTests {
     /// The pager's temporary coating used to be absent from the wash's
     /// mirrors, leaving the old drawing/color up until the stage vanished.
-    @MainActor @Test func thePicturedRowsAndDoorsFollowTheCardsWash() throws {
+    @MainActor @Test func thePicturedRowsFollowTheCardsWash() throws {
         _ = NSApplication.shared
         let room = CGRect(x: 0, y: 0, width: 240, height: 500)
         let context = try #require(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8,
@@ -25,9 +25,7 @@ struct ColumnGroundTests {
         stage.frame = room
         try #require(window.contentView).addSubview(stage)
         stage.ground(Color.clear, paint: old, wash: wash)
-        stage.doorsRow(CGRect(x: 80, y: 0, width: 160, height: 40), picture: picture, scale: 1,
-                       ground: old, wash: wash)
-        #expect(wash.grounds.count == 2)
+        #expect(wash.grounds.count == 1)
         wash.show(new, opacity: 0.4)
         for ground in wash.grounds {
             #expect(ground.subviews.last?.layer?.opacity == 0.4)

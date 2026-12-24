@@ -45,7 +45,7 @@ struct Hotkey: Hashable {
     /// ⌘ through the layout's own ⌘ keys ("Dvorak - QWERTY ⌘" types
     /// QWERTY there), and on a layout that isn't ASCII, Russian, Hebrew or
     /// Greek, through the ASCII-capable layout picked last, so ⌘T is t
-    /// and not е, and mail's J is j. The top row's keys are digits by
+    /// and not е. The top row's keys are digits by
     /// where they sit (⌘1 on AZERTY), a key with no ASCII character (ü on
     /// German) is its place on a US keyboard, and a mark typed with ⇧ or
     /// ⌥ is the mark too: ? on AZERTY's ⇧, is ⇧/, [ on German's ⌥5 is [.
@@ -112,7 +112,7 @@ struct Hotkey: Hashable {
 
     static func caps(_ key: String?, _ flags: NSEvent.ModifierFlags) -> [String] {
         // ⇧ and a digit or a mark alone is the mark it types, as people
-        // say it: # and ! in mail, not ⇧3 and ⇧1.
+        // say it: # and !, not ⇧3 and ⇧1.
         if flags == .shift, let key, let mark = shifted[key] { return [mark] }
         var out: [String] = []
         if flags.contains(.control) { out.append("⌃") }
@@ -563,27 +563,9 @@ enum Shortcut {
         case peekTab, peekSplit, peekClose
         case sidebarTabs, column, closeChat, moveToProject, bookmarksBar, addressBar, extensions, history, downloads, bookmarks, passwords, settings
         case snippets
-        case clipboard, emoji, autofill, chats, routines, boostStore, now, purchases
-        case mail
+        case clipboard, emoji, autofill, chats, routines, boostStore, now
         case sendFeedback
-        case mailCommands, mailAccountAll, mailAccount1, mailAccount2, mailAccount3, mailAccount4, mailAccount5, mailAccount6, mailAccount7, mailAccount8, mailAccount9
-        case mailCopyChip, mailRewrite, mailSend, mailSendLater, mailBack, mailForward
-        case mailNew, mailOpen, mailNext, mailPrevious, mailReply, mailDone, mailRemind, mailDoIt, mailKeep, mailUnread, mailWake, mailSearch
-        case mailUndo, mailUndoCommand, mailPick1, mailPick2, mailPick3, mailWriteDraft
-        case mailStar, mailTrash, mailSpam, mailMute, mailNotDone
-        case mailSelect, mailSelectDown, mailSelectUp, mailSelectBelow, mailSelectAll
-        case mailOnlyUnread, mailOnlyStarred, mailOnlyUnanswered, mailKeys
-        case mailReplyAll, mailForwardMail, mailBcc, mailSubject
-        case mailOpenFile, mailSaveFile, mailRemindNoReply
-        case mailUnsubscribe, mailBlock, mailZero, mailBulk
-        case mailAttach
-        case mailLabel, mailMove, mailUnlabel
-        case mailFrom, mailBold, mailItalic, mailUnderline, mailBullets, mailNumbers, mailQuote
-        case mailSummarize
-        case mailSnippet
-        case mailAccept, mailMaybe, mailDecline, mailSlots
-        case mailVIP
-        case muteCall, joinMeeting, openMeetingThread
+        case muteCall, joinMeeting
         case newSmallWindow, showOpal, smallSpace, spaceDelete
         case fieldActions, fieldFilter, fieldPin, fieldPage, fieldSecond, fieldReveal, fieldCode, fieldShow, fieldEdit, fieldNew, fieldDelete, fieldClear
         case fieldCopy, fieldAlternate, fieldAhead, fieldMove, fieldForget, fieldDone, fieldAbout, fieldDo
@@ -602,9 +584,7 @@ enum Shortcut {
         case library
     }
 
-    /// `mailWords`: a draft's words with the keyboard, where the marks' keys
-    /// are theirs (⌘U Underline) and anywhere else mail's (⌘U Unsubscribe).
-    enum Context: Hashable { case browser, small, space, field, fieldAnswer, answer, call, agent, capture, chat, mail, mailWords, feedback, welcome, confirmation, pageCopy }
+    enum Context: Hashable { case browser, small, space, field, fieldAnswer, answer, call, agent, capture, chat, feedback, welcome, confirmation, pageCopy }
 
     /// Keys heard from every app (GlobalKey), not only while Opal is in front.
     static let global: Set<Action> = [.newSmallWindow, .showOpal]
@@ -613,19 +593,6 @@ enum Shortcut {
         switch action {
         case .smallSpace: return .small
         case .spaceDelete: return .space
-        case .mailCommands, .mailAccountAll, .mailAccount1, .mailAccount2, .mailAccount3, .mailAccount4, .mailAccount5,
-             .mailAccount6, .mailAccount7, .mailAccount8, .mailAccount9, .mailCopyChip, .mailRewrite, .mailSend,
-             .mailSendLater, .mailBack, .mailForward, .mailNew, .mailOpen, .mailNext, .mailPrevious, .mailReply,
-             .mailDone, .mailRemind, .mailDoIt, .mailKeep, .mailUnread, .mailWake, .mailSearch, .mailUndo,
-             .mailUndoCommand, .mailPick1, .mailPick2, .mailPick3, .mailWriteDraft,
-             .mailStar, .mailTrash, .mailSpam, .mailMute, .mailNotDone,
-             .mailSelect, .mailSelectDown, .mailSelectUp, .mailSelectBelow, .mailSelectAll,
-             .mailOnlyUnread, .mailOnlyStarred, .mailOnlyUnanswered, .mailKeys,
-             .mailReplyAll, .mailForwardMail, .mailBcc, .mailSubject, .mailOpenFile, .mailSaveFile, .mailRemindNoReply,
-             .mailUnsubscribe, .mailBlock, .mailZero, .mailBulk, .mailAttach,
-             .mailLabel, .mailMove, .mailUnlabel, .mailFrom, .mailSummarize, .mailSnippet,
-             .mailAccept, .mailMaybe, .mailDecline, .mailSlots, .mailVIP: return .mail
-        case .mailBold, .mailItalic, .mailUnderline, .mailBullets, .mailNumbers, .mailQuote: return .mailWords
         case .fieldAnswerAgain, .fieldAnswerModel, .fieldAnswerCopy, .fieldAnswerTask: return .fieldAnswer
         case .selectionCopy, .selectionRetry: return .agent
         case .captureSave, .captureWhole: return .capture
@@ -732,8 +699,6 @@ enum Shortcut {
         Group(title: "Calls", items: [
             Item(.muteCall, "Mute or unmute the call, from any tab", "mutes the call", k("m", [.control, .command])),
             Item(.joinMeeting, "Join the next meeting on your calendar", "joins the next meeting", k("j", [.control, .command])),
-            Item(.openMeetingThread, "Open what is open with the next meeting’s people", "opens the meeting’s thread",
-                 k("o", [.control, .command])),
         ]),
         Group(title: "Address", items: [
             Item(.openAddress, "Open address", "opens the address", k("l")),
@@ -803,8 +768,7 @@ enum Shortcut {
             // Raycast's is ⌃⌘M, which is Mute Call here.
             Item(.moveToProject, "Move the chat in the column to a project", "moves the chat to a project", k("p", [.control, .command])),
             // ⇧⌘B, as in a Chromium browser, Dia and Safari (feedback #160); ⌃⌘B, its
-            // key before, still answers (Shortcut.also). In a draft ⇧⌘B is
-            // Bcc: mail hears it first.
+            // key before, still answers (Shortcut.also).
             Item(.bookmarksBar, "Show or hide the bookmarks bar", "shows or hides the bookmarks bar", k("b", [.shift, .command])),
             // ⇧⌘D, Arc's View › Show Toolbar: the address row over the
             // page, the sidebar kept (feedback #323).
@@ -823,8 +787,6 @@ enum Shortcut {
             Item(.routines, "Routines", "opens Routines", nil),
             Item(.boostStore, "Store, boosts and plugins", "opens Store", nil),
             Item(.now, "Now", "opens Now", nil),
-            Item(.purchases, "Purchases, subscriptions and orders", "opens Purchases", nil),
-            Item(.mail, "Mail, and back to your tabs", "opens Mail", k("i", [.shift, .command])),
             Item(.settings, "Settings", "opens Settings", k(",")),
             // Chrome's Help › Report an Issue… key, and in every place of
             // Opal's: a page, the field, the chat, Settings (feedback #385).
@@ -833,103 +795,6 @@ enum Shortcut {
             Item(.previousSpace, "Previous space", "goes to the previous space", k("←", [.control, .command])),
         ] + (1...9).map { n in Item(numbered("space", n)!, "Go to space \(n)", "goes to space \(n)", Hotkey(String(n), .control)) }
           + (1...9).map { n in Item(numbered("sendSpace", n)!, "Send tab to space \(n)", "sends a tab to space \(n)", Hotkey(String(n), [.control, .shift])) }),
-        // In the order ? lists them too (MailField): moving through mail, what
-        // is done to a thread, picking threads, narrowing the list, going to
-        // another, writing, then the keys with ⌘.
-        Group(title: "Mail", items: [
-            Item(.mailOpen, "Open the selected message", "opens the selected message", Hotkey("o", [])),
-            Item(.mailNext, "Next Mail item", "goes to the next Mail item", Hotkey("j", [])),
-            Item(.mailPrevious, "Previous Mail item", "goes to the previous Mail item", Hotkey("k", [])),
-            Item(.mailSearch, "Search Mail", "searches Mail", Hotkey("/", [])),
-            Item(.mailReply, "Reply to a message", "replies to a message", Hotkey("r", [])),
-            // ↩ in a thread; in the list it opens the thread, whatever is chosen here.
-            Item(.mailReplyAll, "Reply to everyone on a message", "replies to everyone", Hotkey("↩", [])),
-            Item(.mailForwardMail, "Forward a message", "forwards a message", Hotkey("f", [])),
-            Item(.mailDone, "Mark a message done", "marks a message done", Hotkey("e", [])),
-            Item(.mailNotDone, "Mark a message not done, back in the inbox", "marks a message not done", Hotkey("e", .shift)),
-            Item(.mailRemind, "Remind me about a message", "sets a Mail reminder", Hotkey("h", [])),
-            Item(.mailStar, "Star a message, or unstar it", "stars a message", Hotkey("s", [])),
-            Item(.mailTrash, "Move a message to the Trash, or out of it", "moves a message to the Trash", Hotkey("3", .shift)),
-            Item(.mailSpam, "Mark a message as spam, or not spam", "marks a message as spam", Hotkey("1", .shift)),
-            Item(.mailMute, "Mute a message, or unmute it", "mutes a message", Hotkey("m", .shift)),
-            Item(.mailUnsubscribe, "Unsubscribe from a message's mailing list", "unsubscribes from a list", k("u")),
-            // In ⌘K, with no key until one is given here.
-            Item(.mailBlock, "Block a message's sender", "blocks a sender", nil),
-            Item(.mailLabel, "Label a message, or take a label off", "labels a message", Hotkey("l", [])),
-            Item(.mailMove, "Move a message to a label, out of the inbox", "moves a message to a label", Hotkey("v", [])),
-            Item(.mailUnlabel, "Remove the label of the list you are in", "removes a label", Hotkey("y", [])),
-            // In ⌘K, with no key until one is given here.
-            Item(.mailVIP, "Add a message's sender to VIP, or take them off", "adds a sender to VIP", nil),
-            Item(.mailDoIt, "Do the message's task", "does the message's task", Hotkey("d", [])),
-            // In ⌘K and under ⌘J, with no key until one is given here.
-            Item(.mailSummarize, "Summarize the selected messages, or the open one", "summarizes messages", nil),
-            Item(.mailKeep, "Keep a message", "keeps a message", Hotkey("p", [])),
-            Item(.mailUnread, "Mark a message unread", "marks a message unread", Hotkey("u", [])),
-            Item(.mailWake, "Wake a message", "wakes a message", Hotkey("w", [])),
-            Item(.mailUndo, "Undo the last Mail action", "undoes a Mail action", Hotkey("z", [])),
-            Item(.mailUndoCommand, "Undo the last Mail action with Command", "undoes a Mail action", k("z")),
-            // A message's files, a chip each under its words.
-            Item(.mailOpenFile, "Open a message's first attachment or link", "opens an attachment or link", k("o")),
-            Item(fixed: [["Space"]], "Look at the chosen attachment with Quick Look", "looks at an attachment", holds: []),
-            Item(fixed: [["↩"]], "Open the chosen attachment in its app", "opens an attachment", holds: []),
-            Item(.mailSaveFile, "Save the chosen attachment to Downloads", "saves an attachment", k("s")),
-            Item(.mailSelect, "Select a message, or let it go", "selects a message", Hotkey("x", [])),
-            Item(.mailSelectDown, "Select the next message too", "selects the next message too", Hotkey("j", .shift)),
-            Item(.mailSelectUp, "Select the previous message too", "selects the previous message too", Hotkey("k", .shift)),
-            Item(.mailSelectBelow, "Select this message and every one below it", "selects every message below", k("a")),
-            Item(.mailSelectAll, "Select every message in the list", "selects every message", k("a", [.shift, .command])),
-            Item(fixed: [["esc"]], "Let the selection go, or show the whole list again", "lets the selection go", holds: []),
-            Item(.mailOnlyUnread, "Show only unread messages", "shows only unread messages", Hotkey("u", .shift)),
-            Item(.mailOnlyStarred, "Show only starred messages", "shows only starred messages", Hotkey("s", .shift)),
-            Item(.mailOnlyUnanswered, "Show only messages you haven't written in", "shows only messages without your reply", Hotkey("r", .shift)),
-            Item(.mailZero, "Get Me To Zero: mark the inbox done", "gets the inbox to zero", nil),
-            Item(.mailBulk, "Show bulk actions, to take one back", "shows bulk actions", nil),
-            // An invitation over a thread (MailCalendar).
-            Item(.mailAccept, "Accept an invitation", "accepts an invitation", Hotkey("a", [])),
-            Item(.mailMaybe, "Answer maybe to an invitation", "answers maybe to an invitation", Hotkey("m", [])),
-            Item(.mailDecline, "Decline an invitation", "declines an invitation", Hotkey("n", [])),
-            // G and the key after it: no key of its own to change, and G is
-            // given to nothing else in mail.
-            // The column's lists and splits in its order, empty splits passed by.
-            Item(fixed: [["⇥"]], "Next list in the Mail column", "goes to the next Mail list", holds: []),
-            Item(fixed: [["⇧", "⇥"]], "Previous list in the Mail column", "goes to the previous Mail list", holds: []),
-            Item(fixed: [["G"]], "Go to a Mail list, with the key after G", "goes to a Mail list", holds: [Hotkey("g", [])]),
-        ] + MailGo.places.map { place in
-            Item(fixed: [["G"], place.key.caps], "Go to " + place.name, "goes to " + place.name, holds: [])
-        } + [
-            Item(.mailNew, "Write a new message", "writes a new message", Hotkey("c", [])),
-            Item(.mailWriteDraft, "Ask to write an empty reply", "starts writing a Mail reply", Hotkey("space", [])),
-            Item(.mailRewrite, "Rewrite a Mail draft", "rewrites a Mail draft", k("j")),
-            Item(.mailSend, "Send a Mail draft", "sends a Mail draft", k("↩")),
-            Item(.mailSendLater, "Send a Mail draft later", "sends a Mail draft later", k("↩", [.shift, .command])),
-            Item(.mailBcc, "Add Bcc to a Mail draft", "adds Bcc to a Mail draft", k("b", [.shift, .command])),
-            Item(.mailSubject, "Change a Mail draft's subject", "changes a Mail draft's subject", k("s", [.shift, .command])),
-            Item(.mailRemindNoReply, "Remind me if nobody replies to a Mail draft", "sets a Mail reminder if no reply", k("h", [.shift, .command])),
-            Item(.mailAttach, "Attach files to a Mail draft", "attaches files to a Mail draft", k("u", [.shift, .command])),
-            // Shown when the account sends as more than one address (MailSendAs).
-            Item(.mailFrom, "Change the address a Mail draft goes from", "changes a Mail draft's From", k("f", [.shift, .command])),
-            Item(.mailSnippet, "Insert a snippet into a Mail draft", "inserts a snippet", k(";")),
-            // The list's ⇧⌘A selects every message; in a draft, the same key
-            // is free slots: keys go by what is in front (Keymap.apart).
-            Item(.mailSlots, "Insert free slots into a Mail draft", "inserts free slots into a Mail draft", k("a", [.shift, .command])),
-            Item(.mailCopyChip, "Copy the selected Mail chip or code", "copies the selected Mail chip or code", k("c")),
-            Item(.mailCommands, "Show Mail commands", "shows Mail commands", k("k")),
-            Item(.mailKeys, "Show Mail's keys", "shows Mail's keys", Hotkey("/", .shift)),
-            Item(.mailBack, "Go back in Mail", "goes back in Mail", k("[")),
-            Item(.mailForward, "Go forward in Mail", "goes forward in Mail", k("]")),
-            Item(.mailAccountAll, "Show every Mail account", "shows every Mail account", k("0")),
-        ] + (1...9).map { n in Item(numbered("mailAccount", n)!, "Show Mail account \(n)", "shows Mail account \(n)", k(String(n))) }
-          + (1...3).map { n in Item(numbered("mailPick", n)!, "Choose prepared reply \(n)", "chooses prepared reply \(n)", Hotkey(String(n), [])) }),
-        // While a draft's words have the keyboard, and only then: anywhere
-        // else in mail the same keys are mail's (⌘U is Unsubscribe in the list).
-        Group(title: "Mail Formatting", items: [
-            Item(.mailBold, "Bold the chosen words of a Mail draft", "bolds a Mail draft's words", k("b")),
-            Item(.mailItalic, "Italicize the chosen words of a Mail draft", "italicizes a Mail draft's words", k("i")),
-            Item(.mailUnderline, "Underline the chosen words of a Mail draft", "underlines a Mail draft's words", k("u")),
-            Item(.mailBullets, "Make a bulleted list in a Mail draft", "makes a bulleted list in a Mail draft", k("8", [.shift, .command])),
-            Item(.mailNumbers, "Make a numbered list in a Mail draft", "makes a numbered list in a Mail draft", k("7", [.shift, .command])),
-            Item(.mailQuote, "Quote lines of a Mail draft", "quotes lines of a Mail draft", k("9", [.shift, .command])),
-        ]),
         Group(title: "Field", items: [
             Item(.spaceDelete, "Delete selected space", "deletes a space", k("⌫")),
             Item(.fieldActions, "Show actions for the selected row", "shows row actions", k("k")),
@@ -955,8 +820,7 @@ enum Shortcut {
             Item(.fieldForget, "Delete the selected history item", "deletes it from history", Hotkey("⌫", .shift)),
             Item(.fieldDone, "Mark the selected suggestion done", "marks it done", Hotkey("⌫", [])),
             Item(.fieldDo, "Have the agent do the selected Now row", "hands it to the agent", k("j")),
-            // As a launcher's root keeps them (FieldFavorites); ⇧⌘F is Mail's
-            // From only in Mail's own place, never in the plain field.
+            // As a launcher's root keeps them (FieldFavorites).
             Item(.fieldFavorite, "Add the selected row to Favorites, or remove it", "adds to Favorites", k("f", [.shift, .command])),
             Item(.fieldFavoriteUp, "Move the selected favorite up", "moves a favorite up", k("↑", [.option, .command])),
             Item(.fieldFavoriteDown, "Move the selected favorite down", "moves a favorite down", k("↓", [.option, .command])),
@@ -1032,7 +896,7 @@ enum Shortcut {
         .newWindow, .closeWindow, .newTab, .newTabInFolder, .reopen, .privateTab, .closeTab, .closeOthers, .closeBefore, .closeAfter, .nextTab, .previousTab, .recentTab, .recentTabReverse, .openAddress, .pasteAndGo, .copyAddress, .copyMarkdownLink,
         .backArrow, .forwardArrow, .reload, .stopLoading, .hardReload, .fillForm, .closeChat, .reader, .inspector, .console, .inspectElement, .devMode, .devSheet, .measure, .capture,
         .sendFeedback, .nextSpace, .previousSpace, .library,
-        .clipboard, .emoji, .autofill, .chats, .routines, .boostStore, .now, .purchases,
+        .clipboard, .emoji, .autofill, .chats, .routines, .boostStore, .now,
         .tab1, .tab2, .tab3, .tab4, .tab5, .tab6, .tab7, .tab8, .tab9,
         .space1, .space2, .space3, .space4, .space5, .space6, .space7, .space8, .space9,
         .sendSpace1, .sendSpace2, .sendSpace3, .sendSpace4, .sendSpace5, .sendSpace6, .sendSpace7, .sendSpace8, .sendSpace9,
@@ -1074,10 +938,10 @@ enum Shortcut {
         .peekClose: "Close Peek",
         .sidebarTabs: "Show Tabs in Sidebar", .column: "Hide Sidebar", .closeChat: "Hide Chat", .library: "Show Library", .moveToProject: "Move to Project\u{2026}", .bookmarksBar: "Show Bookmarks Bar",
         .addressBar: "Show Address Bar", .extensions: "Site Controls", .history: "Search History",
-        .downloads: "Search Downloads", .bookmarks: "Show Bookmarks", .passwords: "Passwords", .settings: "Settings…", .mail: "Mail",
+        .downloads: "Search Downloads", .bookmarks: "Show Bookmarks", .passwords: "Passwords", .settings: "Settings…",
         .agentStop: "Stop Agent",
         .sendFeedback: "Send Feedback…",
-        .muteCall: "Mute Call", .joinMeeting: "Join Next Meeting", .openMeetingThread: "Open Meeting Thread",
+        .muteCall: "Mute Call", .joinMeeting: "Join Next Meeting",
         .pin: "Pin Tab", .rename: "Rename Tab…", .split: "Split View", .moveLeft: "Move Tab Left", .moveRight: "Move Tab Right",
         .moveToWindow: "Move Tab to New Window", .pickAll: "Pick All Tabs", .closeOthers: "Close Other Tabs",
     ]
@@ -1552,42 +1416,15 @@ final class Keymap {
         let order: Int
     }
 
-    private static let mailWhileWriting: Set<Shortcut.Action> = [
-        .mailCommands, .mailAccountAll, .mailAccount1, .mailAccount2, .mailAccount3, .mailAccount4,
-        .mailAccount5, .mailAccount6, .mailAccount7, .mailAccount8, .mailAccount9, .mailCopyChip,
-        .mailRewrite, .mailSend, .mailSendLater, .mailBcc, .mailSubject, .mailRemindNoReply, .mailAttach, .mailFrom, .mailSnippet, .mailSlots,
-    ]
-
-    /// Mail's keys heard only while a mail is being written, and those
-    /// heard only in the list: a draft is never open over the list, so a
-    /// key can be one of each and do each where it is (MailDesk.take).
-    /// ⇧⌘A selects every message in the list, and in a draft lists free
-    /// slots; Settings › Shortcuts shows it on both rows.
-    nonisolated static let mailDraftOnly: Set<Shortcut.Action> = [.mailSlots, .mailSendLater, .mailBcc, .mailSubject, .mailAttach]
-    nonisolated static let mailListOnly: Set<Shortcut.Action> = [
-        .mailOpen, .mailSelect, .mailSelectDown, .mailSelectUp, .mailSelectBelow, .mailSelectAll,
-        .mailOnlyUnread, .mailOnlyStarred, .mailOnlyUnanswered,
-    ]
-
-    /// Two of mail's actions that are never heard in the same place.
-    nonisolated static func apart(_ first: Shortcut.Action, _ second: Shortcut.Action) -> Bool {
-        (mailDraftOnly.contains(first) && mailListOnly.contains(second)) || (mailListOnly.contains(first) && mailDraftOnly.contains(second))
-    }
-
-    private static let mailNavigation: Set<Hotkey> = [
-        Hotkey("↩", []), Hotkey("esc", []), Hotkey("⌫", []),
-        Hotkey("⇥", []), Hotkey("⇥", .shift),
-        Hotkey("←", []), Hotkey("→", []), Hotkey("↑", []), Hotkey("↓", []),
-    ]
     private static let agentOnBrowser: Set<Shortcut.Action> = [
         .agentAsk, .agentTakeWheel, .agentHandBack, .agentStop, .selectionCopy, .selectionRetry,
     ]
     private static let agentControls: Set<Shortcut.Action> = [.agentTakeWheel, .agentHandBack, .agentStop]
     private static let contextsOnBrowser: Set<Shortcut.Context> = [
-        .mail, .mailWords, .space, .field, .fieldAnswer, .answer, .capture, .chat, .welcome, .confirmation, .pageCopy,
+        .space, .field, .fieldAnswer, .answer, .capture, .chat, .welcome, .confirmation, .pageCopy,
     ]
     private static let textEntryContexts: Set<Shortcut.Context> = [
-        .space, .field, .fieldAnswer, .answer, .agent, .feedback, .call, .welcome, .confirmation, .pageCopy, .mailWords,
+        .space, .field, .fieldAnswer, .answer, .agent, .feedback, .call, .welcome, .confirmation, .pageCopy,
     ]
 
     private static func printable(_ key: String) -> Bool {
@@ -1612,18 +1449,11 @@ final class Keymap {
         if textEntryContexts.contains(Shortcut.context(action)) && modifiers.isEmpty,
            printable(hotkey.key) && hotkey != Shortcut.byAction[action]?.key { return false }
         if Shortcut.global.contains(action) && KeyLayout.code(for: hotkey.key) == nil { return false }
-        // ↩ is the list's and the thread's own, but for replying to all in a thread.
-        if Shortcut.context(action) == .mail && mailNavigation.contains(hotkey)
-            && !(action == .mailReplyAll && hotkey == Hotkey("↩", [])) { return false }
         if action == .captureSave && modifiers.isEmpty { return false }
         if Shortcut.context(action) == .capture {
             if hotkey.flags.isEmpty && ["↑", "↓", "←", "→"].contains(hotkey.key) { return false }
             if hotkey.flags.isEmpty && ["esc", "↩"].contains(hotkey.key) { return false }
         }
-        if mailWhileWriting.contains(action) && modifiers.isEmpty { return false }
-        // A mark's key is pressed among words being typed: never one alone.
-        if Shortcut.context(action) == .mailWords && modifiers.isEmpty { return false }
-        if action == .mailWriteDraft && modifiers.isEmpty && hotkey != Hotkey("space", []) { return false }
         if Shortcut.titles[action] != nil && hotkey.menu == nil { return false }
         return true
     }
@@ -1634,24 +1464,19 @@ final class Keymap {
         let firstContext = Shortcut.context(first)
         let secondContext = Shortcut.context(second)
         if Shortcut.global.contains(first) || Shortcut.global.contains(second) { return true }
-        if firstContext == secondContext { return !apart(first, second) }
+        if firstContext == secondContext { return true }
         // These handlers run before browser commands in their active state.
         // Shared catalog defaults are intentional; a changed chord may not
         // quietly hide another action in that state.
         let browserOverlap = (firstContext == .browser && onBrowser(second))
             || (secondContext == .browser && onBrowser(first))
-        let mailOverlap = (firstContext == .mail && agentOnBrowser.contains(second))
-            || (secondContext == .mail && agentOnBrowser.contains(first))
-            // Words being written hear mail's own keys there before the marks'.
-            || (firstContext == .mailWords && mailWhileWriting.contains(second))
-            || (secondContext == .mailWords && mailWhileWriting.contains(first))
         let chatOverlap = (firstContext == .chat && (agentOnBrowser.contains(second) || contextsOnBrowser.contains(secondContext)))
             || (secondContext == .chat && (agentOnBrowser.contains(first) || contextsOnBrowser.contains(firstContext)))
         let controlOverlap = (agentControls.contains(first) && contextsOnBrowser.contains(secondContext))
             || (agentControls.contains(second) && contextsOnBrowser.contains(firstContext))
-        if browserOverlap || mailOverlap || chatOverlap || controlOverlap {
+        if browserOverlap || chatOverlap || controlOverlap {
             if Shortcut.byAction[first]?.key == firstKey && Shortcut.byAction[second]?.key == secondKey { return false }
-            if browserOverlap && !(mailOverlap || chatOverlap || controlOverlap) {
+            if browserOverlap && !(chatOverlap || controlOverlap) {
                 let (browser, browserKey, other, otherKey) = firstContext == .browser
                     ? (first, firstKey, second, secondKey) : (second, secondKey, first, firstKey)
                 return !sharedByDefault(browser, browserKey, with: other, otherKey)
@@ -1661,11 +1486,11 @@ final class Keymap {
         return false
     }
 
-    /// ⌘1 to ⌘9 are the tabs' in a window and Mail's accounts and an
+    /// ⌘1 to ⌘9 are the tabs' in a window and an
     /// answer's picks where those are, all at their defaults. Moved from
     /// Go to Tab 1 to Go to Space 1, ⌘1 hides nothing it didn't hide
-    /// before, so it is shared the same way (register 1163: Mail's and the
-    /// answer's ⌘1, one of them on rows Settings doesn't show, kept ⌘1
+    /// before, so it is shared the same way (register 1163: the
+    /// answer's ⌘1 kept ⌘1
     /// from the spaces even once the tabs had let it go). Only the digits
     /// and only the spaces: ⌥↩ given Duplicate still takes it from the
     /// field, though Fill Form shares it there by default.
@@ -1826,7 +1651,7 @@ final class Keymap {
         // Context-only actions can share Copy, Paste or Undo. Their presence
         // must not make the native menu key available to a browser command.
         // Menu-backed actions here still allow moving their own menu keys.
-        if [.browser, .mail, .mailWords].contains(context), owner.flatMap({ current[$0] }) != hotkey,
+        if context == .browser, owner.flatMap({ current[$0] }) != hotkey,
            !others.contains(where: { Shortcut.titles[$0] != nil }),
            let title = Self.menuHolder(of: hotkey) {
             return .refused("Kept for “\(title)”.")

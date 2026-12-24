@@ -391,7 +391,6 @@ struct EmptyFolderDragTests {
         Store.settings.set(false, forKey: "mail")
         Store.settings.set(false, forKey: "search.suggest")
         let browser = Browser(windowID: UUID())
-        browser.lookForMailSignInLink = {}
         browser.dropSpare()
         browser.tabs.forEach { $0.close() }
         let prefs = browser.prefs

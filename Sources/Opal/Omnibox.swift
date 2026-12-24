@@ -296,7 +296,7 @@ struct Omnibox: View {
     /// Private at its foot as a site's search has its name.
     private var compactList: Bool {
         compact && query.place == nil && browser.emojiWords == nil
-            && !query.answering && browser.mailEmpty == nil
+            && !query.answering
     }
 
     /// The compact card's foot, kept under its rows: a site's search says
@@ -547,7 +547,7 @@ struct Omnibox: View {
                 } else if query.place == .selection, query.answering {
                     FieldAnswer(browser: browser, commands: browser.selectionCommands, height: room + fieldTall)
                         .footed(foot)
-                } else if let place = query.place, place != .emoji, place != .selection, place != .mail {
+                } else if let place = query.place, place != .emoji, place != .selection {
                     PlaceView(browser: browser, query: query, place: place, height: room + fieldTall)
                         .footed(foot)
                 } else if browser.emojiWords != nil {
@@ -595,11 +595,6 @@ struct Omnibox: View {
                         .frame(height: room + fieldTall)
                         .footed(foot)
                     }
-                } else if let empty = browser.mailEmpty {
-                    PlaceEmptyView(browser: browser, query: query, empty: empty)
-                        .belowField()
-                        .frame(height: room + fieldTall)
-                        .footed(foot)
                 } else if query.scope != nil || shy {
                     // A site's or an extension's search with nothing yet:
                     // empty, its mark and name still at the foot. Private
@@ -814,14 +809,14 @@ struct Omnibox: View {
         compactList && !compactFooted ? Self.compactInset : 0
     }
 
-    /// What stands beside the list, and the list's width then: Mail's New
-    /// Split's chosen thread, a request's preview, a phone's code.
+    /// What stands beside the list, and the list's width then:
+    /// a request's preview, a phone's code.
     private enum ListSide {
-        case mail, request(FieldRequest), phone
+        case request(FieldRequest), phone
 
         var width: CGFloat {
             switch self {
-            case .mail, .request: 320
+            case .request: 320
             case .phone: PhoneBeta.listWidth
             }
         }
@@ -831,7 +826,6 @@ struct Omnibox: View {
         // A row's preview must never resize the compact search. Its own
         // place can show the full view after an explicit transition.
         if compact && query.place == nil { return nil }
-        if query.place == .mail, query.stock.mail?.mode == .library { return .mail }
         if query.place == nil, let request = browser.chosenRequest, request.previewed { return .request(request) }
         if browser.phoneRowChosen { return .phone }
         return nil
@@ -840,9 +834,6 @@ struct Omnibox: View {
     @ViewBuilder
     private func sideView(_ side: ListSide?) -> some View {
         switch side {
-        case .mail:
-            MailLibraryPreview(chosen: browser.mailLibraryChosen)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         case .request(let request):
             RequestPreview(request: request)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -866,7 +857,7 @@ struct Omnibox: View {
             // as a launcher's root has them: Now, Recent Tabs, Places, or the
             // page's own. Typed-for rows need none.
             // The compact card has no headings: its few rows say what they are.
-            let quiet = !compact && (query.typed.isEmpty || browser.untouched != nil || query.place == .mail)
+            let quiet = !compact && (query.typed.isEmpty || browser.untouched != nil)
             ForEach(Array(offers.enumerated()), id: \.offset) { index, offer in
                 let section = quiet ? browser.quietSection(offer) : nil
                 if let section, index == 0 || browser.quietSection(offers[index - 1]) != section {
@@ -949,9 +940,8 @@ struct Omnibox: View {
         let chosen: Bool
         /// Under a heading, which already says what kind of row it is.
         var headed = false
-        /// What a mail row says at its end lives in Browser.mailRows, not in
-        /// the offer: a count read later changes only this, and without it
-        /// the row kept its old end until the pointer redrew it.
+        /// Bumped when what is kept was read again (Stock.version), so
+        /// the row is drawn again.
         var version = 0
         /// In the compact card: a sum is a row as any other, and the chosen
         /// row says what Return does at its end, as there is no foot to.
@@ -1069,7 +1059,6 @@ struct Omnibox: View {
                             // Under the chosen row's minus, kept in place so nothing moves.
                             kind("Bookmark").opacity(forgets ? 0 : 1)
                         case .setting: kind("Settings")
-                        case .mailAccount: kind("Mail")
                         case .quickAction(let id):
                             if let action = QuickActions.shared.action(id), let key = Hotkey(stored: action.shortcut) { caps(key.text) }
                         case .sum: kind("Sum")
@@ -1110,19 +1099,6 @@ struct Omnibox: View {
                                     kind(HintList.status(hint, now: Hints.now))
                                 }
                             }
-                        case .page(let what) where what.hasPrefix("mail:"):
-                            // Its key on the page, or how many and when.
-                            if let shown = Browser.mailRows[String(what.dropFirst(5))], !shown.end.isEmpty {
-                                if shown.row.keyed {
-                                    keystrokes(shown.end)
-                                } else if shown.end.count <= 3 {
-                                    caps(shown.end)
-                                } else {
-                                    kind(shown.end)
-                                }
-                            }
-                        case .page("mail-now"):
-                            FieldMailEnd(lit: lit)
                         case .page(let what) where what.hasPrefix("menu:"):
                             // Concrete menu actions carry their own remapped key.
                             if !offer.title.isEmpty { caps(offer.title) }
@@ -1157,9 +1133,6 @@ struct Omnibox: View {
                     .opacity(compact && chosen && !commanded ? 0 : 1)
                     if compact, chosen, !commanded, let does = browser.fieldActions.first?.title {
                         HStack(spacing: 8) {
-                            if offer.kind == .page("mail-now"), let item = FieldMail.item {
-                                MailCodeChip(item: item, size: 13.5).padding(.trailing, 4)
-                            }
                             kind(does)
                             caps("↩")
                         }
@@ -1178,9 +1151,6 @@ struct Omnibox: View {
                         .padding(.trailing, Omnibox.gutter - Omnibox.inset) // design: the plate's edge on the row's words' end
                 }
             }
-            // Shown but nothing to take (a Get Me To Zero age with no thread
-            // in it): dimmed, and never chosen (Browser.inert).
-            .opacity(quiet ? 0.4 : 1)
             .background {
                 if chosen {
                     RoundedRectangle(cornerRadius: compact ? Omnibox.compactCorner - Omnibox.compactInset : Radius.surface, style: .continuous)
@@ -1201,9 +1171,6 @@ struct Omnibox: View {
 
         /// Now's Show All, under its first four: its title is how many more.
         private var showsAll: Bool { offer.kind == .place(.now) && offer.key == "Show All in Now" }
-
-        /// A mail row shown but not to be taken (MailField's quiet rows).
-        private var quiet: Bool { Browser.inert(offer) }
 
         /// "Visited today", "Visited yesterday", "Visited Sep 3".
         static func visited(_ at: Date, now: Date = Date()) -> String {
@@ -1247,14 +1214,6 @@ struct Omnibox: View {
             KeyGlyphs(keys: keys, size: 13.5, tint: lit ? .white : Palette.muted)
         }
 
-        /// Keys pressed one after another, "G S": each keystroke its own
-        /// caps, a little apart.
-        private func keystrokes(_ keys: String) -> some View {
-            HStack(spacing: 4) {
-                ForEach(Array(keys.split(separator: " ").enumerated()), id: \.offset) { _, stroke in caps(String(stroke)) }
-            }
-        }
-
         /// What kind of answer this is, at a glance down the left: a site's
         /// own icon for a place, the app's own line for everything else.
         @ViewBuilder
@@ -1285,20 +1244,6 @@ struct Omnibox: View {
                 FieldMark(symbol: "agent.face", tint: .systemPurple)
             case .page("setup"):
                 FieldMark(symbol: "list.bullet", tint: .systemPurple)
-            case .page(let what) where what.hasPrefix("mail:"):
-                if case .account(let account)? = Browser.mailRows[String(what.dropFirst(5))]?.row {
-                    MailAccountMark(account: account, size: Omnibox.tile - 4)
-                        .frame(width: Omnibox.tile, height: Omnibox.tile)
-                } else if case .library(let id)? = Browser.mailRows[String(what.dropFirst(5))]?.row {
-                    FieldMark(symbol: Browser.mailRows[String(what.dropFirst(5))]?.symbol ?? "envelope",
-                              tint: MailSplitLibrary.tint(id))
-                } else {
-                    FieldMark(symbol: Browser.mailRows[String(what.dropFirst(5))]?.symbol ?? "envelope")
-                }
-            case .mailAccount(let account):
-                // As the column's chooser draws it: its photo or its letter.
-                MailAccountMark(account: account, size: Omnibox.tile - 4)
-                    .frame(width: Omnibox.tile, height: Omnibox.tile)
             case .page(let what) where what.hasPrefix("ext:"):
                 // The extension's own icon, as on its pin.
                 if let icon = Browser.extensionCommand(what).icon {
@@ -1312,8 +1257,6 @@ struct Omnibox: View {
                 }
             case .page(let what) where what.hasPrefix("us"):
                 FieldMark(symbol: "puzzlepiece.extension")
-            case .page("mail-now"):
-                FieldMailMark(browser: browser)
             case .page("wrapped"):
                 // The arcade icon Opal Wrapped unlocks.
                 Image(nsImage: AppIconStyle.picture(.arcade, dark: false))

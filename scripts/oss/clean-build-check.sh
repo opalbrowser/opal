@@ -14,8 +14,8 @@
 # test summary at the end, so `./farm log JOB` holds the result. Don't
 # `./farm fetch` it: the clean checkout and its .build are in there too.
 #
-# OPAL_OSS_STEPS picks steps (comma separated): build, lint, mailcore, test,
-# cef. Default: all.
+# OPAL_OSS_STEPS picks steps (comma separated): build, lint, test, cef.
+# Default: all.
 set -uo pipefail
 
 SRC="$(cd "$(dirname "$0")/../.." && pwd -P)"
@@ -38,7 +38,7 @@ git -C "$WORK/src" init -q
 git -C "$WORK/src" add -A
 git -C "$WORK/src" -c user.name=check -c user.email=check@localhost commit -qm clean
 
-STEPS=",${OPAL_OSS_STEPS:-build,lint,mailcore,test,cef},"
+STEPS=",${OPAL_OSS_STEPS:-build,lint,test,cef},"
 want() { case "$STEPS" in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 for name in $(env | sed -n 's/^\(OPAL_[A-Za-z0-9_]*\)=.*/\1/p'); do
   [ "$name" = OPAL_FARM_OUT ] || unset "$name"
@@ -78,7 +78,6 @@ if want lint; then
   step parse-check scripts/swift-parse-check --base HEAD
   step design-check ./design-check --base HEAD
 fi
-want mailcore && step mailcore-tests swift test --filter MailCoreTests
 # The whole suite as CI runs it; tests that need a test screen skip
 # themselves (TestScreen.available).
 want test && step swift-test swift test

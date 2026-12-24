@@ -1,20 +1,14 @@
 import Foundation
-import MailCore
 
 // What an agent may know of the user's calendar and how it adds to it: the
 // `calendar` and `calendar_add` tools.
 //
-// Read: what Meetings.busy reads for invitations and free slots, each
-// connected Google account's primary calendar and the Mac's calendars where
-// macOS already lets Opal read them, never asked for here. A meeting of
-// today's or tomorrow's says its call's link, as the tabs do.
+// Read: what Meetings.busy reads, the Mac's calendars where macOS already
+// lets Opal read them, never asked for here. A meeting of today's or
+// tomorrow's says its call's link, as the tabs do.
 //
-// Free: `calendar_free`, the free time of the working days ahead in the
-// working hours Settings › Mail › Calendar keeps, as ⇧⌘A's slots read it
-// (MailSlots), from the same calendars.
-//
-// Add: Google gave Opal its calendar to read only (calendar.events.readonly),
-// so a new event is Google Calendar's own event page, filled in (a repeat
+// Add: Opal reads calendars and never writes them, so a new event is
+// Google Calendar's own event page, filled in (a repeat
 // as its RRULE), opened in the agent's tab, and a change to one is that
 // event's own edit page (`event`, as `calendar` names it). Save there is the
 // user's account doing it, with Google's own question about emailing the
@@ -64,7 +58,7 @@ enum AgentCalendar {
 
     static func describe(_ busy: [BusyTime]?, from: Date, days: Int, meetings: [Meeting]) -> String {
         guard let busy else {
-            return "No calendar Opal can read. Google's comes with the account connected in Settings › Mail (its consent includes the calendar); the Mac's calendars once macOS lets Opal read them (System Settings › Privacy & Security › Calendars)."
+            return "No calendar Opal can read. The Mac's calendars are read once macOS lets Opal read them (System Settings › Privacy & Security › Calendars)."
         }
         let calendar = Calendar.current
         let dayName = AppDates.formatter()
@@ -89,7 +83,7 @@ enum AgentCalendar {
                 out += "- \(time)  \(event.title.isEmpty ? "(no title)" : event.title)\(maybe)\(call)\(id)\n"
             }
         }
-        return out + "\nFree time is what isn't listed; calendar_free gives it in working hours. To add an event, calendar_add; to change one, calendar_add with its event."
+        return out + "\nFree time is what isn't listed. To add an event, calendar_add; to change one, calendar_add with its event."
     }
 
     /// A Google event's id as its page names it (htmlLink's `eid`), the
@@ -108,14 +102,13 @@ enum AgentCalendar {
         return text.range(of: "^[A-Za-z0-9_-]{8,}={0,2}$", options: .regularExpression) != nil ? text : nil
     }
 
-    /// The free time of the next working days, in working hours (Settings ›
-    /// Mail › Calendar, as ⇧⌘A reads them), each day's free stretches long
+    /// The free time of the next working days, in working hours, each day's free stretches long
     /// enough for `minutes`, runs of slots said as one.
-    static func free(_ busy: [BusyTime]?, from now: Date, days: Int, minutes: Int?, hours: MailSlots.Hours = MailSlots.hours) -> String {
+    static func free(_ busy: [BusyTime]?, from now: Date, days: Int, minutes: Int?, hours: FreeSlots.Hours = FreeSlots.Hours()) -> String {
         guard let busy else { return describe(nil, from: now, days: 1, meetings: []) }
         var asked = hours
         if let minutes { asked.length = max(5, min(minutes, 8 * 60)) }
-        let slots = MailSlots.free(busy: busy, from: now, hours: asked, days: days)
+        let slots = FreeSlots.free(busy: busy, from: now, hours: asked, days: days)
         let clock = AppDates.formatter()
         clock.dateFormat = "HH:mm"
         let dayName = AppDates.formatter()
@@ -125,14 +118,14 @@ enum AgentCalendar {
         var out = "# Free time, \(asked.length) minutes or more, working hours \(start)–\(end) (\(TimeZone.current.identifier))\n"
         guard !slots.isEmpty else { return out + "\nNothing free in the next \(days) working days.\n" }
         var grouped: [(Date, [DateInterval])] = []
-        for run in MailSlots.merged(slots) {
+        for run in FreeSlots.merged(slots) {
             let day = calendar.startOfDay(for: run.start)
             if grouped.last?.0 == day { grouped[grouped.count - 1].1.append(run) } else { grouped.append((day, [run])) }
         }
         for (day, runs) in grouped {
             out += "- \(dayName.string(from: day)): " + runs.map { "\(clock.string(from: $0.start))–\(clock.string(from: $0.end))" }.joined(separator: ", ") + "\n"
         }
-        return out + "\nOnly the user's own calendars: others' free time isn't known, so offer them a few of these. Working hours and the slot length are Settings › Mail › Calendar's."
+        return out + "\nOnly the user's own calendars: others' free time isn't known, so offer them a few of these."
     }
 
     /// The Google account the event goes in: the one asked for when it is

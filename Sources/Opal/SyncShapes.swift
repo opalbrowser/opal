@@ -330,7 +330,7 @@ enum SyncShapes {
     // MARK: Routines
 
     /// What each routine is, and which Mac runs it; how its runs went
-    /// (last, what it said, its chat, the mail it has done) stays on the
+    /// (last, what it said, its chat) stays on the
     /// Mac that ran them. One from before sync is run by the Mac that sends
     /// it first. A plugin's routines (`boost:`) don't go: each Mac makes
     /// them from the plugins it has.
@@ -340,7 +340,6 @@ enum SyncShapes {
             if routine.runsOn == nil { routine.runsOn = device }
             routine.last = nil; routine.said = nil; routine.session = nil
             routine.chat = nil; routine.found = nil; routine.ended = nil
-            routine.mailSince = nil; routine.mailDone = nil
             routine.tabs = routine.tabs?.map(History.unsigned)
             guard case .object(var fields)? = try? Value(encoding: routine) else { continue }
             fields["id"] = nil
@@ -895,9 +894,9 @@ enum SyncShapes {
 
     /// The settings that are yours rather than this Mac's, by key, and by
     /// prefix for those kept per site or per extension. A key not here
-    /// stays on this Mac: new keys are local until someone adds them. Mail's
-    /// splits, lists and their order stay too: their rules name senders,
-    /// subjects and Gmail's labels (docs/casa.md, Sync).
+    /// stays on this Mac: new keys are local until someone adds them. The
+    /// mail settings an older Opal on another Mac still sends ("mail.motion"
+    /// and the rest) are not here, so they are neither taken nor removed.
     static let settingKeys: Set<String> = [
         "look", "backdrop", "sidebar", "tabs.glyph", "sidebar.density", "addressbar", "addressbar.full-url", "peek.address",
         "bookmarks.bar", "pages.zoom", "pages.fonts", "pages.dark", "pages.darkLook", "appearance.appIcon", StoneDraw.pickKey,
@@ -912,15 +911,14 @@ enum SyncShapes {
         "passkeys.offer", "codes.mail",
         "agents.asking", "agents.askOpens", "agents.messages", "agents.forget", "agents.exceptions",
         "tidy.titles", "folders.names", "tidy.downloads",
-        "mail.motion", "mail.signature.replies",
-        "mail.badge", "mail.undo", "mail.sense", "mail.time.shift", "downloads.ask", "uploads.finder",
+        "downloads.ask", "uploads.finder",
         "field.favorites", "field.firstRow", "field.under", "field.under.off", "field.sections", "field.sections.off", "field.frequentReach", "field.rows",
         "field.page.order", "field.page.hiddenKinds", "field.page.base",
         "field.page.kept", "stamp.info", "stamp.since", "activity.person", "gift.firstEdition.receipt",
         "invite.charm.left", "invite.charm.right",
     ]
     static let settingPrefixes = [shortcutPrefix, "zoom.", "dark.", "capture.", "location.", "notifications.", "open.", "shield.paused",
-                                  "extensions.access.", "extensions.settings.", "extensions.keys.", "extensions.commands.", "mail.slots.", "mail.zero.", "models."]
+                                  "extensions.access.", "extensions.settings.", "extensions.keys.", "extensions.commands.", "models."]
     /// Switching spaces writes the window's paint into these defaults.
     /// Only a space's paint record is shared, never which one is worn here.
     /// Per-window selections (window.<id>.space) are outside the allowlist too.

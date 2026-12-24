@@ -5,19 +5,15 @@ import Testing
 // Owns Questions.shared for every keyboard fixture, including nested QuitOmniboxKeysTests.
 @Suite(.serialized, .alone(.side, .agents))
 struct QuestionKeysTests {
-    @MainActor private func withMail(_ run: (ContentView, NSWindow) async throws -> Void) async throws {
+    @MainActor private func withWindow(_ run: (ContentView, NSWindow) async throws -> Void) async throws {
         _ = NSApplication.shared
         let id = UUID(), browser = Browser(windowID: id)
-        let tab = browser.open(URL(string: "about:blank")!, foreground: true)
-        tab.restore(url: MailPage.url, title: "Mail")
-        browser.spaceID = Space.mailID
+        _ = browser.open(URL(string: "about:blank")!, foreground: true)
         browser.editing = false
         let window = NSWindow(contentRect: NSRect(x: -30000, y: 0, width: 300, height: 200),
                               styleMask: [.titled], backing: .buffered, defer: false)
-        let previousBrowser = MailDesk.shared.browser
         defer {
             Questions.shared.answer(false)
-            MailDesk.shared.browser = previousBrowser
             try? FileManager.default.removeItem(at: Store.file("session-window-\(id.uuidString).json"))
         }
         try await run(ContentView(browser: browser), window)
@@ -43,8 +39,8 @@ struct QuestionKeysTests {
     }
 
     @MainActor @Test(arguments: [UInt16(36), UInt16(76)])
-    func dialogConfirmsBeforeMailOpensARow(_ code: UInt16) async throws {
-        try await withMail { view, window in
+    func dialogConfirmsOnReturnAndEnter(_ code: UInt16) async throws {
+        try await withWindow { view, window in
             let answer = try await ask(Question(title: "Continue?", yes: "Continue"))
             #expect(view.take(try press(code, in: window)))
             #expect(Questions.shared.current == nil)
@@ -55,7 +51,7 @@ struct QuestionKeysTests {
     }
 
     @MainActor @Test func dangerousDialogKeepsBareReturnThenConfirms() async throws {
-        try await withMail { view, window in
+        try await withWindow { view, window in
             let question = Question(title: "Remove?", yes: "Remove", danger: true)
             let answer = try await ask(question)
             #expect(view.take(try press(36, in: window)))
@@ -69,8 +65,8 @@ struct QuestionKeysTests {
 
     @MainActor @Test(arguments: [UInt16(36), UInt16(53)])
     func modalDialogKeepsKeysFromTheUnderlyingEditor(_ code: UInt16) async throws {
-        try await withMail { view, window in
-            let editor = MailWordsView.make()
+        try await withWindow { view, window in
+            let editor = NSTextView(frame: window.contentView!.bounds)
             window.contentView = editor
             #expect(window.makeFirstResponder(editor))
             let answer = try await ask(Question(title: "Continue?", yes: "Continue"))
@@ -83,8 +79,8 @@ struct QuestionKeysTests {
     }
 
     @MainActor @Test(arguments: [UInt16(36), UInt16(53)])
-    func dialogFieldKeepsItsKeysFromMail(_ code: UInt16) async throws {
-        try await withMail { view, window in
+    func dialogFieldKeepsItsKeys(_ code: UInt16) async throws {
+        try await withWindow { view, window in
             let editor = NSTextView(frame: window.contentView!.bounds)
             window.contentView = editor
             #expect(window.makeFirstResponder(editor))
@@ -98,7 +94,7 @@ struct QuestionKeysTests {
     }
 
     @MainActor @Test func undimmedQuestionLeavesTypingKeysInTheEditor() async throws {
-        try await withMail { _, window in
+        try await withWindow { _, window in
             let editor = NSTextView(frame: window.contentView!.bounds)
             window.contentView = editor
             #expect(window.makeFirstResponder(editor))
@@ -113,7 +109,7 @@ struct QuestionKeysTests {
 
     @MainActor @Test(arguments: [UInt16(36), UInt16(76), UInt16(53)])
     func passwordImportButtonsAnswerTheirAdvertisedKeys(_ code: UInt16) async throws {
-        try await withMail { view, window in
+        try await withWindow { view, window in
             let question = PasswordsToApple.question(count: 1164)
             #expect(question.place == .plain)
             #expect(question.yes == "Import")
@@ -129,7 +125,7 @@ struct QuestionKeysTests {
 
     @MainActor @Test(arguments: [UInt16(36), UInt16(53)])
     func passwordImportKeepsModifiedKeysForThePage(_ code: UInt16) async throws {
-        try await withMail { _, window in
+        try await withWindow { _, window in
             let question = PasswordsToApple.question(count: 1)
             let answer = try await ask(question)
             #expect(!Questions.shared.key(try press(code, in: window, flags: .option)))
@@ -140,7 +136,7 @@ struct QuestionKeysTests {
     }
 
     @MainActor @Test func emptyDialogFieldKeepsReturnBeforeItGetsFocus() async throws {
-        try await withMail { view, window in
+        try await withWindow { view, window in
             let field = Question.Field("   ", prompt: "Name")
             let question = Question(title: "Name", yes: "Save", field: field)
             let answer = try await ask(question)
@@ -155,7 +151,7 @@ struct QuestionKeysTests {
     }
 
     @MainActor @Test func undimmedDialogLeavesOtherTextFieldsTheirKeys() async throws {
-        try await withMail { _, window in
+        try await withWindow { _, window in
             let editor = NSTextView(frame: window.contentView!.bounds)
             editor.isFieldEditor = true
             window.contentView = editor

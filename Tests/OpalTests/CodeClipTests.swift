@@ -1,5 +1,4 @@
 import AppKit
-import MailCore
 import Testing
 @testable import Opal
 

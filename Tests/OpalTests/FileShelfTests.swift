@@ -1,11 +1,11 @@
+import AppKit
 import Foundation
 import Testing
 @testable import Opal
-@testable import MailCore
 
-// Files (FileShelf): what you gave sites, mail's files, the words inside
-// them, what an agent is told, and a page's file field putting what that
-// site was given first.
+// Files (FileShelf): what you gave sites, the words inside them, what an
+// agent is told, and a page's file field putting what that site was given
+// first.
 @MainActor
 struct FileShelfTests {
     static func folder() -> URL {
@@ -24,12 +24,19 @@ struct FileShelfTests {
         return url
     }
 
-    static func mailFile(_ name: String, from: String, sent: Bool = false, path: String?, ago days: Double = 1) -> ShelfFile {
-        ShelfFile(id: "mail.me@x.test|m\(name)|1", name: name, date: Date().addingTimeInterval(-days * 86_400), size: 2_048,
-                  origin: .mail(account: "me@x.test", message: "m1", thread: "thread1", from: MailPerson(name: from, address: "ivan@landlord.test"),
-                                to: [MailPerson(name: "Anna Lee", address: "anna@brightkeys.test")], subject: "Re: Lease, signed copy", sent: sent),
-                  file: MailFile(part: "1", name: name, mime: "application/pdf", size: 2_048, attachmentID: "a", contentID: "", inline: false),
-                  path: path)
+    static func png(width: Int, height: Int) -> Data {
+        let image = NSImage(size: NSSize(width: width, height: height), flipped: false) { rect in
+            NSColor.systemBlue.setFill()
+            rect.fill()
+            return true
+        }
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4,
+                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        image.draw(in: NSRect(x: 0, y: 0, width: width, height: height))
+        NSGraphicsContext.restoreGraphicsState()
+        return rep.representation(using: .png, properties: [:])!
     }
 
     @Test func aSnippetIsTheWordsAroundWhatWasFound() {
@@ -97,13 +104,13 @@ struct FileShelfTests {
         let scan = Self.write("scan", "passport-scan.jpg", in: folder)
         let kept = [Keep(name: "Invoice-1042.pdf.txt", from: "stripe.com", path: invoice.path, date: Date())]
         shelf.gave([scan], to: "united.com")
-        #expect(shelf.search("", from: nil, loot: kept, mail: false, limit: 20).map(\.name).sorted() == ["Invoice-1042.pdf.txt", "passport-scan.jpg"])
-        #expect(shelf.search("", from: "downloaded", loot: kept, mail: false, limit: 20).map(\.name) == ["Invoice-1042.pdf.txt"])
-        #expect(shelf.search("", from: "sent", loot: kept, mail: false, limit: 20).map(\.name) == ["passport-scan.jpg"])
-        #expect(shelf.search("united", from: nil, loot: kept, mail: false, limit: 20).map(\.name) == ["passport-scan.jpg"])
+        #expect(shelf.search("", from: nil, loot: kept, limit: 20).map(\.name).sorted() == ["Invoice-1042.pdf.txt", "passport-scan.jpg"])
+        #expect(shelf.search("", from: "downloaded", loot: kept, limit: 20).map(\.name) == ["Invoice-1042.pdf.txt"])
+        #expect(shelf.search("", from: "sent", loot: kept, limit: 20).map(\.name) == ["passport-scan.jpg"])
+        #expect(shelf.search("united", from: nil, loot: kept, limit: 20).map(\.name) == ["passport-scan.jpg"])
         shelf.learn([invoice.path])
         for _ in 0..<100 where shelf.text(invoice.path) == nil { try? await Task.sleep(nanoseconds: 50_000_000) }
-        let found = shelf.search("total $48", from: nil, loot: kept, mail: false, limit: 20)
+        let found = shelf.search("total $48", from: nil, loot: kept, limit: 20)
         #expect(found.map(\.name) == ["Invoice-1042.pdf.txt"])
         #expect(found.first?.line?.contains("total $48") == true)
         let said = FileShelf.describe(found)
@@ -117,7 +124,7 @@ struct FileShelfTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let shelf = Self.shelf(folder)
         let shot = folder.appendingPathComponent("shot.png")
-        try MailAttachmentTests.png(width: 8, height: 8).write(to: shot)
+        try Self.png(width: 8, height: 8).write(to: shot)
         let clip = folder.appendingPathComponent("clip.mov")
         try Data((0..<4_000).map { UInt8($0 % 13) }).write(to: clip)
         let notes = Self.write("Gate B12 at 9:40", "notes.txt", in: folder)
@@ -140,32 +147,17 @@ struct FileShelfTests {
         #expect((nowhere["error"] as? String)?.contains("isn't in Files") == true)
     }
 
-    @Test func aMailFileSaysWhoSentItOrWhoItWentTo() {
-        let got = Self.mailFile("Lease agreement, signed.pdf", from: "Ivan Petrov", path: nil)
-        #expect(got.said == "Ivan Petrov")
-        #expect(got.subject == "Re: Lease, signed copy")
-        #expect(Hints.mailThread(got.thread)?.thread == "thread1")
-        #expect(!got.sent)
-        let sent = Self.mailFile("W-9 2026.pdf", from: "Me", sent: true, path: nil)
-        #expect(sent.said == "Sent to Anna Lee")
-        #expect(sent.sent)
-    }
-
-    @Test func aPageFieldOffersWhatThatSiteWasGivenThenMailsFiles() {
+    @Test func aPageFieldOffersWhatThatSiteWasGiven() {
         let folder = Self.folder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let scan = Self.write("scan", "passport-scan.jpg", in: folder)
-        let pass = Self.write("pdf", "Boarding pass.pdf", in: folder)
         let given = [FileShelf.Upload(path: scan.path, name: "passport-scan.jpg", host: "united.com", date: Date().addingTimeInterval(-86_400))]
-        let mail = [Self.mailFile("Boarding pass.pdf", from: "United", path: pass.path),
-                    Self.mailFile("Old.pdf", from: "United", path: pass.path, ago: 90),
-                    Self.mailFile("Not here.pdf", from: "United", path: nil)]
-        let rows = FileRows.shelfRows(given: given, mail: mail, host: "www.united.com", accept: [], now: Date())
-        #expect(rows.map(\.section) == ["Sent to united.com Before", "From Mail"])
-        #expect(rows.map(\.title) == ["passport-scan.jpg", "Boarding pass.pdf"])
+        let rows = FileRows.shelfRows(given: given, host: "www.united.com", accept: [], now: Date())
+        #expect(rows.map(\.section) == ["Sent to united.com Before"])
+        #expect(rows.map(\.title) == ["passport-scan.jpg"])
         #expect(rows[0].source == "Sent 1d ago" || rows[0].source.hasPrefix("Sent "))
         // Kept to what the field takes.
-        let images = FileRows.shelfRows(given: given, mail: mail, host: "united.com", accept: ["image/*"], now: Date())
+        let images = FileRows.shelfRows(given: given, host: "united.com", accept: ["image/*"], now: Date())
         #expect(images.map(\.title) == ["passport-scan.jpg"])
     }
 }

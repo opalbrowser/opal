@@ -179,8 +179,6 @@ struct FieldFavoritesTests {
         #expect(Shortcut.byAction[.fieldFavorite]?.key == Hotkey("f", [.shift, .command]))
         #expect(Shortcut.byAction[.fieldFavoriteUp]?.key == Hotkey("↑", [.option, .command]))
         #expect(Shortcut.byAction[.fieldFavoriteDown]?.key == Hotkey("↓", [.option, .command]))
-        // Mail's From has ⇧⌘F too, heard only in mail, never in the field.
-        #expect(!Keymap.conflicts(.fieldFavorite, Hotkey("f", [.shift, .command]), .mailFrom, Hotkey("f", [.shift, .command])))
         let action = FieldAction(id: "favorite", title: "Add to Favorites", keys: "⇧⌘F") {}
         #expect(action.shortcut == .fieldFavorite)
     }

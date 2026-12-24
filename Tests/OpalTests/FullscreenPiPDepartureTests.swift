@@ -42,7 +42,6 @@ struct FullscreenPiPDepartureTests {
             Store.settings.set(false, forKey: "mail")
             Store.settings.set(false, forKey: "experimental.mail")
             browser = Browser(windowID: id)
-            browser.lookForMailSignInLink = {}
             browser.dropSpare()
             browser.history = History([])
             initialMaster = browser.prefs.floatsOnLeave

@@ -215,8 +215,6 @@ enum Command: String, CaseIterable {
     /// over while Arc has some not here yet (ArcBoosts, register #447).
     case newBoost, arcBoosts
     case customizeSite, customizationOn, customizationOff
-    /// Mail's space, and back to your tabs from it (MailSpace, ⇧⌘I).
-    case mail
     /// The space's look, in a card over the window it paints (LookCard).
     case look
     /// A folder of yours among the kept tabs, empty, to put tabs in (Kept.swift).
@@ -265,7 +263,7 @@ enum Command: String, CaseIterable {
     case keepSearchAsFolder, followSiteInFolder, updateLiveFolder, stopLiveFolder, translatePage, fillForm, copyPageMarkdown
     case savePageMarkdown, captureFullPage, capturePortrait, keepPeek, splitPeek, closePeek, smallWindow
     case fullScreen, undoBrowserAction, showChat, hideChat, takeOverAgent, handBackAgent, stopAgent
-    case muteCall, unmuteCall, joinMeeting, openMeetingThread, inspectElement, errorsAndNetwork, measurePage
+    case muteCall, unmuteCall, joinMeeting, inspectElement, errorsAndNetwork, measurePage
     case focusOtherHalf, swapHalves, developerPanel, showFullURL, showSiteURL, lightTheme, darkTheme
     case systemTheme, shortcuts, importBrowser, copyDiagnostics, tab1, tab2, tab3
     case tab4, tab5, tab6, tab7, tab8, lastTab
@@ -283,7 +281,6 @@ enum Command: String, CaseIterable {
         switch self {
         case .newWindow: return "New Window"
         case .newTab: return "New Tab"
-        case .mail: return "Open Mail"
         case .privateTab: return "New Private Window"
         case .blankWindow: return "Blank Window"
         case .reopen: return "Reopen Closed Tab"
@@ -383,7 +380,6 @@ enum Command: String, CaseIterable {
         switch self {
         case .closeBefore: return Shortcut.titles(sidebar: browser.prefs.sidebar)[.closeBefore]!
         case .closeAfter: return Shortcut.titles(sidebar: browser.prefs.sidebar)[.closeAfter]!
-        case .mail: return browser.inMail ? "Back to Your Tabs" : "Open Mail"
         // As the picked tabs' menu says it.
         case .folderWithTabs:
             let count = browser.chosen.filter(\.keepable).count
@@ -466,7 +462,6 @@ enum Command: String, CaseIterable {
         case .blankWindow: return "new blank window"
         case .bookmarks: return "favorites"
         case .passwords: return "keychain"
-        case .mail: return "inbox gmail email open mail"
         case .autofill: return "autofill wallet"
         case .bringCards: return "import cards import addresses"
         case .settings: return "preferences prefs"
@@ -505,7 +500,6 @@ enum Command: String, CaseIterable {
         switch self {
         case .newWindow: return "normal regular browsing open"
         case .newTab: return "blank open empty"
-        case .mail: return "messages letters gmail inbox"
         case .privateTab: return "shy secret window"
         case .blankWindow: return "empty window apart tabs of its own"
         case .reopen: return "undo closed restore back"
@@ -606,7 +600,6 @@ enum Command: String, CaseIterable {
         switch self {
         case .newWindow: return "opal.window.plus"
         case .newTab: return "opal.tab.plus"
-        case .mail: return "opal.mail"
         case .privateTab: return "incognito"
         case .blankWindow: return "opal.window"
         case .reopen: return "opal.tab.undo"
@@ -696,7 +689,6 @@ enum Command: String, CaseIterable {
                 return key.text
             case .closeBefore: return Keymap.shared.keys(.closeBefore)?.text ?? ""
             case .closeAfter: return Keymap.shared.keys(.closeAfter)?.text ?? ""
-            case .mail: return Keymap.shared.keys(.mail)?.text ?? ""
             case .folderWithTabs: return Keymap.shared.keys(.folderWithTabs)?.text ?? ""
             case .blankWindow: return Keymap.shared.keys(.blankWindow)?.text ?? ""
             case .newTabInFolder: return Keymap.shared.keys(.newTabInFolder)?.text ?? ""
@@ -712,7 +704,6 @@ enum Command: String, CaseIterable {
         switch self {
         case .newWindow: return "⌘N"
         case .newTab: return "⌘T"
-        case .mail: return "⇧⌘I"
         case .privateTab: return "⇧⌘N"
         case .reopen: return "⇧⌘T"
         case .history: return "⌘Y"
@@ -772,7 +763,7 @@ enum Command: String, CaseIterable {
     /// and Return should never print it, or close it, or copy from it.
     var opens: Bool {
         switch self {
-        case .customizeSite, .boostStore, .newBoost, .arcBoosts, .newWindow, .newTab, .privateTab, .blankWindow, .reopen, .history, .downloads, .bookmarks, .passwords, .autofill, .bringCards, .settings, .manual, .feedback, .invite, .wrapped, .splitView, .mail, .jsonSetting:
+        case .customizeSite, .boostStore, .newBoost, .arcBoosts, .newWindow, .newTab, .privateTab, .blankWindow, .reopen, .history, .downloads, .bookmarks, .passwords, .autofill, .bringCards, .settings, .manual, .feedback, .invite, .wrapped, .splitView, .jsonSetting:
             return true
         // Only its picking starts: nothing is taken until a click, and esc
         // leaves it.
@@ -820,7 +811,6 @@ enum Command: String, CaseIterable {
             return browser.fieldGuest == nil && (page || browser.closesWindowOnCloseTab)
         case .hidden: return page && !browser.hereVeils.isEmpty
         case .darkPage: return browser.darkPageReady() != nil
-        case .mail: return browser.prefs.usesMail && (MailCenter.shared.connected || browser.inMail)
         case .pinTab:
             if let pair = browser.pair(of: browser.activeID) { return browser.canPinPair(pair) }
             return page && browser.active?.pin == nil
@@ -908,7 +898,6 @@ enum Command: String, CaseIterable {
         case .newWindow: browser.newWindow()
         case .newTab:
             if browser.tabs.isEmpty { browser.pressNewTab() } else { browser.newTab() }
-        case .mail: browser.toggleMail()
         case .privateTab: browser.newPrivateWindow()
         case .blankWindow: browser.newBlankWindow()
         case .reopen: browser.reopen()
@@ -1065,7 +1054,7 @@ enum Command: String, CaseIterable {
         if matchesExactly(text) { return true }
         switch self {
         case .sleepTabs, .keepTab, .releaseTab, .muteTab, .unmuteTab, .moveToFolder, .moveToSpace,
-             .resetPinnedTab, .replacePinnedURL, .editPinnedURL, .folderWithTabs, .newTabInFolder, .mail,
+             .resetPinnedTab, .replacePinnedURL, .editPinnedURL, .folderWithTabs, .newTabInFolder,
              .closeBefore, .closeAfter:
             return Self.normalizedName(title(in: browser)) == Self.normalizedName(text)
         default: return false

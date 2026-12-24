@@ -233,7 +233,7 @@ struct ChatResultCard: View {
                 DateTile(at: card.at.map { Date(timeIntervalSince1970: $0) })
                 two(card.title, [card.hours(), card.detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " \u{00B7} "))
             case .promise:
-                SymbolTileView(page: .mail, side: 28)
+                SymbolTileView(symbol: "envelope", tint: .systemBlue, side: 28)
                 promise
                     .font(.system(size: 13))
                     .foregroundStyle(Palette.ink)

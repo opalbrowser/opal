@@ -10,9 +10,4 @@ struct AssistantConnectionRegressionTests {
         #expect(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
             .contains(URLQueryItem(name: "product", value: "grok-bot")) == true)
     }
-
-    @Test func cursorMailConsentDoesNotClaimAnthropicReceivesIt() {
-        #expect(MailConsent.company("Cursor") == "Cursor")
-        #expect(!MailConsent.terms("Cursor").contains("Anthropic"))
-    }
 }

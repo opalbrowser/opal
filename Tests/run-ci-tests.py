@@ -19,8 +19,8 @@ import uuid
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-TARGETS = ("OpalTests", "MailCoreTests")
-CASE_ID = re.compile(r"(OpalTests|MailCoreTests)\.([^/\s]+)/([^\r\n]+)")
+TARGETS = ("OpalTests",)
+CASE_ID = re.compile(r"(OpalTests)\.([^/\s]+)/([^\r\n]+)")
 HEAVY = {"LibraryChromeTests", "LibraryMotionTests", "SidebarPressTests", "PinDefaultDropTests",
          "PinDragTests", "TabCaptureTests", "PageFullScreenMoveTests", "SecureInputTests",
          "CompositionReturnTests", "InputMethodTests", "OmniboxInputMethodTests",
@@ -70,15 +70,12 @@ NAMED_SKIPS = {
     # Set up by a script of their own, or run by hand for their numbers.
     "OpalTests.GeminiTerminalDiagnosticsTests/aHelperNeverReturnsAnEarlyAnswerAfterALateProcessFailure()":
         "OPAL_GEMINI_ONCE_FIXTURE",
-    "OpalTests.GmailConnectionGateTests": "a made-up Google client in the environment",
     "OpalTests.LocalNetworkCostTests": "a run of its own, for its timings",
     "OpalTests.ManualUpdateTests/testManualCheckKeepsSavedChannel": "scripts/runs/manual_update_tests.py",
     "OpalTests.ShieldSourceLifecycleTests": "OPAL_CHECK_WORLD",
     "OpalTests.TransparencyCompositorTests/actualBrowserChromeBlursTheDesktopAndKeepsItsPageOpaque()":
         "screen capture (OPAL_TRANSPARENCY_CAPTURE)",
-    "OpalTests.PasswordManagersTests/unlockPasswordKeychainRoundTrip()": "the login keychain (OPAL_LOGIN_KEYCHAIN)",
-    "MailCoreTests.ICloudWireTests/iCloudsRealServersRefuseAMadeUpPasswordAsAPassword()": "Apple's servers (OPAL_MAIL_WIRE)",
-    "MailCoreTests.MailStoreLagBench": "a run of its own, for its timings (OPAL_MAIL_BENCH)"}
+    "OpalTests.PasswordManagersTests/unlockPasswordKeychainRoundTrip()": "the login keychain (OPAL_LOGIN_KEYCHAIN)"}
 
 
 def named_skip(case):

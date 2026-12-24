@@ -379,7 +379,7 @@ enum ColumnLayout {
 
     /// Where the pins start: under the lights, or the plate.
     static func pinsTop(_ browser: Browser) -> CGFloat {
-        browser.inMail ? Metrics.strip : SideBar.pinsTop(plated: browser.sidePlated, extensions: SidePlate.pinsHeight(in: browser))
+        SideBar.pinsTop(plated: browser.sidePlated, extensions: SidePlate.pinsHeight(in: browser))
     }
 
     /// The pins and the space's name over the rows, where SideBar draws
@@ -419,7 +419,7 @@ enum ColumnLayout {
             let y = top + pinBlock(count: cells.count, width: width)
             items.append(ColumnItem(id: "private name", kind: .privateName, indent: 0, y: y,
                                     height: SideBar.row, x: 0, width: width - 2 * SideBar.margin))
-        } else if browser.namesSpaces, !browser.inMail {
+        } else if browser.namesSpaces {
             let y = top + pinBlock(count: cells.count, width: width)
             items.append(ColumnItem(id: "name " + browser.spaceID.uuidString, kind: .name(browser.space), indent: 0, y: y,
                                     height: SideBar.row, x: 0, width: width - 2 * SideBar.margin))

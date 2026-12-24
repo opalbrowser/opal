@@ -7,7 +7,7 @@ import AppKit
 // the plain icon again.
 //
 // The tile's content view draws the icon itself and the bar over it. The
-// Mail badge (MailNotify.badge) is the Dock's own label and is drawn over
+// Mail badge (MacNotices.badge) is the Dock's own label and is drawn over
 // whatever the tile shows, so it stays as it is.
 
 @MainActor

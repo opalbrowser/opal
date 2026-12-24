@@ -279,12 +279,6 @@ final class SpaceTray: NSView {
     private(set) static weak var shown: SpaceTray?
     /// The browser, for the list's rows.
     var browserForList: Browser { browser }
-    /// Mail's line over the list, once an account is in. Its place among
-    /// the spaces is moved in the column's foot (Browser.turnOrder); it is
-    /// never renamed or taken away with the others.
-    var mailRoom: CGFloat { CGFloat(specials.count) * (Self.spaceRow + Self.spaceGap) }
-    /// Mail's lines over the list, in the order two fingers go.
-    var specials: [Space] { browser.turnOrder.filter { $0.id == Space.mailID } }
     /// Where the tray is, for the bench.
     var panelFrame: CGRect { panel.frame }
     /// Where the tray is drawn right now, mid-motion, for the bench.
@@ -405,7 +399,7 @@ final class SpaceTray: NSView {
         switch step {
         case .spaces:
             let n = CGFloat(browser.spaces.count)
-            let whole = Self.head + mailRoom + n * Self.spaceRow + (n - 1) * Self.spaceGap + Self.spaceGap + Self.spaceRow + Self.edge(.spaces)
+            let whole = Self.head + n * Self.spaceRow + (n - 1) * Self.spaceGap + Self.spaceGap + Self.spaceRow + Self.edge(.spaces)
             return min(whole, ceiling)
         case .start: return Self.head + (draft.tab == nil ? Self.row : 2 * Self.row + 8) + i
         case .name: return Self.head + Self.card + 10 + 30 + i + Self.foot
@@ -424,7 +418,7 @@ final class SpaceTray: NSView {
         down ? bounds.height - origin.maxY - 8 - 60 : origin.minY - 8 - 60
     }
     /// How tall the list of spaces may be inside the tray.
-    var listHeight: CGFloat { max(Self.spaceRow, height(.spaces) - Self.head - mailRoom - Self.spaceGap - Self.spaceRow - Self.edge(.spaces)) }
+    var listHeight: CGFloat { max(Self.spaceRow, height(.spaces) - Self.head - Self.spaceGap - Self.spaceRow - Self.edge(.spaces)) }
     var wheelSide: CGFloat { min(inner, 220) }
 
     /// The color step's controls laid out for the draft as it is now.
@@ -791,7 +785,7 @@ final class SpaceTray: NSView {
         let x = p.x - frame.minX, y = p.y - frame.minY
         let edge = Self.edge(.spaces)
         guard x >= edge, x <= frame.width - edge else { return .some(nil) }
-        let list = Self.head + mailRoom
+        let list = Self.head
         let pitch = Self.spaceRow + Self.spaceGap
         if y >= list, y < list + listHeight {
             let at = Int(((y - list + draft.scrolled) / pitch).rounded(.down))
@@ -808,8 +802,8 @@ final class SpaceTray: NSView {
     func rowPoint(_ index: Int) -> NSPoint {
         let frame = panel.frame
         let y = index < 0
-            ? Self.head + mailRoom + listHeight + Self.spaceGap + Self.spaceRow / 2
-            : Self.head + mailRoom + CGFloat(index) * (Self.spaceRow + Self.spaceGap) - draft.scrolled + Self.spaceRow / 2
+            ? Self.head + listHeight + Self.spaceGap + Self.spaceRow / 2
+            : Self.head + CGFloat(index) * (Self.spaceRow + Self.spaceGap) - draft.scrolled + Self.spaceRow / 2
         return convert(NSPoint(x: frame.midX, y: frame.minY + y), to: nil)
     }
 
@@ -859,7 +853,7 @@ final class SpaceTray: NSView {
     /// the profile, since nothing else says the profile is wanted.
     static func lastInProfile(_ space: Space, browser: Browser) -> Bool {
         let profile = space.profileID
-        guard profile != Space.firstID, space.id != Space.mailID, space.id != Space.pinsID,
+        guard profile != Space.firstID, space.id != Space.pinsID,
               !browser.spaces.contains(where: { $0.id != space.id && $0.profileID == profile }) else { return false }
         return !Profiles.saved().contains { $0.id == profile && $0.gone }
     }
@@ -1515,10 +1509,8 @@ struct SpaceLine: View {
                     if noisy {
                         Circle().fill(Palette.ink).frame(width: 5, height: 5)
                     }
-                    if space.id == Space.mailID {
-                        ShortcutGlyphs(.mail, size: 12.5, tint: Palette.muted)
-                    } else if let place = browser?.turnOrder.firstIndex(where: { $0.id == space.id }) ?? Optional(index), place < 9 {
-                        // Counted as ⌃1 to ⌃9 count: Mail in its place among them.
+                    if let place = browser?.turnOrder.firstIndex(where: { $0.id == space.id }) ?? Optional(index), place < 9 {
+                        // Counted as ⌃1 to ⌃9 count.
                         if let action = Shortcut.numbered("space", place + 1) {
                             ShortcutGlyphs(action, size: 12.5, tint: Palette.muted)
                         }
@@ -1638,18 +1630,12 @@ struct SpaceMenu: View {
     let space: Space
 
     var body: some View {
-        // Mail keeps its name, its sign-ins and has no Delete of its own:
-        // its emoji and its look are yours, and its settings are Settings ›
-        // Mail.
-        let mail = space.id == Space.mailID
-        if !mail {
-            Button("Rename Space…", mark: "pencil") { SpaceAsk.name(space, browser: browser) { browser.renameSpace(space.id, to: $0) } }
-        }
+        Button("Rename Space…", mark: "pencil") { SpaceAsk.name(space, browser: browser) { browser.renameSpace(space.id, to: $0) } }
         Button("Change Space Icon…", mark: "face.smiling") { SpaceTray.changeEmoji(of: space, browser: browser) }
         // Every space's name, at once. Not from a space folded under its
         // name: hidden, nothing would be left to unfold it. Back from this
         // menu on the column's empty room or a space's icon at its foot.
-        if !mail, browser.spacesShown, !browser.blank {
+        if browser.spacesShown, !browser.blank {
             let named = browser.prefs.spaceNames
             if !named || !browser.folderBook.isShut(space.id, in: browser) {
                 Button(named ? "Hide Space Name" : "Show Space Name", mark: named ? "eye.slash" : "eye") {
@@ -1664,7 +1650,7 @@ struct SpaceMenu: View {
             LookCard.shared.show(browser)
         }
         // The first space's are everyone's: only another can have its own.
-        if !space.isFirst, !mail {
+        if !space.isFirst {
             Menu("Sign-Ins", mark: "person.key") {
                 Toggle("Shared", isOn: Binding(get: { !space.ownSignIns }, set: { if $0 { signIns(own: false) } }))
                 Toggle("Its Own", isOn: Binding(get: { space.ownSignIns }, set: { if $0 { signIns(own: true) } }))
@@ -1672,16 +1658,16 @@ struct SpaceMenu: View {
         }
         // Folders go into the space on screen, from its column, not from
         // the tray over it.
-        if space.id == browser.spaceID, !mail, SpaceTray.shown == nil {
+        if space.id == browser.spaceID, SpaceTray.shown == nil {
             Divider()
             KeptFolderItems(browser: browser)
         }
         Divider()
-        Button(mail ? "Mail Settings…" : "Space Settings…", mark: "gearshape") {
+        Button("Space Settings…", mark: "gearshape") {
             SpaceTray.shown?.leave()
-            if mail { SettingsWindow.shared.show(.mail, for: browser) } else { SettingsWindow.shared.showSpace(space.id, for: browser) }
+            SettingsWindow.shared.showSpace(space.id, for: browser)
         }
-        if browser.canDeleteSpace(space.id), !mail {
+        if browser.canDeleteSpace(space.id) {
             Divider()
             Button("Delete Space…", mark: "trash", role: .destructive) {
                 if let tray = SpaceTray.shown { tray.askDelete(space) } else { SpaceTray.confirmDelete(space, browser: browser) }
@@ -1784,12 +1770,6 @@ struct TrayStep: View {
         let list = browser?.spaces ?? []
         let current = browser?.spaceID
         return VStack(spacing: SpaceTray.spaceGap) {
-            if let browser, let tray {
-                ForEach(tray.specials) { special in
-                    SpaceLine(space: special, index: -2, current: current == special.id, focused: false, noisy: false,
-                              dark: dark, fallback: draft.window, browser: browser) { tray.pick(special.id) }
-                }
-            }
             ScrollViewReader { reader in
                 ThreadScrollView(.vertical) {
                     VStack(spacing: SpaceTray.spaceGap) {

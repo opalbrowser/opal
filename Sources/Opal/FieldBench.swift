@@ -407,9 +407,8 @@ extension Bench {
             answer(Bench.seedWorld(browser, request))
             return
         case "seed-shelf":
-            // Files and Purchases as the concept draws them: a lease from a
-            // landlord's mail with its words inside, a W-9 sent, a passport
-            // scan given to a site, and a month of subscriptions and orders.
+            // Files as the concept draws them: a passport scan given to a
+            // site (ShelfBench).
             guard Store.testing else { answer(["error": "seed-shelf only works in a test world"]); return }
             answer(Bench.seedShelf(browser))
             return

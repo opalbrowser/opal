@@ -149,7 +149,7 @@ struct SpacesMenuCommands: Commands {
                             browser.moveTabs(browser.chosen, to: entry.element.id)
                         }
                         // From a Blank Window, its own space too: out of the window into it.
-                        .disabled((entry.element.id == browser.spaceID && !browser.blank) || entry.element.id == Space.mailID || !canMove)
+                        .disabled((entry.element.id == browser.spaceID && !browser.blank) || !canMove)
                     }
                 }
                 .disabled(!canMove)

@@ -57,9 +57,10 @@ struct Chat: Codable, Identifiable, Equatable {
     var knowing: Bool?
     /// Keep automatic provider cleanup when this Opal chat is resumed later.
     var providerBackground: Bool? = nil
-    /// Mail began it or went into it with nothing on its steps to say so:
-    /// a task from mail, a routine on a split's mail. Optional, so chats
-    /// written before it read as they were.
+    /// Set on chats kept from when Opal had a mail client: mail began it
+    /// or went into it. Nothing sets it now; such a chat stays on this Mac
+    /// (SyncChats.heldMail). Optional, so chats written before it read as
+    /// they were.
     var mail: Bool? = nil
 
     /// A task sent from the iPhone (SyncTaskRead): kept with its chat, so a
@@ -86,18 +87,6 @@ struct Chat: Codable, Identifiable, Equatable {
     /// relaunch says so too (#964). Optional, so chats written before it
     /// read as they were.
     var afterStop: Bool? = nil
-
-    /// Gmail's data is in it: mail began it, an email or a list was given,
-    /// or a mail tool ran. Such a chat stays on this Mac: sync never sends
-    /// it (docs/casa.md, Sync).
-    var withMail: Bool { mail == true || Chat.mail(in: items) }
-
-    static func mail(in items: [ChatItem]) -> Bool {
-        items.contains { item in
-            item.kind == .tool && item.name.hasPrefix("mail_")
-                || item.kind == .asked && item.detail.split(separator: "\n").contains { $0.hasPrefix("m:") }
-        }
-    }
 
     /// Put away into Archived Chats this long after it was last touched,
     /// as tabs are tidied (Tidy): Settings › Agents, a month unless changed.

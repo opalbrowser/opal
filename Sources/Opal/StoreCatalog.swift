@@ -443,7 +443,7 @@ final class StoreCatalog: ObservableObject {
             return
         }
         Task {
-            guard await MailNotifySystem().permission() == .allowed else { return }
+            guard await MacNoticeSystem().permission() == .allowed else { return }
             let content = UNMutableNotificationContent()
             content.title = "Opal Store"
             content.body = words

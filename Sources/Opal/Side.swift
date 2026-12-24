@@ -206,23 +206,15 @@ struct SideBar: View {
     /// The row has back, forward and reload of its own (Helm). Not while
     /// the address bar is shown: they stand at its start, as Arc's toolbar
     /// takes them from its sidebar.
-    private var helmRow: Bool { !ColumnKit.cut.contains("head") && !prefs.helmInBand && (helmed || mailPaging) }
+    private var helmRow: Bool { !ColumnKit.cut.contains("head") && !prefs.helmInBand && helmed }
     /// The column's own door stands in the row, but where "⋯" holds it.
     /// Full screen too, docked or out as a card, as Arc keeps it there
     /// (feedback #274): the column is the same column there, ⌘S and all.
     private var columnDoored: Bool { prefs.sidebarButton && !(helmRow && headFit == .fold) }
     /// The column's own doors, none with two side by side: each half has
     /// its own in its band, and a third set here would act on whichever
-    /// half was last clicked. None in mail: its one page has nowhere to go
-    /// back to and nothing to reload; New Mail stands where reload was.
-    private var helmed: Bool { !browser.splitShown && !browser.inMail }
-    /// One of mail's space's tabs in front rather than its page: back,
-    /// forward and reload come by the lights for it, as in any space.
-    private var mailPaging: Bool { browser.inMail && !MailPage.isMail(browser.active?.pending ?? browser.active?.address) }
-    /// New Mail by the lights over mail's page only: a tab in front has its
-    /// doors there, as in any space, and New Mail beside them pressed back
-    /// on the lights and reload on itself.
-    private var mailNew: Bool { browser.inMail && !helmed && !mailPaging }
+    /// half was last clicked.
+    private var helmed: Bool { !browser.splitShown }
     static var gap: CGFloat { Density.current.gap }
     /// The line over today's: its strip, and how much less it takes than a
     /// row, which the rows under it stand that much higher for.
@@ -246,8 +238,7 @@ struct SideBar: View {
     private var plateTab: Tab? { browser.active ?? SpacePager.shared.keptPlate(in: browser) }
     /// Where the pins start: the column's margin under the header's doors,
     /// and under the plate when the column has the address (SidePlate).
-    /// Mail's column keeps the whole band (MailColumn).
-    private var top: CGFloat { browser.inMail ? Metrics.strip : Self.pinsTop(plated: browser.sidePlated, extensions: SidePlate.pinsHeight(in: browser)) }
+    private var top: CGFloat { Self.pinsTop(plated: browser.sidePlated, extensions: SidePlate.pinsHeight(in: browser)) }
     static func pinsTop(plated: Bool, extensions: CGFloat = 0) -> CGFloat {
         Metrics.strip - SidePlate.lift + (plated ? SidePlate.height + SidePlate.below + extensions : 0)
     }
@@ -290,7 +281,6 @@ struct SideBar: View {
             if ColumnKit.on {
                 ColumnPagesHost(browser: browser, lead: lead, footRoom: pagesFootRoom, top: max(0, lead - SideBar.margin),
                                 foot: pagesFootRoom > 0, grain: tone == nil ? 0 : prefs.grain)
-                    .opacity(browser.inMail ? 0 : 1)
                     .modifier(HoardHush(hoard: browser.hoard))
                     // Out of sight under the New Space panel (NewSpacePanel.swift).
                     .modifier(SpaceAddHush(add: SpaceAdd.of(browser)))
@@ -343,7 +333,7 @@ struct SideBar: View {
                 .zIndex(1)
                 // The address over the page: the pins come up to the
                 // column's margin under the doors, as the plate does.
-                .padding(.bottom, browser.sidePlated || browser.inMail ? 0 : -SidePlate.lift)
+                .padding(.bottom, browser.sidePlated ? 0 : -SidePlate.lift)
 
                 // The address, when nothing over the page has it.
                 if browser.sidePlated, !ColumnKit.cut.contains("plate") {
@@ -368,7 +358,7 @@ struct SideBar: View {
                     Group {
                         // The AppKit column draws the pins itself, in each
                         // space's page (ColumnPage): their room is kept here.
-                        if ColumnKit.on && !browser.inMail {
+                        if ColumnKit.on {
                             Color.clear.frame(height: pinBlock(count: shownPins) - SideBar.margin)
                         } else {
                             pinned
@@ -405,7 +395,7 @@ struct SideBar: View {
                         // Where what slides starts while the pins stand
                         // still (SpacePager.hold).
                         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { [browser] in browser.nameTop = $0 }
-                        .onDisappear { [browser] in if !browser.namesSpaces || browser.inMail { browser.nameTop = nil } }
+                        .onDisappear { [browser] in if !browser.namesSpaces { browser.nameTop = nil } }
                         .padding(.bottom, SideBar.gap)
                         .modifier(SpaceTurn(id: browser.spaceID, step: browser.spaceStep))
                         .modifier(HoardHush(hoard: browser.hoard))
@@ -442,10 +432,7 @@ struct SideBar: View {
                 .coordinateSpace(name: "rows")
                 .mask { ColumnFade(ends: ends, top: max(0, lead - SideBar.margin), foot: footRoom > 0, footRoom: footRoom) }
                 .overlay { ColumnBlur(ends: ends, top: max(0, lead - SideBar.margin), foot: footRoom > 0, grain: tone == nil ? 0 : prefs.grain, radius: ColumnEnds.pinsBlur, footRoom: footRoom) }
-                // In mail's space the column is mail's own (MailColumn):
-                // its one page is no row to show.
-                .frame(maxHeight: browser.inMail ? 0 : lead + rowsEnd - rowsLine + footRoom)
-                .opacity(browser.inMail ? 0 : 1)
+                .frame(maxHeight: lead + rowsEnd - rowsLine + footRoom)
                 // Under the downloads, while they stand over it.
                 .modifier(HoardHush(hoard: browser.hoard))
                 // Up to the window's top, under the pins, the address and
@@ -456,11 +443,6 @@ struct SideBar: View {
                 .padding(.horizontal, -SideBar.margin)
                 }
 
-                if browser.inMail {
-                    MailColumn(browser: browser, rise: mailRise, note: noteRoom)
-                        .padding(.top, 4)
-                        .modifier(SpaceTurn(id: browser.spaceID, step: browser.spaceStep))
-                }
                 // Clear of the foot, which sits over the column's bottom,
                 // and of the band over it while something plays elsewhere.
                 Spacer(minLength: SideBar.footHeight)
@@ -491,7 +473,7 @@ struct SideBar: View {
                 Spacer()
                 // Agents in One Row (experimental): what agents do out of
                 // the list, over the note and the foot.
-                if prefs.agentRow, !browser.inMail {
+                if prefs.agentRow {
                     AgentRowView(browser: browser)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { agentRoom = $0 }
                         .onDisappear { agentRoom = 0 }
@@ -581,10 +563,8 @@ struct SideBar: View {
         }
     }
 
-    /// The space's menu, made at the press (SpaceMenu); none in mail's
-    /// space, whose column is mail's own.
+    /// The space's menu, made at the press (SpaceMenu).
     private var roomMenu: (@MainActor () -> NSMenu)? {
-        guard !browser.inMail else { return nil }
         let browser = browser
         return { NSHostingMenu(rootView: SpaceMenu(browser: browser, space: browser.space)) }
     }
@@ -2016,29 +1996,24 @@ struct SideBar: View {
     /// Under the pins with no space's name, another margin: the rows 8
     /// points under the grid, as far as its rows are from each other, read
     /// as one more row of it.
-    private var unnamedGap: CGFloat { SideBar.unnamedGap(pins: shownPins > 0, named: named || browser.inMail) }
+    private var unnamedGap: CGFloat { SideBar.unnamedGap(pins: shownPins > 0, named: named) }
     static func unnamedGap(pins: Bool, named: Bool) -> CGFloat { pins && !named ? margin : 0 }
-    private var named: Bool { (browser.namesSpaces || browser.windowPurpose == .privateOnly) && !browser.inMail }
+    private var named: Bool { browser.namesSpaces || browser.windowPurpose == .privateOnly }
 
     /// How far down the rows rest in their scroll view, which reaches the
     /// window's top: under the lights, the address, the pins and the
-    /// space's name. Nothing in mail's space, which have no rows.
+    /// space's name.
     private var lead: CGFloat {
-        browser.inMail ? 0 : top + pinBlock(count: shownPins) + nameBlock
+        top + pinBlock(count: shownPins) + nameBlock
     }
     /// The foot's room at the scroll view's bottom, and the note's and the
     /// agents' row's over it, which the rows go on under. SwiftUI's rows
     /// stand over the player's room (BandRoom), so they end above it too.
-    private var footRoom: CGFloat { browser.inMail ? 0 : SideBar.footHeight + noteRoom + agentRoom }
+    private var footRoom: CGFloat { SideBar.footHeight + noteRoom + agentRoom }
     /// The AppKit pages are laid over the column's whole height, the
     /// player's island too: their bottom room is everything stacked at the
     /// column's bottom, so their rows end above the foot there as well (#335).
-    private var pagesFootRoom: CGFloat { browser.inMail ? 0 : footRoom + bandRoom }
-    /// How far below the window's top mail's column stands, its lists going
-    /// on up under the lights (MailColumn).
-    private var mailRise: CGFloat {
-        Metrics.strip + (browser.sidePlated ? SidePlate.block + SidePlate.pinsHeight(in: browser) : 0) + (shownPins > 0 ? pinBlock(count: shownPins) : 0) + 4
-    }
+    private var pagesFootRoom: CGFloat { footRoom + bandRoom }
     /// The band's drag strip, at the window's top and again under the
     /// lights' row, over the rows going under it. Only the doors shown are
     /// cut out of it: over them, under them and the book's room while the
@@ -2062,17 +2037,11 @@ struct SideBar: View {
         browser.flank == .left && !browser.titleLights && !browser.stillLights ? Lights.first - Lights.lead + Lights.run : 0
     }
 
-    /// The doors at the header's far end, back, forward and reload, or
-    /// New Mail over mail's page.
+    /// The doors at the header's far end, back, forward and reload.
     @ViewBuilder private var headDoors: some View {
         if helmRow {
-            // A page of mail's space in front: its doors, at once,
-            // where any space has them, and never its book.
             Helm(browser: browser, reads: false, folded: headFit == .fold)
                 .environment(\.doorSize, helmSize)
-        }
-        if mailNew {
-            MailNewButton()
         }
     }
 
@@ -2080,10 +2049,6 @@ struct SideBar: View {
     /// held against: the top trailing one, or the leading one with the
     /// column on the right.
     private var doorsNotch: CGRect {
-        if mailNew {
-            return CGRect(x: SideBar.margin, y: 0, width: MailNewButton.side, height: Metrics.strip)
-        }
-        // A tab in front in mail's space has the doors any space has.
         guard helmRow else { return .zero }
         let size = helmSize
         return CGRect(x: SideBar.margin, y: (Metrics.strip - size.side) / 2, width: size.helm, height: size.side)
@@ -2443,14 +2408,12 @@ struct SideBar: View {
         // As it stands, for when the space is left: the rows as drawn, each
         // tab's place among the folders, what is open. Not the tabs that go
         // from space to space with you: they are the next space's too.
-        if !browser.inMail {
-            let slots = live.slots.filter { $0.tab.map { !browser.travels($0) } ?? true }
-            let places = slots.compactMap(\.tab).compactMap { tab in folders.place(of: tab).map { (tab.id, $0) } }
-            kept.frozen[now] = RowsSource(space: now, live: false, slots: slots,
-                                          places: Dictionary(places, uniquingKeysWith: { a, _ in a }),
-                                          folders: Dictionary(folders.folders.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }),
-                                          open: folders.open, empties: folders.empties, liveID: liveID, lineShown: lineShown, tone: tone)
-        }
+        let slots = live.slots.filter { $0.tab.map { !browser.travels($0) } ?? true }
+        let places = slots.compactMap(\.tab).compactMap { tab in folders.place(of: tab).map { (tab.id, $0) } }
+        kept.frozen[now] = RowsSource(space: now, live: false, slots: slots,
+                                      places: Dictionary(places, uniquingKeysWith: { a, _ in a }),
+                                      folders: Dictionary(folders.folders.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }),
+                                      open: folders.open, empties: folders.empties, liveID: liveID, lineShown: lineShown, tone: tone)
         // In the order they were first kept, never moved: the stack's order
         // changed at every switch had SwiftUI move its pages and lay every
         // one of them out again (50 ms). Which is in front is its zIndex;
@@ -2462,7 +2425,7 @@ struct SideBar: View {
         // still (SpacePager.prepare asks, `seeded`): as their rows stand
         // parked, without folders worked out, so the first visit finds
         // most of its rows made. Behind the ones visited: they go first.
-        if seeded > 0, !browser.inMail {
+        if seeded > 0 {
             for space in browser.spaces where kept.order.count < KeptRows.most && kept.frozen[space.id] == nil && space.id != now {
                 guard let row = browser.parked[space.id] else { continue }
                 let loose = row.tabs.filter { $0.pin == nil && !browser.travels($0) }
@@ -2745,63 +2708,6 @@ fileprivate struct KeptPage<Content: View>: View, Equatable {
     }
 }
 
-/// The head's doors as a space draws them, pictured for the doors' row
-/// while the spaces slide to or from Mail (SpacePager.doorsPicture): back,
-/// forward and reload for the tab in front, none for a pair side by side,
-/// whose halves have their own; New Mail in Mail. Held against the
-/// column's end as the head holds them.
-struct PagedDoors: View {
-    let browser: Browser
-    let mail: Bool
-    /// The space's tab in front, and whether it is one of a pair.
-    let tab: Tab?
-    let paired: Bool
-    @Environment(\.tone) private var tone
-
-    var body: some View {
-        HStack(spacing: 0) {
-            Spacer(minLength: 0)
-            if mail {
-                // New Mail at rest: its glass doesn't draw in a picture.
-                Symbol("square.and.pencil", size: 12)
-                    .foregroundStyle(Palette.ink)
-                    .frame(width: MailNewButton.side, height: MailNewButton.side)
-                    .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(Palette.wash(on: tone)))
-            } else if !paired && !browser.prefs.helmInBand {
-                // With the address bar shown, they are in the band.
-                StillHelm(tab: tab)
-                    .environment(\.doorSize, ColumnHead.doors(width: browser.prefs.sideWidth, right: browser.flank == .right))
-            }
-        }
-        .frame(height: Metrics.strip)
-        .padding(.horizontal, SideBar.margin)
-    }
-}
-
-/// Back, forward and reload as Helm draws them at rest, for a page: the
-/// glyphs alone, in the ink their doors would wear, none of the doors'
-/// anchors, lists or motion.
-private struct StillHelm: View {
-    let tab: Tab?
-    @Environment(\.doorSize) private var size
-    @Environment(\.tone) private var tone
-
-    var body: some View {
-        let open = tab.map { !$0.isBlank } ?? false
-        HStack(spacing: size.gap) {
-            mark("arrow.left", open && tab?.canGoBack == true)
-            mark("arrow.right", open && tab?.canGoForward == true)
-            mark("arrow.clockwise", open)
-        }
-    }
-
-    private func mark(_ icon: String, _ enabled: Bool) -> some View {
-        size.symbol(icon)
-            .foregroundStyle(enabled ? Palette.muted(on: tone) : Palette.faint(on: tone))
-            .frame(width: size.side, height: size.side)
-    }
-}
-
 /// A space's own part of the column, its pins and rows as the column draws
 /// them, for a space that isn't on screen: the pages beside the one on
 /// screen while the column's spaces slide (SpacePager), in a host of their
@@ -2816,8 +2722,6 @@ struct PagedSpace: View, Equatable {
     /// watches its own tab, and the preferences, itself.
     let browser: Browser
     let prefs: Preferences
-    /// Mail's space: its column, as it will stand.
-    let mail: Bool
     /// The space's row, as it was when the page was made: once the space
     /// comes, the browser's own copy of it goes.
     let row: Parked?
@@ -2835,8 +2739,8 @@ struct PagedSpace: View, Equatable {
     /// must start there too, or the rows jump when the picture comes down.
     var scrollOffset: CGFloat = 0
     /// The address over its pins drawn too, still: the pager's window
-    /// takes it in on the way to or from Mail, whose column has none, so
-    /// the plate goes with its page rather than standing over Mail's.
+    /// takes it in between spaces whose plates differ, so the plate goes
+    /// with its page.
     var plate = false
     /// Which tasks' folders are open, as the column has them.
     private var folders: Folders { browser.folderBook }
@@ -2844,29 +2748,17 @@ struct PagedSpace: View, Equatable {
     /// The same page: drawn once, it is never drawn again for its root's
     /// sake, the window's color changing under it with the switch.
     static func == (a: PagedSpace, b: PagedSpace) -> Bool {
-        a.browser === b.browser && a.mail == b.mail && a.space?.id == b.space?.id && a.rows == b.rows && a.plate == b.plate && a.scrollOffset == b.scrollOffset
+        a.browser === b.browser && a.space?.id == b.space?.id && a.rows == b.rows && a.plate == b.plate && a.scrollOffset == b.scrollOffset
             && a.row?.active == b.row?.active && a.row?.tabs.map(\.id) == b.row?.tabs.map(\.id) && a.travelling.map(\.id) == b.travelling.map(\.id)
     }
 
     @MainActor static func savedOffset(in browser: Browser, space: UUID) -> CGFloat {
-        guard ColumnKit.on, space != Space.mailID else { return 0 }
+        guard ColumnKit.on else { return 0 }
         return max(0, ColumnPages.of(browser)?.pages[space]?.offset ?? 0)
     }
 
     var body: some View {
-        if mail {
-            VStack(alignment: .leading, spacing: 0) {
-                // Where Mail's column stands, under the doors: it has no
-                // plate, whatever the space it comes from has.
-                Color.clear.frame(height: Metrics.strip)
-                MailColumn(browser: browser)
-                    .padding(.top, 4)
-                Spacer(minLength: SideBar.footHeight)
-            }
-            .padding(.horizontal, SideBar.margin)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        } else if let row {
+        if let row {
             // Its row as the switch will lay it, the tabs that go with
             // you from space to space included (an agent's): left
             // out, they came in on the switch and pushed everything under
@@ -3225,8 +3117,7 @@ extension Browser {
     var namesSpaces: Bool { blank || spacesShown && prefs.spaceNames }
 
     /// The foot's row of spaces: with spaces on, one space alone too, as
-    /// Arc's (feedback #270); with them off, Mail's and the first's while
-    /// Mail is in the order.
+    /// Arc's (feedback #270).
     /// None in a Blank Window: it stays in its space, as Arc's has no
     /// spaces at its foot.
     var footShowsSpaces: Bool { windowPurpose == .normal && !blank && (prefs.usesSpaces || turnOrder.count > 1) }
@@ -3236,7 +3127,7 @@ extension Browser {
     /// the plus's or the row's own, or the field standing up by itself with
     /// no tab in front. As Arc does it, from one frame to the next; ⌘L,
     /// ⌘N and Split View leave the plate where it is.
-    var newTabLit: Bool { !inMail && !spaceVisiting && ((editing && asked == .tab) || active == nil) }
+    var newTabLit: Bool { !spaceVisiting && ((editing && asked == .tab) || active == nil) }
 
     /// The grid stays where it is while the space changes: the pins every
     /// space shares, on screen in the space it is going from and the one

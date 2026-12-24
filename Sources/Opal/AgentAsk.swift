@@ -466,7 +466,7 @@ struct AgentPlaque: View {
     }
 
     /// What a Send would send: three lines of it, all of it under ▴,
-    /// scrolled when long, as several mails on one card (sendMails) run.
+    /// scrolled when long.
     @ViewBuilder private func drafted(_ draft: String) -> some View {
         let text = Text(draft)
             .font(.system(size: 12.5))
@@ -698,7 +698,6 @@ final class AgentNotices: NSObject, UNUserNotificationCenterDelegate {
             stable.draft = permit.draft
             stable.amount = permit.amount
             stable.pays = permit.pays
-            stable.forSession = permit.forSession
             return .permit(stable)
         }
     }
@@ -778,7 +777,7 @@ final class AgentNotices: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// The Mac's answers come here from the start, so a click that opens
-    /// Opal still reaches what it was for: a mail's buttons (MailNotify).
+    /// Opal still reaches what it was for: a site's notification, a chat's question.
     static func listen() {
         guard possible else { return }
         UNUserNotificationCenter.current().delegate = shared
@@ -794,12 +793,12 @@ final class AgentNotices: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    /// Every button any of Opal's notifications wears, mail's and sites':
-    /// setting them replaces the app's whole set.
+    /// Every button any of Opal's notifications wears, the sites' and the
+    /// permits': setting them replaces the app's whole set.
     static func prepareCategories() {
         guard possible else { return }
         UNUserNotificationCenter.current().setNotificationCategories(
-            MailNotifySystem.categories.union(SiteNotices.categories).union(permitCategories))
+            SiteNotices.categories.union(permitCategories))
     }
 
     // MARK: the chat's question
@@ -811,29 +810,17 @@ final class AgentNotices: NSObject, UNUserNotificationCenterDelegate {
     nonisolated static let permitYes = "agent.permit.yes"
     nonisolated static let permitNo = "agent.permit.no"
 
-    /// A permit's category: another app's agent's mail question says its
-    /// yes is for the session.
+    /// A permit's category. No kind of question is asked of a whole chat
+    /// now (AgentPermit.place), so none has one.
     nonisolated static func permitCategory(_ permit: AgentPermit) -> String? {
-        permit.kind == .mailRead && permit.forSession ? "agent.mail.read.session" : permitCategory(permit.kind)
+        permitCategory(permit.kind)
     }
 
     nonisolated static func permitCategory(_ kind: AgentPermit.Kind) -> String? {
-        switch kind {
-        case .mailRead: return "agent.mail.read"
-        case .mailSite: return "agent.mail.site"
-        case .mailChange: return "agent.mail.change"
-        default: return nil
-        }
+        nil
     }
 
-    nonisolated static var permitCategories: Set<UNNotificationCategory> {
-        let no = UNNotificationAction(identifier: permitNo, title: "Not Now", options: [])
-        return Set([("agent.mail.read", "Search"), ("agent.mail.read.session", "Allow for This Session"),
-                    ("agent.mail.site", "Go"), ("agent.mail.change", "Allow")].map { id, yes in
-            UNNotificationCategory(identifier: id, actions: [UNNotificationAction(identifier: permitYes, title: yes, options: []), no],
-                                   intentIdentifiers: [], options: [])
-        })
-    }
+    nonisolated static var permitCategories: Set<UNNotificationCategory> { [] }
 
     /// A chat's question as the Mac says it, kept here in a test world
     /// instead (Store.testing), never on screen.
@@ -850,7 +837,7 @@ final class AgentNotices: NSObject, UNUserNotificationCenterDelegate {
     private(set) var cleared: [String] = []
     /// What macOS allows a test world: whatever the test says. Unasked
     /// turns allowed when asked, as a yes to macOS's question would.
-    var testPermission = MailNotify.Permission.allowed
+    var testPermission = MacNotices.Permission.allowed
     /// How often a test world's chat questions asked macOS's leave.
     private(set) var permissionAsks = 0
     /// The last question's notification on its way, for a test to wait on.
@@ -888,7 +875,7 @@ final class AgentNotices: NSObject, UNUserNotificationCenterDelegate {
         // Its home in sight: the column out with this chat.
         let seen = NSApp.isActive && browser.map { $0.chatOpen && $0.chatShown == root.id } == true
         asking = Task { @MainActor in
-            let system = MailNotifySystem()
+            let system = MacNoticeSystem()
             let permission = await system.permission()
             guard self.chatPosts[id] == post, root.permit == permit else { return }
             if permission == .unasked { await system.ask() }
@@ -1077,18 +1064,6 @@ final class AgentNotices: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    /// Mail sends have request identities, not tab notification identities.
-    /// The banner only opens Opal; sending is still approved on the full card.
-    func mailAnswered(_ id: String) { release("agent.mailAsk." + id) }
-
-    func mailAsked(_ id: String, _ permit: AgentPermit) {
-        let root = Agents.shared.session(permit.session)
-        let content = Self.possible || Store.testing
-            ? Self.question(title: "\(root?.planName ?? "An agent") needs you", body: permit.question,
-                            thread: permit.session, info: ["mailAsk": id]) : nil
-        hold("agent.mailAsk." + id, content, quiet: NSApp.isActive)
-    }
-
     /// A click on a chat's question: Opal in front, the question's card on
     /// screen. Opal's own chat comes out in the column, the card in its
     /// field, beside a page or an empty window alike; another app's
@@ -1102,7 +1077,7 @@ final class AgentNotices: NSObject, UNUserNotificationCenterDelegate {
     /// An agent that needs you, or is done, said by the Mac while Opal is
     /// behind other apps. Never asked for here: only where macOS lets Opal
     /// say things already; otherwise Settings › AI › Agents says they are
-    /// off and offers Allow…, as Settings › Mail does (MailNotify).
+    /// off and offers Allow… (MacNotices).
     /// `inFront`: said by the Mac with Opal in front too.
     func post(_ tab: Tab, title: String, body: String, inFront: Bool = false) {
         guard Self.possible || Store.testing, !tab.gone, !tab.handoffSuperseded,
@@ -1131,7 +1106,7 @@ final class AgentNotices: NSObject, UNUserNotificationCenterDelegate {
         UNUserNotificationCenter.current().delegate = self
         Task { @MainActor in
             let allowed: Bool
-            allowed = await MailNotifySystem().permission() == .allowed
+            allowed = await MacNoticeSystem().permission() == .allowed
             guard let pending = self.posting.removeValue(forKey: id), self.members[id]?.isEmpty == false else { return }
             let family = self.members[id]?.values.compactMap(\.tab) ?? []
             let quietNow = self.active && family.contains { !$0.gone && Agents.front(of: $0)?.activeID == $0.id }
@@ -1155,7 +1130,7 @@ final class AgentNotices: NSObject, UNUserNotificationCenterDelegate {
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         Task {
-            guard await MailNotifySystem().permission() == .allowed else { return }
+            guard await MacNoticeSystem().permission() == .allowed else { return }
             let content = UNMutableNotificationContent()
             content.title = title
             content.body = body
@@ -1199,15 +1174,6 @@ final class AgentNotices: NSObject, UNUserNotificationCenterDelegate {
     /// carries: from the Mac, or from a test world's bench (agent-notice-click).
     nonisolated func respond(_ action: String, _ info: [AnyHashable: Any]) async {
         nonisolated(unsafe) let info = info
-        if let mail = info["mailAsk"] as? String {
-            guard action == UNNotificationDefaultActionIdentifier else { return }
-            await MainActor.run {
-                guard Agents.shared.mailRequest(mail) != nil else { return }
-                AssistantApprovals.shared.seen(.mail(mail))
-                _ = self.come(holding: nil)
-            }
-            return
-        }
         if let hand = info["hand"] as? String {
             guard action == UNNotificationDefaultActionIdentifier else { return }
             await MainActor.run {
@@ -1224,11 +1190,6 @@ final class AgentNotices: NSObject, UNUserNotificationCenterDelegate {
         }
         if info["site"] != nil {
             await MainActor.run { SiteNotices.answer(action, info) }
-            return
-        }
-        if let account = info["mail"] as? String {
-            guard let act = MailNotify.Act(action: action) else { return }
-            await MailNotify.shared.answer(act, account: account, threads: info["threads"] as? [String] ?? [], message: info["codeMessage"] as? String)
             return
         }
         // A question from another Mac's agent: Opal in front shows its card.
@@ -1307,7 +1268,6 @@ final class AgentNotices: NSObject, UNUserNotificationCenterDelegate {
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        if notification.request.content.userInfo["mail"] != nil { return await MailNotify.shared.presenting() }
         if notification.request.content.userInfo["site"] != nil {
             nonisolated(unsafe) let info = notification.request.content.userInfo
             return await MainActor.run { SiteNotices.presenting(info) }

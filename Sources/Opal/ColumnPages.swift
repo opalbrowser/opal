@@ -193,7 +193,7 @@ final class ColumnPages: NSView {
     /// column put away and brought out over the page is moved by SwiftUI
     /// with nothing in it laid again. Nil while no page is on screen.
     var rowsInWindow: CGRect? {
-        guard let browser, slide == nil, !browser.inMail, let window, let content = window.contentView,
+        guard let browser, slide == nil, let window, let content = window.contentView,
               let page = pages[browser.spaceID], !page.away else { return nil }
         let rect = page.convert(page.rowsClip, to: nil)
         guard rect.width > 0 else { return nil }
@@ -285,10 +285,6 @@ final class ColumnPages: NSView {
             Startup.accrue("column", ms: ColumnPages.lastSync)
         }
         let space = browser.spaceID
-        if browser.inMail {
-            if slide == nil { pages.values.forEach(park) }
-            return
-        }
         let page: ColumnPage
         if let kept = pages[space] {
             page = kept
@@ -328,7 +324,7 @@ final class ColumnPages: NSView {
         var frame = frame_
         // The gaps the hand opens in the pins count: a row of the grid more
         // takes the rows down with it, and its let-go changes nothing.
-        if !browser.inMail { frame.lead = ColumnLayout.lead(browser, pins: browser.pinCellCount + (page.hand.pinGaps?.count ?? 0)) }
+        frame.lead = ColumnLayout.lead(browser, pins: browser.pinCellCount + (page.hand.pinGaps?.count ?? 0))
         page.live(ColumnLayout.live(browser, shape: page.hand.shape), head: ColumnLayout.head(browser, gaps: page.hand.pinGaps), frame: frame, look: look)
         SwitchMarks.lit(browser.activeID)
     }
@@ -359,7 +355,7 @@ final class ColumnPages: NSView {
     /// Only the rows take the pointer, where they are clear of the head and
     /// the foot; over a card hanging over them (a preview), the card.
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard let browser, !isHidden, !browser.inMail else { return nil }
+        guard let browser, !isHidden else { return nil }
         let local = convert(point, from: superview)
         if let event = NSApp.currentEvent, event.window === window, browser.glance.covers(event) { return nil }
         // Over the pins, the name and the rows; under the last row the
@@ -395,7 +391,7 @@ final class ColumnPages: NSView {
     func spaceMenuTail(at point: NSPoint, from view: NSView, event: NSEvent) -> Bool {
         var admitted = false
         defer { Self.tailMenuTrace?(self, event, admitted) }
-        guard ColumnKit.on, let browser, !browser.inMail, !isHidden,
+        guard ColumnKit.on, let browser, !isHidden,
               let window, event.window === window, view.window === window,
               let column = browser.column, column.shown, column.window === window,
               isDescendant(of: column), !browser.glance.covers(event),
@@ -440,14 +436,12 @@ final class ColumnPages: NSView {
         var still = false
     }
     private var slide: Slide?
-    /// Mail's space as a page: its column, as it will stand.
-    private var mailPage: NSView?
 
     /// The row of spaces up: the live pages themselves, side by side, in a
     /// clip that one transform moves (SpacePager, as PagerStage with the
     /// pictures). No picture, no mask: what slides is what is there.
     func beginSlide(order: [UUID], home: Int) -> Bool {
-        guard let browser, !browser.inMail, order.indices.contains(home), let page = pages[order[home]], bounds.width > 20 else { return false }
+        guard let browser, order.indices.contains(home), let page = pages[order[home]], bounds.width > 20 else { return false }
         slide = Slide(order: order, home: home)
         // No transaction of its own: begun and committed here, with none
         // open yet in the switch's turn, it committed the whole window,
@@ -466,21 +460,6 @@ final class ColumnPages: NSView {
         guard let browser, let slide, slide.order.indices.contains(index) else { return false }
         let id = slide.order[index]
         let frame = bounds.offsetBy(dx: CGFloat(index - slide.home) * bounds.width, dy: 0)
-        if id == Space.mailID {
-            let host: NSView = mailPage ?? { () -> NSView in
-                let made = NSHostingView(rootView: AnyView(PagedSpaceRoot(browser: browser, prefs: browser.prefs,
-                                                                          content: PagedSpace(browser: browser, prefs: browser.prefs, mail: true, row: nil, travelling: []),
-                                                                          paint: SpaceWash.worn(browser.prefs), floating: false, grounded: false)))
-                made.sizingOptions = []
-                addSubview(made)
-                return made
-            }()
-            mailPage = host
-            host.frame = frame
-            host.isHidden = false
-            host.layoutSubtreeIfNeeded()
-            return false
-        }
         let kept = pages[id] != nil
         let page = pages[id] ?? {
             let made = ColumnPage(browser: browser, space: id)
@@ -657,7 +636,6 @@ final class ColumnPages: NSView {
         for key in layer?.animationKeys() ?? [] where key.hasPrefix("pager.") { layer?.removeAnimation(forKey: key) }
         layer?.sublayerTransform = CATransform3DIdentity
         layer?.masksToBounds = false
-        mailPage?.isHidden = true
         for page in pages.values { page.headPins(hidden: false, offset: 0, from: nil, velocity: 0) }
         // The page landed on put at no offset in the same commit as the row
         // comes off: committed first, from a landing's completion with no

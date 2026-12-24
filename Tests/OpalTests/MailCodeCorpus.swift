@@ -57,31 +57,13 @@ struct MailCodeCorpus {
         #expect(signIn?.amount == nil && signIn?.expires == nil && signIn?.purpose == .signIn)
     }
 
-    @Test func storeKeepsParseAndUseAfterReopen() throws {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("mail-code-\(UUID()).sqlite")
-        defer { try? FileManager.default.removeItem(at: file) }
-        let at = Date(timeIntervalSince1970: 1_000)
-        let message = MailMessage(id: "message", thread: "thread", from: MailPerson(name: "Brex", address: "noreply@brex.com"), date: at)
-        let read = MailCodeRead(code: "481902", shown: "481 902", purpose: .signIn)
-        do {
-            let store = MailStore(file: file)
-            store.keepCode(read, message: message)
-            store.useCode(message: message.id, site: "brex.com", at: at)
-            store.keepCode(read, message: message)
-        }
-        let reopened = MailStore(file: file)
-        #expect(reopened.code(message: message.id) == read)
-        #expect(reopened.codeMessage(thread: "thread") == message.id)
-        #expect(reopened.codeUse(message: message.id)?.at == at)
-    }
-    @Test func ordinaryHtmlNumbersDoNotBecomeCodeMail() {
-        let person = MailPerson(name: "Shop", address: "receipts@shop.test")
-        let invoice = MailMessage(id: "invoice", thread: "invoice", from: person, subject: "Your invoice 552199",
-                                  date: .now, text: "Invoice total $42.00", html: "<table><tr><td>552199</td></tr></table>")
-        #expect(MailSense.kind(invoice, bulk: false) == .invoice)
-        let order = MailMessage(id: "order", thread: "order", from: person, subject: "Order 552199 has shipped",
-                                date: .now, text: "Your order has shipped", html: "<table><tr><td>552199</td></tr></table>")
-        #expect(MailSense.kind(order, bulk: false) == .shipping)
+    @Test func theShorterOfTwoLifetimes() throws {
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        let read = try #require(MailCodeWords.read(
+            subject: "Here is the code you asked for",
+            text: "This code expires in 3 hours.\nYour new device verification code is: 283607\nThis unique code will expire in 15 minutes.",
+            received: at))
+        #expect(read.expires == at.addingTimeInterval(15 * 60))
     }
 
 }

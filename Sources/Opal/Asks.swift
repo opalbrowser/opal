@@ -462,7 +462,7 @@ extension Browser {
         case .camera: pane = "Privacy_Camera"
         case .microphone: pane = "Privacy_Microphone"
         case .location: pane = "Privacy_LocationServices"
-        case .notifications: return MailNotify.shared.center.openSettings()
+        case .notifications: return MacNotices.shared.center.openSettings()
         }
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") {
             NSWorkspace.shared.open(url)
@@ -879,9 +879,9 @@ extension Browser {
         let once = OnceBool(decisionHandler)
         Task { [weak self, weak tab] in
             // What macOS says now, read, never asked: that waits for Allow.
-            await MailNotify.shared.refresh()
+            await MacNotices.shared.refresh()
             guard let self, let tab, nativeLifetime?.isActive != false else { return once(false) }
-            if MailNotify.shared.permission == .denied {
+            if MacNotices.shared.permission == .denied {
                 once(false)
                 self.ask(PageAsk(kind: .barred(.notifications), host: host), on: tab) { _, _ in }
                 return
@@ -899,7 +899,7 @@ extension Browser {
                     return
                 }
                 guard let self, let tab else { return once(false) }
-                guard MailNotify.shared.permission == .unasked else {
+                guard MacNotices.shared.permission == .unasked else {
                     SiteNotices.remember(site, true)
                     once(true)
                     self.allowed(question.id, on: tab)
@@ -955,9 +955,6 @@ extension Browser {
     /// app it names. One with no app to open it goes nowhere. A mail or
     /// phone link you just clicked on is exactly what it says, and opens.
     func openElsewhere(_ url: URL, from page: any PageHandle, clicked: Bool = false) {
-        // A mail link you clicked: a new mail over the page, Opal's own
-        // (MailtoPeek.swift), with an account to send it from.
-        if clicked, url.scheme?.lowercased() == "mailto", let tab = tab(owning: page), mailto(url, from: tab) { return }
         guard let app = NSWorkspace.shared.urlForApplication(toOpen: url) else { return }
         if clicked, ["mailto", "tel"].contains(url.scheme?.lowercased() ?? "") {
             NSWorkspace.shared.open(url)
@@ -1841,7 +1838,7 @@ struct AskCard: View {
         switch (question.kind, question.stage) {
         case (.capture, .waiting), (.location, .waiting), (.notifications, .waiting): return "Then Opal hands it to \(host)."
         case (.notifications, _):
-            return MailNotify.shared.permission == .unasked ? "macOS will ask about Opal once, next." : ""
+            return MacNotices.shared.permission == .unasked ? "macOS will ask about Opal once, next." : ""
         case (.capture(let type), _):
             return Self.macOSAsks(type) ? "macOS will ask about Opal once, next." : ""
         case (.location, _):

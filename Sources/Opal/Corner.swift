@@ -114,8 +114,6 @@ struct MarkCorners: ViewModifier {
         // other mark is left alone when it turns.
         if tab.onCall {
             content.modifier(CallCorners(tab: tab, count: count, dotInset: dotInset, room: room, lift: lift))
-        } else if tab.pin != nil || tab.kept, MailPage.isMail(tab.address) {
-            content.modifier(MailCorners(tab: tab, dot: dot, dotInset: dotInset, room: room, lift: lift))
         } else {
             content.modifier(Cuts(corner: meeting ?? count, dot: dot, dotInset: dotInset, room: room, lift: lift))
         }
@@ -172,23 +170,6 @@ private struct CallCorners: ViewModifier {
         content.modifier(Cuts(corner: left.map { Corner(words: "\($0)m") } ?? count,
                               dot: tab.camera != .none || tab.microphone != .none,
                               dotInset: dotInset, room: room, lift: lift, nudge: left.map { $0 <= 2 ? 2 : 5 }))
-    }
-}
-
-/// The mail pin: the number Settings › Mail's Count says (MailCenter.counted),
-/// at its mark's corner as a site's count is. Only this mark hears mail's count.
-private struct MailCorners: ViewModifier {
-    @ObservedObject var tab: Tab
-    @ObservedObject var center = MailCenter.shared
-    let dot: Bool
-    let dotInset: CGFloat
-    let room: CGFloat
-    let lift: CGFloat
-
-    func body(content: Content) -> some View {
-        content.modifier(Cuts(corner: tab.appBadgeCount.flatMap(Corner.count) ??
-                              (center.connected && tab.showsOwnCount && tab.appBadgeCount == nil ? .count(center.counted) : nil),
-                              dot: dot, dotInset: dotInset, room: room, lift: lift))
     }
 }
 

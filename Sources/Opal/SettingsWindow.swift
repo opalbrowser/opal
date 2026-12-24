@@ -18,17 +18,16 @@ import SwiftUI
 /// the rest a page further in, reached from a row that wears its tile.
 enum SettingsPage: String, CaseIterable, Identifiable {
     case general, search, appearance, websites, tabs, sync, shortcuts
-    case ai, mail, snippets, spaces, profiles, liveFolders, smallWindow, reading, passwords, autofill, privacy, extensions, boosts, developers
+    case ai, snippets, spaces, profiles, liveFolders, smallWindow, reading, passwords, autofill, privacy, extensions, boosts, developers
     case experimental, about, inviteFriends
     /// A page further in: never in the sidebar, which lights its parent.
     case bringIn, engine, history, models, commands, agents, assistants, siteButtons, whileYouBrowse, agentRoutines, agentMemory, agentSkills, credits, appIcon, bestFriend
-    case mailInbox, mailNotify, mailReading, mailWriting, mailCalendar, mailAgents, mailBlocked
     /// General › Backups: the dated copies of the sidebar (BackupSettings.swift).
     case backups
     /// Lists that open in a sheet from a row on their tab (SettingsTab):
-    /// the Field's sites, the sites that may send notifications, and
-    /// Mail's accounts.
-    case searchSites, notificationSites, mailAccounts
+    /// what the Field shows and its sites, and the sites that may send
+    /// notifications.
+    case fieldShows, searchSites, notificationSites
 
     var id: String { rawValue }
 
@@ -38,7 +37,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         // Upstream's servers (Brand.upstreamServices): the AI Assistants
         // host. Sync is iCloud's own (ICloudSyncPage).
         if self == .assistants { return Brand.upstreamServices }
-        return top != .mail || MailExperiment.enabled()
+        return true
     }
 
     /// The page a page further in is reached from.
@@ -49,13 +48,11 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .credits: return .about
         case .appIcon: return .appearance
         case .reading, .notificationSites: return .websites
-        case .searchSites: return .search
+        case .fieldShows, .searchSites: return .search
         case .bestFriend: return .inviteFriends
         // AI is Raycast's: the models underneath, the two ways opal uses
         // them (commands on text, agents on tasks), and what agents keep.
         case .models, .commands, .agents, .assistants, .siteButtons, .whileYouBrowse, .agentRoutines, .agentMemory, .agentSkills: return .ai
-        // Mail as AI is: the accounts on its page, the rest a page each.
-        case .mailAccounts, .mailInbox, .mailNotify, .mailReading, .mailWriting, .mailCalendar, .mailAgents, .mailBlocked: return .mail
         default: return nil
         }
     }
@@ -77,7 +74,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .profiles: return "Profiles"
         case .liveFolders: return "Live Folders"
         case .sync: return "Sync"
-        case .mail: return "Mail"
         case .extensions: return "Extensions"
         case .engine: return "Engines for Sites"
         case .boosts: return "Boosts"
@@ -107,17 +103,10 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .agentSkills: return "Skills"
         case .credits: return "Credits"
         case .appIcon: return "App Icon"
-        case .mailInbox: return "Inbox"
-        case .mailNotify: return "Notifications"
-        case .mailReading: return "Reading"
-        case .mailWriting: return "Writing"
         case .snippets: return "Snippets"
-        case .mailCalendar: return "Calendar"
-        case .mailAgents: return "Agents"
-        case .mailBlocked: return "Blocked"
+        case .fieldShows: return "What the Field Shows"
         case .searchSites: return "Sites"
         case .notificationSites: return "Notifications"
-        case .mailAccounts: return "Mail Accounts"
         }
     }
 
@@ -132,7 +121,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .profiles: return "person"
         case .liveFolders: return "folder"
         case .sync: return "arrow.triangle.2.circlepath"
-        case .mail: return "envelope"
         case .extensions: return "puzzlepiece.extension"
         case .engine: return "square.2.layers.3d"
         case .boosts: return "wand.and.stars"
@@ -162,17 +150,10 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .appIcon: return "app"
         case .developers: return "chevron.left.forwardslash.chevron.right"
         case .experimental: return "flask"
-        case .mailInbox: return "tray.and.arrow.down"
-        case .mailNotify: return "bell"
-        case .mailReading: return "doc"
-        case .mailWriting: return "character.cursor.ibeam"
         case .snippets: return "character.cursor.ibeam"
-        case .mailCalendar: return "calendar"
-        case .mailAgents: return "agent.face"
-        case .mailBlocked: return "hand.raised"
-        case .searchSites: return SettingsPage.search.icon
-        case .notificationSites: return SettingsPage.websites.icon
-        case .mailAccounts: return SettingsPage.mail.icon
+        case .fieldShows: return "list.bullet"
+        case .searchSites: return "magnifyingglass"
+        case .notificationSites: return "bell"
         }
     }
 
@@ -182,7 +163,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .spaces: return .systemGreen
         case .profiles: return .systemTeal
         case .liveFolders: return .systemOrange
-        case .mail: return .systemBlue
         case .ai: return .systemPurple
         case .models: return .systemRed
         case .agents: return .systemBlue
@@ -209,15 +189,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         // The tape a Developer Mode tab wears, as far as a tile goes.
         case .developers: return .systemOrange
         case .experimental: return .systemPurple
-        case .mailInbox: return .systemBlue
-        case .mailNotify: return .systemPink
-        case .mailReading: return .systemGreen
-        case .mailWriting: return .systemPurple
         case .snippets: return .systemYellow
-        case .mailCalendar: return .systemRed
-        case .mailAgents: return .systemBlue
-        case .mailBlocked: return .systemGray
-        case .mailAccounts: return .systemBlue
         default: return nil
         }
     }
@@ -230,7 +202,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         switch self {
         case .spaces: return ("Spaces", \.usesSpaces)
         case .liveFolders: return ("Live Folders", \.usesLiveFolders)
-        case .mail: return nil
         case .agents: return ("Let agents use Opal", \.bench)
         case .agentMemory: return ("Agents remember what they learn about you", \.agentsRemember)
         default: return nil
@@ -246,7 +217,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .boosts: return "Changes kept for sites, made by you, an agent or the Store."
         case .liveFolders: return "Automatically updated folders from your sites and feeds."
         case .sync: return "Sync spaces, tabs, bookmarks and settings between your Macs with iCloud."
-        case .mail: return "Manage your mail in Opal. Mail is stored on this Mac."
         case .ai: return "Use your \(AgentSetupModel.list(AgentPlan.all.map(\.name))) subscriptions in Opal."
         case .models: return "Choose default models and connect subscriptions or API keys."
         case .agents: return "Manage agent permissions and browser access."
@@ -267,14 +237,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .developers: return "Configure Developer Mode, the command line and agent tools."
         case .experimental: return "Try features that are still in development."
         case .agentSkills: return "Manage site instructions and actions available to agents."
-        case .mailInbox: return "Choose which mail appears in your inbox and splits."
-        case .mailNotify: return "Configure new mail alerts and unread counts."
-        case .mailReading: return "Customize mail sorting, summaries and display."
-        case .mailWriting: return "Configure draft replies, Undo send, read statuses and signatures."
         case .snippets: return "Insert saved text by typing ; and a snippet name."
-        case .mailCalendar: return "Share available meeting times from your calendar."
-        case .mailAgents: return "Manage agent access to your mail."
-        case .mailBlocked: return "Send new mail from blocked senders to Trash on this Mac."
         case .credits: return "Open-source licenses and acknowledgments."
         case .inviteFriends: return "Invite friends to Opal and unlock exclusive app icons together."
         default: return nil
@@ -284,15 +247,13 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     private var keywords: String {
         switch self {
         case .experimental:
-            return "experimental experiment labs beta mail email gmail enable disable"
+            return "experimental experiment labs beta enable disable"
         case .developers:
             return "developer developers dev mode localhost server port cli command line terminal path opal mcp skill claude code codex cursor zed windsurf inspector devtools measure rulers"
-        case .mail:
-            return "mail email gmail inbox google connect account sync reply draft archive snooze"
         case .general:
             return "default browser links other apps mail slack warn quit quitting confirm close import bring downloads save folder location ask where file files update updates version new release restart"
         case .search:
-            return "field launcher command bar return fallback under words ask task now before you type matches search engine google duckduckgo bing ecosia startpage kagi brave qwant custom tab space site sites keyword alias keyboard shortcut youtube github wikipedia chatgpt opensearch suggestions scope quick action new document meeting shortcut"
+            return "field launcher command bar search engine google duckduckgo bing ecosia startpage kagi brave qwant custom results rows shown"
         case .appearance:
             return "theme light dark system look style app icon dock layout address bar url toolbar top bar bookmarks bar sidebar vertical tabs tab icons letter favicon window backdrop background site match follow edge card color colour grain noise texture paper film wallpaper tint field dot lightness arc chrome"
         case .websites:
@@ -361,28 +322,14 @@ enum SettingsPage: String, CaseIterable, Identifiable {
             return "best friend bff charm half halves color dock together presence"
         case .credits:
             return "credits thanks acknowledgements licenses open source search office commun arc raycast inspiration"
-        case .mailInbox:
-            return "mail inbox needs you sort how far back ads promos cold pitches splits vip team receipts"
-        case .mailNotify:
-            return "mail notifications notify banner alert new mail badge dock count"
-        case .mailReading:
-            return "mail reading sort sum up apple intelligence summaries tracking pixels animations"
-        case .mailWriting:
-            return "mail writing replies ahead undo send read statuses receipts signature signatures"
         case .snippets:
             return "snippets snippet templates canned replies text expansion replacement abbreviations semicolon paste hotkey"
-        case .mailCalendar:
-            return "mail calendar free slots working hours booking link calendly cal.com"
-        case .mailAgents:
-            return "mail agents claude codex tasks drafts search memory people"
-        case .mailBlocked:
-            return "mail blocked block sender unblock trash"
+        case .fieldShows:
+            return "field launcher command bar return fallback under words ask task now before while you type matches keys guess on a page tab suggestions scope quick action quick actions new document meeting shortcut sections show hide reorder"
         case .searchSites:
             return "sites site search keyword alias tab shortcut youtube wikipedia amazon github add site"
         case .notificationSites:
             return "site website notifications permission allow deny block push remove"
-        case .mailAccounts:
-            return "mail accounts account gmail icloud outlook add disconnect"
         }
     }
 
@@ -553,7 +500,7 @@ final class SettingsModel: ObservableObject {
         scrolled = [:]
         page = to.page
         closeSheet()
-        section = to.page == to.page.tab.first && to.sheet == nil ? nil : (to.sheet ?? to.page)
+        section = to.page == to.page.tab.top ? nil : (to.sheet ?? to.page)
         if let over = to.sheet { openSheet(over) }
     }
 
@@ -690,7 +637,7 @@ final class SettingsModel: ObservableObject {
     func shownSpot(_ prefs: Preferences) -> String? {
         guard let spot else { return nil }
         if spot.page.inSheet, sheet != spot.page {
-            return (spot.page.rowOnParent ? spot.page.rowAnchor : nil) ?? spot.page.sectionAnchor
+            return spot.page.openAnchor
         }
         return spot.anchor(prefs)
     }
@@ -719,14 +666,22 @@ final class SettingsModel: ObservableObject {
     func pick(_ result: SettingsResult) {
         letGo?.cancel()
         land(result.page, keepingSearch: true, opening: false)
+        if case .tab(let tab) = result { section = tab.top }
         chosen = result
         if case .item(let item) = result { spot = item } else { spot = nil }
+    }
+
+    /// A click on a line of the list opens what it is on, as Return does:
+    /// a row in a list opens the list at it, and a tab is the tab at its top.
+    func press(_ result: SettingsResult) {
+        if case .tab = result { take(result) } else if search.isEmpty { go(result.page) } else { take(result) }
     }
 
     /// Return: the search is done with. Its row stays washed for a moment
     /// so the eye lands on it, then the page is only the page again.
     func take(_ result: SettingsResult) {
         go(result.page)
+        if case .tab(let tab) = result { section = tab.top }
         guard case .item(let item) = result else { return }
         spot = item
         let work = DispatchWorkItem { [weak self] in
@@ -874,7 +829,6 @@ final class SettingsWindow: NSObject {
     private var watch: AnyCancellable?
     private var watchPrefs: AnyCancellable?
     private var watchAgents: AnyCancellable?
-    private var watchMail: AnyCancellable?
     private(set) weak var browser: Browser?
     /// Set while Settings is on its way out, so the browser hearing that
     /// it closed doesn't try to close it a second time.
@@ -1276,14 +1230,11 @@ final class SettingsWindow: NSObject {
         watchAgents = AgentSetupModel.shared.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { self?.updateNavigation() }
         }
-        watchMail = MailCenter.shared.objectWillChange.sink { [weak self] _ in
-            DispatchQueue.main.async { self?.updateNavigation() }
-        }
     }
 
     private func updateNavigation() {
         guard let model else { return }
-        // A tab that is gone (Mail, switched off) gives way to the first.
+        // A tab that is gone gives way to the first.
         if !model.page.available { model.go(model.page) }
         // The header over the page draws the rest from the model itself
         // (LibrarySettingsHeader): back and forward, the page's switch and
@@ -1336,14 +1287,13 @@ final class SettingsWindow: NSObject {
 
 struct SettingsSidebar: View {
     @ObservedObject var model: SettingsModel
-    @AppStorage(MailExperiment.key, store: Store.settings) private var mailExperiment = false
 
     private static let searchPadding: CGFloat = 8
     /// How far the pages have gone under the search, for their fade.
     @State private var ends = ColumnEnds()
 
     var body: some View {
-        let rows = SettingsResult.search(model.search).rows.filter { mailExperiment || $0.page != .mail }
+        let rows = SettingsResult.search(model.search).rows
         GeometryReader { geometry in
             // The pages run the whole height, under the titlebar and the
             // search, as in a launcher: they start below the search and go
@@ -1369,7 +1319,7 @@ struct SettingsSidebar: View {
                     ),
                     // A click opens what it is on, as Return does: a row in a
                     // list opens the list at it. On a tab it is the tab's top.
-                    pressed: { model.search.isEmpty ? model.go($0.page) : model.take($0) }
+                    pressed: { model.press($0) }
                 )
                 .mask { ColumnFade(ends: ends, top: under, foot: false) }
                 .overlay { ColumnBlur(ends: ends, top: under, foot: false, grain: 0) }
@@ -1653,7 +1603,7 @@ private struct PageList: NSViewRepresentable {
             }
             // A page that answered a search says which tab it is on.
             return fill(cell, well: SettingsCategoryIcon(page: page, side: 20), icon: nil,
-                        tint: .labelColor, title: parent.rows[row].place ?? page.title, row: row)
+                        tint: .labelColor, title: parent.rows[row].place(fitting: (tableView.tableColumns.first?.width ?? tableView.bounds.width) - 20 - 8 - 12 - 16), row: row)
         }
 
         /// A glyph in its well and a name beside it, the way every page and
@@ -2244,8 +2194,7 @@ extension FeatureRow where Trailing == SettingsChevron {
 }
 
 extension FeatureRow {
-    /// A page's row with a control of its own before the chevron: Mail's
-    /// Agents, turned on right on the row.
+    /// A page's row with a control of its own before the chevron.
     init<Control: View>(_ page: SettingsPage, detail: String, model: SettingsModel,
                         @ViewBuilder control: @escaping () -> Control)
         where Trailing == HStack<TupleView<(Control, SettingsChevron)>> {
@@ -2992,8 +2941,8 @@ struct SettingsDetail: View {
                     DispatchQueue.main.async {
                         // A row to show wins: its own scroll brings it in.
                         if model.spot == nil {
-                            let first = section == model.tab.first && !section.inSheet
-                            scroller.scrollTo(first ? Self.top : section.sectionAnchor, anchor: .top)
+                            scroller.scrollTo(section == model.tab.top ? Self.top : section.inSheet ? section.openAnchor : section.sectionAnchor,
+                                              anchor: .top)
                         }
                         model.sectionShown()
                     }
@@ -3070,9 +3019,10 @@ struct SettingsPageBody: View {
     var body: some View {
         switch page {
         case .general: GeneralPage(browser: browser, prefs: prefs, model: model, bringing: bringing, isDefault: $isDefault)
-        case .search: SearchPage(prefs: prefs)
+        case .search: SearchPage(browser: browser, prefs: prefs, model: model)
+        case .fieldShows: FieldShowsPage(prefs: prefs)
         case .appearance: AppearancePage(browser: browser, prefs: prefs, model: model)
-        case .websites: WebsitesPage(prefs: prefs, model: model)
+        case .websites: WebsitesPage(browser: browser, prefs: prefs, model: model)
         case .tabs: TabsPage(prefs: prefs)
         case .extensions: ExtensionsPage(browser: browser, model: model)
         case .engine: EnginePage(search: model.engineSearch)
@@ -3081,13 +3031,9 @@ struct SettingsPageBody: View {
         case .profiles: ProfilesPage(browser: browser, prefs: prefs, model: model)
         case .liveFolders: EmptyView() // Own arrival, list and detail (LiveFoldersSettings).
         case .sync: ICloudSyncPage()
-        case .mail: MailSettings(browser: browser, prefs: prefs, model: model)
         case .snippets: SnippetsPage()
-        case .mailInbox, .mailNotify, .mailReading, .mailWriting, .mailCalendar, .mailAgents, .mailBlocked:
-            MailSettingsPage(page: page, prefs: prefs, model: model)
         case .searchSites: SearchSitesList()
         case .notificationSites: SiteNotificationSettings()
-        case .mailAccounts: MailAccountsList(browser: browser, prefs: prefs)
         case .ai: AIPage(browser: browser, prefs: prefs, model: model)
         case .models: ModelsPage(browser: browser)
         case .agents: AgentsPage(browser: browser, prefs: prefs, model: model)
@@ -3164,7 +3110,7 @@ extension SettingsTab {
 }
 
 /// A tab's page: a feature's way in while it has none of its own yet, or
-/// its sections. Its own view, so a mail or a plan coming in asks this
+/// its sections. Its own view, so a plan coming in asks this
 /// again and not the whole pane.
 private struct SettingsTabPage: View {
     @ObservedObject var browser: Browser
@@ -3174,12 +3120,8 @@ private struct SettingsTabPage: View {
 
     @ObservedObject private var agentSetup = AgentSetupModel.shared
     @ObservedObject private var memory = MemoryShelf.shared
-    @ObservedObject private var mail = MailCenter.shared
     @ObservedObject private var apiKeys = APIKeys.shared
     @ObservedObject private var geminiChoices = GeminiChoices.shared
-
-    /// Settings › Mail is its way in: no account yet, or one just in.
-    private var mailArriving: Bool { mail.accounts.isEmpty || mail.landed != nil }
 
     /// AI's own rows stay reachable without a plan: once there is memory
     /// kept, once AI was turned down, or while the Mac's own model answers
@@ -3204,9 +3146,6 @@ private struct SettingsTabPage: View {
             // those in view.
             if tab == .shortcuts {
                 ShortcutsPage(selection: model.shortcutFilters)
-            // Mail, until an account is in, and once just after.
-            } else if tab == .mail, model.page.available, mailArriving {
-                MailArrival(browser: browser, prefs: prefs)
             } else if tab == .ai, geminiChoices.showing {
                 ArrivalFrame { GeminiArrival(browser: browser) }
             // Add Account's API keys: a page of their own in AI's place.
@@ -3217,8 +3156,7 @@ private struct SettingsTabPage: View {
             } else if tab == .ai, aiWay == .whole {
                 AgentsIntro(browser: browser)
             } else {
-                // A tab that has gone (Mail, switched off on its own page)
-                // keeps the page it was on until it is left.
+                // A tab that has gone keeps the page it was on until it is left.
                 let pages = tab == .ai ? aiPages : tab.available ? tab.shownPages : [model.page]
                 sections(tab, tab.blocks(pages), leading: tab == .ai && aiWay == .leads)
             }
@@ -3257,7 +3195,7 @@ private struct SettingsTabPage: View {
                         ThreadFormRows {
                             Section {
                                 ForEach(block.lists) { page in
-                                    SettingsSheetRow(page: page, browser: browser, model: model, prefs: prefs)
+                                    SettingsSheetRow(page: page, data: SettingsSheetRow.summary(page, browser: browser), model: model, prefs: prefs)
                                 }
                             }
                         }

@@ -15,13 +15,13 @@ struct AgentHandNoticeTests {
         let session: Agents.Session
         let oldBrowser: Browser?
         let oldActive: Bool?
-        let oldPermission: MailNotify.Permission
+        let oldPermission: MacNotices.Permission
         let oldSchedule: (TimeInterval, DispatchWorkItem) -> Void
         let oldElsewhere: Any?
         var scheduled: [(TimeInterval, DispatchWorkItem)] = []
         var extra: [Tab] = []
 
-        init(active: Bool = true, permission: MailNotify.Permission = .allowed, cli: String = "claude") {
+        init(active: Bool = true, permission: MacNotices.Permission = .allowed, cli: String = "claude") {
             oldBrowser = Agents.shared.browser
             oldActive = notices.testActive
             oldPermission = notices.testPermission

@@ -84,9 +84,6 @@ struct Suggestion: Identifiable, Equatable {
         /// Words that read as a thing to do, for the agent to do in tabs of
         /// its own (AgentTask).
         case task
-        /// A mail account by its address, "all" for every one: mail's
-        /// space on it, as the column's chooser picks it (MailField).
-        case mailAccount(String)
         /// Words that read as one thing to do somewhere known, with what
         /// is known of it beside the list (FieldRequest, Experimental): the
         /// window's requests by their place, best first.
@@ -95,7 +92,7 @@ struct Suggestion: Identifiable, Equatable {
         /// words, by its id (Scope).
         case site(String)
         /// One of Opal's own places searched for the words (Settings ›
-        /// Field's Fallback Commands): Mail, Files, History.
+        /// Field's Fallback Commands): Files, History.
         case within(FieldPlace)
     }
 
@@ -132,7 +129,6 @@ struct Suggestion: Identifiable, Equatable {
         case .quickAction(let id): return "quick:" + id
         case .task: return "task"
         case .request(let index): return "request:\(index)"
-        case .mailAccount(let account): return "mail-account:" + account
         case .site(let id): return "site:" + id
         case .within(let place): return "within:" + place.rawValue
         default: return key
@@ -677,8 +673,8 @@ final class History: ObservableObject {
     /// A step of a sign-in no one goes back to, which says who signs in or
     /// carries a one-time code: a sign-in page with `login_hint`, an OAuth
     /// request (`client_id` and `redirect_uri`), the redirect bringing its
-    /// `code` and `state`. Never in history, so never in sync: mail's own
-    /// sign-in would carry the Gmail address there (docs/casa.md).
+    /// `code` and `state`. Never in history, so never in sync: a sign-in
+    /// would carry the account's address there (docs/casa.md).
     static func signInStep(_ url: URL) -> Bool {
         let names = Set((URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { $0.name.lowercased() })
         return names.contains("login_hint") || names.isSuperset(of: ["client_id", "redirect_uri"]) || names.isSuperset(of: ["code", "state"])
@@ -862,8 +858,7 @@ final class History: ObservableObject {
     }
 
     /// Whether the person has been to this site (its registrable domain)
-    /// before: a chat that read mail asks before going anywhere else
-    /// (Bench.mailLeaves).
+    /// before.
     func knows(site: String) -> Bool {
         visits.values.contains { visit in
             URL(string: visit.url)?.host().map { Vault.registrable($0.lowercased()) == site } ?? false

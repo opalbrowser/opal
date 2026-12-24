@@ -1,7 +1,6 @@
 import Foundation
 import Testing
 @testable import Opal
-@testable import MailCore
 
 /// Outlook's events as Microsoft Graph's calendarView answers them (times in
 /// UTC, as asked), turned into meetings and busy stretches; and its sign-in.

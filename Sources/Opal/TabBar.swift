@@ -665,10 +665,10 @@ struct TabBar: View {
 
     /// ⌘E's panel hangs from the open tab's mark while no band over the
     /// page has the site's sliders: the address bar, Split View's halves
-    /// and a page in Developer Mode each keep their own. Not in mail, not
-    /// on a new tab.
+    /// and a page in Developer Mode each keep their own. Not on a new
+    /// tab.
     private var hangs: Bool {
-        !browser.barShown && !browser.inMail && browser.active.map { !$0.isBlank } == true
+        !browser.barShown && browser.active.map { !$0.isBlank } == true
     }
 
     /// Where each tab starts along the run: as the row stands now, or as it
@@ -1651,7 +1651,7 @@ struct TabBar: View {
         let tabs = row.tabs + browser.tabs.filter(browser.travels)
         let front = tabs.first { $0.id == row.active }
         let bar = row.pairs.contains { $0.first == row.active || $0.second == row.active }
-            || browser.prefs.addressBar && front.map { !$0.isBlank && !$0.immersed && !$0.showsMail } == true
+            || browser.prefs.addressBar && front.map { !$0.isBlank && !$0.immersed } == true
         // Its folders of yours a pill each, their tucked tabs none, and the
         // stroke after its kept (StripItem).
         let items = StripItem.items(tabs, active: row.active, open: folders.open, whole: folders.whole)
@@ -2984,7 +2984,7 @@ struct SpaceSend: View {
                         let here = space.id == browser.spaceID
                         Button(space.marked("  ")) { send(to: space.id) }
                             .disabled(here && !browser.blank)
-                            // ⌃⇧N counts as ⌃N does, Mail in its place among them.
+                            // ⌃⇧N counts as ⌃N does.
                             .modifier(PlaceKey(index: browser.turnOrder.firstIndex { $0.id == space.id } ?? index))
                     }
                     Divider()

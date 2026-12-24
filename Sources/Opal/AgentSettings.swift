@@ -34,7 +34,6 @@ struct AIPage: View {
     @ObservedObject private var agents = Agents.shared
     @ObservedObject private var memory = MemoryShelf.shared
     @ObservedObject private var skills = SkillShelf.shared
-    @ObservedObject private var defaults = ModelDefaults.shared
     @ObservedObject private var siteItems = SiteItems.shared
 
     var body: some View {
@@ -51,20 +50,16 @@ struct AIPage: View {
         Section {
             FeatureRow(.models, detail: modelsDetail, model: model)
                 .settingsAnchor("ai-models")
-            FeatureRow(.commands, detail: commandsDetail, model: model)
-                .settingsAnchor("ai-commands")
+            SettingsSheetRow(page: .commands, data: commandsData, model: model, prefs: prefs)
             FeatureRow(.whileYouBrowse, detail: WhileYouBrowsePage.summary(prefs), model: model)
                 .settingsAnchor("ai-while-you-browse")
         }
         Section {
             FeatureRow(.agents, detail: agentsDetail, model: model)
                 .settingsAnchor("ai-agents")
-            FeatureRow(.agentRoutines, detail: routinesDetail, model: model)
-                .settingsAnchor("agents-routines")
-            FeatureRow(.agentMemory, detail: memoryDetail, model: model)
-                .settingsAnchor("agents-memory")
-            FeatureRow(.agentSkills, detail: skillsDetail, model: model)
-                .settingsAnchor("agents-skills")
+            SettingsSheetRow(page: .agentRoutines, data: routinesData, model: model, prefs: prefs)
+            SettingsSheetRow(page: .agentMemory, data: memoryData, model: model, prefs: prefs)
+            SettingsSheetRow(page: .agentSkills, data: skillsData, model: model, prefs: prefs)
             FeatureRow(.siteButtons, detail: siteButtonsDetail, model: model)
                 .settingsAnchor("ai-site-buttons")
             FeatureRow(.assistants, detail: "Connect dots, Muse or Grok Bot to Opal.", model: model)
@@ -87,9 +82,9 @@ struct AIPage: View {
         return FormModel.ready ? said + ", and this Mac" : said
     }
 
-    private var commandsDetail: String {
+    private var commandsData: String? {
         let on = browser.selectionCommands.commands.filter(\.enabled).count
-        return "\(on) on selected text, " + (defaults[.commands].cli == nil ? "on this Mac or your agent" : "longer ones on \(defaults.name(.commands))")
+        return on == 0 ? nil : "\(on) on"
     }
 
     /// "On in 7 sites", or Off.
@@ -105,25 +100,23 @@ struct AIPage: View {
     }
 
     /// How far Get to Know Me has got while it runs, else what is kept.
-    private var memoryDetail: String {
+    private var memoryData: String? {
         if let session = setup.knowingNow { return MemoryKnowing.line(session) }
-        if !prefs.agentsRemember { return "Off. Agent memory is disabled." }
-        let notes = memory.notes.count
-        return notes == 0 ? "Agent memory stored on this Mac." : "\(notes) \(notes == 1 ? "note" : "notes") about you, kept on this Mac."
+        return SettingsSheetRow.summary(.agentMemory, browser: browser)
     }
 
     /// "26 built in, 1 yours".
-    private var skillsDetail: String {
+    private var skillsData: String? {
         let built = skills.builtIn.count
         let yours = skills.yours.count
-        if built + yours == 0 { return "Site instructions for agents." }
+        if built + yours == 0 { return nil }
         return yours == 0 ? "\(built) built in" : "\(built) built in, \(yours) yours"
     }
 
-    private var routinesDetail: String {
+    private var routinesData: String? {
         switch routines.all.count {
-        case 0: return "Scheduled tasks. Requires Opal to be open."
-        case 1: return routines.all[0].name
+        case 0: return nil
+        case 1: return "1 routine"
         default: return "\(routines.all.count) routines"
         }
     }
@@ -174,8 +167,8 @@ struct AgentsPage: View {
     @ObservedObject var model: SettingsModel
     @ObservedObject private var rules = AgentRules.shared
     @ObservedObject private var setup = AgentSetupModel.shared
-    /// What macOS lets Opal say, read and never asked for (MailNotify).
-    @ObservedObject private var notify = MailNotify.shared
+    /// What macOS lets Opal say, read and never asked for (MacNotices).
+    @ObservedObject private var notify = MacNotices.shared
     @ObservedObject private var sync = SyncCenter.shared
     /// How long an untouched chat stays out of Archived Chats (Chat.archiveAfter).
     @AppStorage(Chat.archiveKey, store: Store.settings) private var archiveChats = Tidy.month
@@ -241,7 +234,7 @@ struct AgentsPage: View {
             .settingsAnchor("agents-chats-archive")
         }
         Section {
-            SettingsRow("Agents in One Row", detail: "Group routine and terminal-agent tabs in one sidebar row. Expand when attention is needed.") {
+            SettingsRow("Agents in One Row") {
                 Toggle("Agents in One Row", isOn: $prefs.agentRow)
                     .labelsHidden()
                     .toggleStyle(.switch)

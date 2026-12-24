@@ -4,12 +4,12 @@ import os
 import WebKit
 
 // The code a site just sent, offered under the box that asks for it, the
-// way the accounts kept for a site hang from its sign-in (docs/mail.md).
+// way the accounts kept for a site hang from its sign-in.
 //
 // Three places a code can be: the site's own two-factor key kept here
 // (OneTime), a mail it sent, and a text. Mail is read from Gmail's own
 // feed of unread mail with the space's cookies, one request, when Settings ›
-// Autofill says so, or from Mail's own store once it is connected; texts
+// Autofill says so; texts
 // from Messages where Opal may read them. Each is read when a
 // code box has the caret, and again every few seconds for a minute, since
 // the code is usually on its way while the box waits. Nothing goes into the
@@ -48,12 +48,6 @@ enum AppleCodeHints {
 enum MailCodes {
     /// How far back a code still counts.
     nonisolated static let fresh: TimeInterval = MailCodeRead.defaultLifetime
-
-    /// Settings › Autofill's Archive code mails after use, off until asked.
-    static var archivesUsed: Bool {
-        get { Store.settings.bool(forKey: "mail.codes.archive") }
-        set { Store.settings.set(newValue, forKey: "mail.codes.archive") }
-    }
 
     /// The code in a mail or a text, or nil when there is none (MailCodeWords).
     nonisolated static func code(in text: String) -> String? { MailCodeWords.code(in: text) }
@@ -314,15 +308,8 @@ extension Browser {
         let since = watch.started.addingTimeInterval(-120)
         let generation = watch.generation
         guard watch.reading == 0, tab.fieldCode, tab.fieldEmpty, watch.tab == tab.id else { return }
-        // Mail connected in opal: its own store, synced every 2 seconds
-        // while the box waits, no feed to read.
-        let center = MailCenter.shared
-        if watch.request.source != .text, watch.request.source != .key, center.connected, prefs.mailCodes {
-            center.quick(for: 20)
-            watch.mail = MailCodes.codes(in: center.recent(minutes: MailCodes.fresh / 60), for: host, since: since)
-            showCodes(tab, spot: nil)
-        } else if watch.request.source != .text, watch.request.source != .key,
-                  prefs.mailCodes {
+        if watch.request.source != .text, watch.request.source != .key,
+           prefs.mailCodes {
             watch.reading += 1
             MailCodes.unread(on: tab) { [weak self, weak tab] mail in
                 guard let self else { return }
@@ -468,7 +455,7 @@ extension Browser {
         var arguments: [String: Any] = ["code": code.code]
         if let document, let field { arguments["document"] = document; arguments["field"] = field }
         web.call(script, arguments: arguments, in: bound ? .opal : .page) { result in
-            // Archive only after the page accepted the fill, never after a
+            // Used up only after the page accepted the fill, never after a
             // stale suggestion lost a race with manual input.
             if bound {
                 let accepted = (try? result.get()) as? Bool == true
@@ -479,46 +466,6 @@ extension Browser {
                     self.codeWatch.used.insert(code.id)
                     MailCodeState.shared.used(code, site: site)
                     CodeClip.shared.consumed(code.code, site: site)
-                }
-            }
-        }
-    }
-
-    /// A remembered field belongs to its document and sender's registrable domain.
-    func codeBox(for item: MailCodeItem) -> Tab? {
-        guard [.fresh, .copied].contains(MailCodeState.shared.state(item)) else { return nil }
-        return tabs.first { tab in
-            guard let field = tab.waitingCode, let host = tab.address?.host(), tab.builtPage != nil,
-                  field.address == tab.address, field.request.accepts(item.sent),
-                  tab.address?.scheme == "https" || Store.testing && ["127.0.0.1", "localhost"].contains(host),
-                  !Agents.shared.sealed(tab),
-                  MailCodes.belongs(address: item.address, from: "", subject: "", to: host) else { return false }
-            return true
-        }
-    }
-
-    func fillCode(_ item: MailCodeItem, into tab: Tab) {
-        guard codeBox(for: item)?.id == tab.id, let field = tab.waitingCode, let web = tab.builtPage,
-              let site = tab.address?.host() else { return }
-        let arguments: [String: Any] = ["document": field.document, "field": field.field, "code": item.read.code]
-        // Ask in the isolated forms world before bringing a stale destination forward.
-        web.call("return !!window.__opalForms && window.__opalForms.codeFill(document, field, code, false)",
-                                arguments: arguments, in: .opal) { [weak self, weak tab] result in
-            MainActor.assumeIsolated {
-                guard let self, let tab, case .success(let ready) = result, ready as? Bool == true,
-                      self.codeBox(for: item)?.id == tab.id else { return }
-                if self.inMail { self.leaveMail() }
-                self.select(tab)
-                web.window?.makeFirstResponder(web)
-                web.call("return !!window.__opalForms && window.__opalForms.codeFill(document, field, code, true)",
-                                        arguments: arguments, in: .opal) { result in
-                    MainActor.assumeIsolated {
-                        if case .success(let filled) = result, filled as? Bool == true {
-                            tab.waitingCode = nil
-                            MailCodeState.shared.used(item.sent, site: site)
-                            CodeClip.shared.consumed(item.read.code, site: site)
-                        }
-                    }
                 }
             }
         }

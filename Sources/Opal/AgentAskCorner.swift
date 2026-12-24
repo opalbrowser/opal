@@ -10,7 +10,7 @@ import SwiftUI
 // the chat's field, the foot of the agent's tab, the pay sheet, the Mac's
 // window. Seen there, nothing else says it. With Opal in front and the home
 // out of sight, the page's top right corner holds it until it is answered:
-// the card itself for what can be answered away from home (a chat's mail
+// the card itself for what can be answered away from home (a chat's
 // question, a send asked of a tab that isn't the agent's), "needs you" with
 // Show for a page you have to go to. With Opal behind, the Mac says it, the
 // Dock's icon bouncing until you come. Away from the Mac, the iPhone.
@@ -182,17 +182,15 @@ enum AskSound {
 extension Agents {
     /// A question waiting with no place on screen to answer it.
     enum Cornered: Hashable {
-        /// A chat's question (mail) while its column isn't out with it.
+        /// A chat's question while its column isn't out with it.
         case chat(String)
-        /// An app-owned outgoing mail, independent of the calling session.
-        case mail(String)
         /// A send or a chat's question asked on a tab of yours that isn't
         /// the agent's: never at the foot of someone else's page.
         case tab(Tab.ID)
     }
 
     /// A tab's question that stands in the corner, not at its page's foot:
-    /// one that is answered away from the page (a send, a mail question)
+    /// one that is answered away from the page (a send, a chat's question)
     /// on a tab the agent doesn't work in.
     ///
     /// Since the card (AgentAskCard), the agent's own tab's questions stand
@@ -226,8 +224,7 @@ extension Agents {
     }
 
     /// What the corner of this window holds now, the oldest first: a
-    /// chat's question, then a send on a tab of yours. A send whose card
-    /// has folded into its Undo toast is the toast's now.
+    /// chat's question, then a send on a tab of yours.
     func cornered(in browser: Browser) -> Cornered? { corneredAll(in: browser).first }
 
     /// Whether a chat's question is read in the column: Opal's own chats.
@@ -257,13 +254,10 @@ extension Agents {
             if browser.chatOpen && browser.chatShown == session.id { continue }
             held.append(.chat(session.id))
         }
-        let folded = Set(AskStand.shared.toasts.map(\.id))
         for tab in browser.everyTab where (Self.inCorner(tab) || Self.sendingInCorner(tab) || Self.choosingInCorner(tab)) && !AgentDock.askedInColumn(tab) {
-            if let key = (tab.permit ?? tab.sending?.permit)?.key, folded.contains(key) { continue }
             held.append(.tab(tab.id))
         }
-        held += mailRequests.map { .mail($0.id) }
-        // A tab reorder, a new session, or a send becoming a toast does not
+        // A tab reorder or a new session does not
         // change request arrival order. Stable ties preserve the prior order.
         return held.enumerated().sorted {
             let left = cornerOrder($0.element, in: browser)
@@ -283,7 +277,6 @@ extension Agents {
     func cornerPermit(_ held: Cornered, in browser: Browser) -> AgentPermit? {
         switch held {
         case .chat(let id): return session(id)?.permit
-        case .mail(let id): return mailRequest(id)?.permit
         case .tab(let id):
             let tab = browser.everyTab.first { $0.id == id }
             return tab?.permit ?? tab?.sending?.permit
@@ -295,7 +288,6 @@ extension Agents {
     func noticeID(_ held: Cornered, in browser: Browser) -> String {
         switch held {
         case .chat(let id): return "agent.permit.\(id)"
-        case .mail(let id): return "agent.mailAsk." + id
         case .tab(let id): return browser.everyTab.first { $0.id == id }?.handoffNotice?.id ?? "\(held)"
         }
     }
@@ -311,18 +303,6 @@ extension Agents {
             return [36, 76, 53].contains(event.keyCode) || Keymap.shared.matches(event, .confirmDanger)
         }
         switch held {
-        case .mail(let id):
-            guard let request = mailRequest(id) else { return false }
-            if case .going = request.phase { return [36, 76, 53].contains(event.keyCode) }
-            let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
-            if event.keyCode == 53 && flags.isEmpty { answerMail(id, yes: false); return true }
-            if [36, 76].contains(event.keyCode), flags.isEmpty {
-                browser.toaster.pop("Send with", mark: "hand.raised", keys: Keymap.shared.keys(.confirmDanger)?.caps ?? [])
-                return true
-            }
-            guard Keymap.shared.matches(event, .confirmDanger) else { return false }
-            answerMail(id, yes: true)
-            return true
         case .chat(let id):
             let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
             guard [36, 76, 53].contains(event.keyCode), flags.isEmpty, let permit = session(id)?.permit else { return false }
@@ -338,26 +318,11 @@ extension Agents {
 
 // MARK: - the stand at the page's bottom right
 
-/// What the stand shows besides the questions themselves: a sent mail's
-/// Undo toast for Mail's Undo send window, and a card's last words for a
-/// moment after it was answered elsewhere or its chat stopped.
+/// What the stand shows besides the questions themselves: a card's last
+/// words for a moment after it was answered elsewhere or its chat stopped.
 @MainActor
 final class AskStand: ObservableObject {
     static let shared = AskStand()
-
-    /// A mail on its way: what the card folded into.
-    struct Toast: Identifiable, Equatable {
-        /// The question's key, so the card and the toast are one thing.
-        let id: String
-        let permit: AgentPermit
-        var person: String
-        var title: String
-        var subject: String
-        var until: Date
-        /// The drafts Undo takes back (MailAgent.takeBack), account|id.
-        var drafts: [String]
-        var done: String?
-    }
 
     /// A card kept a moment after its question went, saying what happened.
     struct Ghost: Identifiable, Equatable {
@@ -368,7 +333,6 @@ final class AskStand: ObservableObject {
         let good: Bool
     }
 
-    @Published private(set) var toasts: [Toast] = []
     @Published private(set) var ghosts: [Ghost] = []
     /// The windows whose stand is on screen now, by their browser, for a
     /// test world to ask (ask-stand).
@@ -403,7 +367,6 @@ final class AskStand: ObservableObject {
         guard let browser = Agents.shared.browser, Agents.shared.cornered(in: browser).map({ held in
             switch held {
             case .chat(let id): return Agents.shared.session(id)?.permit == permit
-            case .mail(let id): return Agents.shared.mailRequest(id)?.permit == permit
             case .tab(let id): return browser.everyTab.first(where: { $0.id == id }).map { ($0.permit ?? $0.sending?.permit) == permit } ?? false
             }
         }) == true else { return }
@@ -415,54 +378,11 @@ final class AskStand: ObservableObject {
         }
     }
 
-    /// A mail sent by an agent waits Mail's Undo send window: its card
-    /// folds into a toast saying so, Undo taking it back.
-    func sending(_ permit: AgentPermit, outs: [MailAgent.Outgoing], drafts: [String], hold: TimeInterval) {
-        guard hold > 0, !drafts.isEmpty, !Headless.hidden || Store.testing else { return }
-        let first = outs.first
-        let to = first?.draft.to.first.map { $0.name.isEmpty ? $0.address : $0.name } ?? first?.to ?? ""
-        let toast = Toast(id: permit.key, permit: permit,
-                          person: to,
-                          title: outs.count > 1 ? "Sending \(outs.count) mails" : "Sending to \(to.split(separator: " ").first.map(String.init) ?? to)",
-                          subject: outs.count > 1 ? outs.compactMap { $0.draft.to.first?.name }.joined(separator: ", ") : first?.draft.subject ?? "",
-                          until: Date().addingTimeInterval(hold), drafts: drafts)
-        withAnimation(AskMotion.fold) {
-            toasts.removeAll { $0.id == toast.id }
-            toasts.append(toast)
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + hold) { [weak self] in
-            self?.finish(toast.id, words: "Sent")
-        }
-    }
-
-    /// Undo: every mail of it taken back, as mail_send's undo does.
-    func undo(_ id: String) {
-        guard let toast = toasts.first(where: { $0.id == id }), toast.done == nil else { return }
-        var back = 0
-        for draft in toast.drafts where MailAgent.takeBack(MailCenter.shared, ["draft": draft])["error"] == nil { back += 1 }
-        finish(id, words: back > 0 ? "Not sent" : "Already sent")
-    }
-
-    /// The last toast's Undo, for ⌘Z from anywhere not typed into.
-    func undoLast() -> Bool {
-        guard let last = toasts.last(where: { $0.done == nil }) else { return false }
-        undo(last.id)
-        return true
-    }
-
-    private func finish(_ id: String, words: String) {
-        guard let index = toasts.firstIndex(where: { $0.id == id }), toasts[index].done == nil else { return }
-        withAnimation(Motion.quick) { toasts[index].done = words }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
-            withAnimation(AskMotion.leave) { self?.toasts.removeAll { $0.id == id } }
-        }
-    }
 }
 
 /// The page's bottom right: the question in front with the next ones as
-/// its edge under it, "1 of N" in its head, and under the questions the
-/// Undo toast of a mail on its way. Each card's buttons stand in the
-/// corner and never move while it is up: the card grows upward.
+/// its edge under it, "1 of N" in its head. Each card's buttons stand in
+/// the corner and never move while it is up: the card grows upward.
 struct AskStandView: View {
     let browser: Browser
     @ObservedObject private var agents = Agents.shared
@@ -484,15 +404,8 @@ struct AskStandView: View {
         let held = agents.corneredAll(in: browser)
         let source = items(held: held, ghost: stand.ghosts.last).first
         VStack(alignment: .trailing, spacing: 8) {
-            // Toasts have a separate layout identity. A card is never moved
-            // from index 0 to the bottom of a changing ForEach on approval.
-            ForEach(stand.toasts.filter { identity($0.permit) != shown?.id }) { toast in
-                card(Item(id: "toast." + identity(toast.permit), toast: toast, permit: toast.permit), count: nil)
-                    .transition(.opacity)
-            }
             if shown != nil || !held.isEmpty {
-                // Retain the question's space while it folds and leaves.
-                // Undo toasts must never drop into the next Send hit target.
+                // Retain the question's space while it leaves.
                 ZStack(alignment: .bottomTrailing) {
                     if let shown {
                         card(shown, count: shownCount > 1 ? "1 of \(shownCount)" : nil)
@@ -510,7 +423,7 @@ struct AskStandView: View {
                             .allowsHitTesting(!changing && shown.id == source?.id)
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
                                 stand.frames[ObjectIdentifier(browser)] = $0
-                                if shown.phase.acceptsAnswer, shown.toast == nil, !leavingCard {
+                                if shown.phase.acceptsAnswer, !leavingCard {
                                     questionHeight = max(questionHeight, $0.height)
                                 }
                             }
@@ -525,7 +438,6 @@ struct AskStandView: View {
         .onChange(of: source?.id) { _, _ in reconcile() }
         .onChange(of: source?.phase) { _, _ in reconcile() }
         .onChange(of: held.count) { _, _ in reconcile() }
-        .onChange(of: stand.toasts) { _, _ in reconcile() }
         .onChange(of: stand.ghosts) { _, _ in reconcile() }
         .onAppear {
             stand.drawn[ObjectIdentifier(browser), default: 0] += 1
@@ -578,16 +490,7 @@ struct AskStandView: View {
             remember()
             return
         }
-        if current.toast == nil, let toast = stand.toasts.first(where: { identity($0.permit) == current.id }) {
-            changing = true
-            remember()
-            withAnimation(still ? Motion.quick : AskMotion.fold, completionCriteria: .removed) {
-                shown?.toast = toast
-                if current.phase.acceptsAnswer { shown?.phase = .going(since: Date()) }
-            } completion: {
-                depart()
-            }
-        } else { depart() }
+        depart()
     }
 
     private func depart() {
@@ -627,12 +530,11 @@ struct AskStandView: View {
     }
 
     @ViewBuilder private func card(_ item: Item, count: String?) -> some View {
-        // The active card keeps its footer through answering and folding.
-        // Its toast is mounted separately after that card has left in place.
+        // The active card keeps its footer through answering.
         if let permit = item.permit {
             AgentAskCard(content: item.ghost?.content ?? stand.content(permit, tab: item.tab), permit: permit,
                 phase: item.ghost.map { .said($0.words, good: $0.good) } ?? item.phase,
-                count: count, keysReach: keysReach, actions: actions(item), fold: fold, toast: item.toast)
+                count: count, keysReach: keysReach, actions: actions(item), fold: fold)
         } else if let tab = item.tab {
             ChoiceAskCard(tab: tab, count: count, keysReach: keysReach)
         }
@@ -644,8 +546,6 @@ struct AskStandView: View {
         case .chat(let id):
             return AskActions(no: { agents.answer(chat: id, yes: false, key: permit.key) },
                               yes: { _ in agents.answer(chat: id, yes: true, key: permit.key) })
-        case .mail(let id):
-            return AskActions(no: { agents.answerMail(id, yes: false) }, yes: { _ in agents.answerMail(id, yes: true) })
         case .tab:
             guard let tab = item.tab else { return AskActions(no: {}, yes: { _ in }) }
             return AskActions(
@@ -662,7 +562,6 @@ struct AskStandView: View {
         let id: String
         var held: Agents.Cornered?
         var ghost: AskStand.Ghost?
-        var toast: AskStand.Toast?
         var permit: AgentPermit?
         var tab: Tab?
         var phase: AskPhase = .ready
@@ -672,14 +571,10 @@ struct AskStandView: View {
 
     private func items(held: [Agents.Cornered], ghost: AskStand.Ghost?) -> [Item] {
         var shown: [Item] = []
-        if let ghost, !stand.toasts.contains(where: { identity($0.permit) == identity(ghost.permit) }) {
+        if let ghost {
             shown.append(Item(id: identity(ghost.permit), ghost: ghost, permit: ghost.permit))
         } else if let front = held.first {
             switch front {
-            case .mail(let id):
-                if let request = agents.mailRequest(id) {
-                    shown.append(Item(id: identity(request.permit), held: front, permit: request.permit, phase: request.phase))
-                }
             case .chat(let id):
                 shown.append(Item(id: cardID(front), held: front, permit: agents.session(id)?.permit))
             case .tab(let id):
@@ -697,7 +592,6 @@ struct AskStandView: View {
         let permit: AgentPermit?
         switch held {
         case .chat(let id): permit = agents.session(id)?.permit
-        case .mail(let id): permit = agents.mailRequest(id)?.permit
         case .tab(let id):
             let tab = browser.everyTab.first { $0.id == id }
             permit = tab?.permit ?? tab?.sending?.permit
@@ -729,7 +623,7 @@ private struct AskCardDeparture: ViewModifier, Animatable {
     }
 }
 
-/// A chat's own question (its mail) as the card: answered for the chat.
+/// A chat's own question as the card: answered for the chat.
 struct ChatAskCard: View {
     let chat: String
     var count: String?

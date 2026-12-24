@@ -59,7 +59,6 @@ struct PasteStyleTests {
         Keymap.shared.adoptStored()
         let previousFoldersBrowser = Folders.shared.browser
         let id = UUID(), browser = Browser(windowID: id)
-        browser.lookForMailSignInLink = {}
         browser.dropSpare()
         browser.history = History([])
         defer {

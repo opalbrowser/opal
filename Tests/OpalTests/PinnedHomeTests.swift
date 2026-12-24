@@ -261,16 +261,6 @@ struct PinnedHomeTests {
         }
     }
 
-    @Test func theMailPinIsNeverAway() {
-        world { browser in
-            let a = page(browser, "b")
-            browser.lay([a])
-            a.pin = "M"
-            a.home = MailPage.url
-            #expect(!a.awayFromHome)
-        }
-    }
-
     // MARK: Edit…
 
     @Test func editTakesAnAddressAsTheFieldDoesAndNeverWords() {

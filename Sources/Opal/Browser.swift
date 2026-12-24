@@ -68,11 +68,6 @@ final class Browser: NSObject, ObservableObject, Relaying {
     /// Only the navigation doors follow a peek coming and going.
     let peekFront = PeekFront()
     @ObservationIgnored var peekFrom: Tab.ID?
-    /// The tab a new mail is up over, from a mailto: link clicked on its
-    /// page (MailtoPeek.swift), shown in the peek's view.
-    @ObservationIgnored var mailtoFrom: Tab.ID?
-    /// A mail thread over the page, from a row of Now (MailThreadPeek).
-    @ObservationIgnored var threadPeek: ThreadPeek?
     @ObservationIgnored weak var peekView: PeekView?
     let peekCorner = PeekCorner()
     /// What the menu bar says about the tab in front, a moment behind it
@@ -195,10 +190,6 @@ final class Browser: NSObject, ObservableObject, Relaying {
             activeFound = nil
         }
     }
-    /// The automatic mail lookup is replaceable by native fixtures that
-    /// exercise tab selection without opening MailCenter or its keychain.
-    @ObservationIgnored var lookForMailSignInLink: () -> Void = { MailLinks.look() }
-
     var activeID: Tab.ID? {
         willSet { relay.send(\.activeID, newValue) }
         didSet {
@@ -215,8 +206,6 @@ final class Browser: NSObject, ObservableObject, Relaying {
             minimizeHold.shown(activeID)
             searchSuggestions.update(nil, engine: searchEngine.engine) {}
             if loginWaiting?.tab == oldValue { loginWaiting = nil }
-            // A sign-in link that came while another tab was in front.
-            if activeID != nil { DispatchQueue.main.async { [weak self] in self?.lookForMailSignInLink() } }
             // A tab in front again: the field had its answer, or was left
             // for another tab, and what stood under it goes.
             if activeID != nil, under != nil { settleUnder() }
@@ -234,8 +223,6 @@ final class Browser: NSObject, ObservableObject, Relaying {
             // and back with it.
             followPeek()
             watchBlank()
-            // In mail: its page, or one of the space's tabs (MailTabRows).
-            if inMail { mailFollows() }
             findFollows(left: oldValue)
             // Hide Elements points at one page, and ends with it. Left on,
             // its bar stood over a page nothing pointed at, Esc there
@@ -1419,7 +1406,7 @@ final class Browser: NSObject, ObservableObject, Relaying {
 
     /// The Space a password saved on this tab is kept in, and whose logins
     /// its sign-in boxes offer first (SuggestRows.away): one of the Spaces,
-    /// never Mail's or the shared pins', and none while Spaces are off.
+    /// never the shared pins', and none while Spaces are off.
     func loginSpace(_ tab: Tab) -> UUID? {
         guard prefs.usesSpaces, let id = spaceHolding(tab), spaces.contains(where: { $0.id == id }) else { return nil }
         return id
@@ -2071,8 +2058,8 @@ final class Browser: NSObject, ObservableObject, Relaying {
         Diary.shared.forgetEverything()
         // The tabs that left, kept by the Library's Archive, are history too.
         TabArchive.shared.clear()
-        // What agents found in the places you go, snippets of mail and
-        // drafts among it, goes with the record of going there.
+        // What agents found in the places you go goes with the record of
+        // going there.
         Hints.shared.forgetFound()
         // It names pages deleted from the bookmarks, which is history too.
         Bookmarks.forgetBrought()
@@ -2211,30 +2198,10 @@ final class Browser: NSObject, ObservableObject, Relaying {
         letGoArranging()
     }
 
-    /// The mail pin taken out of the row: closed as a tab is, not put down.
-    func unpinMail(_ tab: Tab) {
-        if !inMail, Browser.handMade, let at = tabs.firstIndex(where: { $0 === tab }) {
-            did { [weak self] in
-                guard let self else { return }
-                MailCenter.shared.putPin(in: self)
-                if let door = tabs.first(where: { $0.pin != nil && MailPage.isMail($0.pending ?? $0.address) }) { move(door, to: min(at, pinnedCount - 1)) }
-            }
-        }
-        if !inMail { MailCenter.shared.pinTaken() }
-        if editingPin == tab.id { editingPin = nil }
-        tab.pin = nil
-        tab.everywhere = nil
-        close(tab)
-        writeSession(now: true)
-    }
-
     func unpin(_ tab: Tab) {
         if startsArranging { return arranging { unpin(tab) } }
         // A half of a pinned pair: the pair goes back to Today whole.
         if tab.pin != nil, let pair = pinPair(of: tab.id) { return unpinPair(pair) }
-        // The mail pin is a door, not a page: unpinned, it goes, and stays
-        // away (MailCenter.pinWanted).
-        if tab.pin != nil, MailPage.isMail(tab.pending ?? tab.address) { unpinMail(tab); return }
         if editingPin == tab.id { editingPin = nil }
         tab.pin = nil
         // A shared pin unpinned is a tab of the space on screen, and goes
@@ -2270,24 +2237,8 @@ final class Browser: NSObject, ObservableObject, Relaying {
     /// Kept across row redraws when the first click selects a different tab.
     @ObservationIgnored private var lastTabTap: (id: Tab.ID, at: TimeInterval)?
 
-    /// An agent's tabs of mail's space opened as tabs, from their peek
-    /// (⌘O, the knob) or with ⌘: their row goes to the tab after that, never
-    /// a peek over it again.
-    @ObservationIgnored var openedTasks: Set<Tab.ID> = []
-
     func tapTab(_ tab: Tab) {
         glance.drop()
-        // An agent's tab under its task in mail's column: over the email,
-        // live, as a link's peek; ⌘-click, or once it was opened, the tab
-        // itself (MailTaskRows).
-        if inMail, MailChat.isAgents(tab), tab.id != activeID {
-            lastTabTap = nil
-            guard !NSEvent.modifierFlags.contains(.command), !openedTasks.contains(tab.id) else {
-                openedTasks.insert(tab.id)
-                return select(tab)
-            }
-            return peekLive(tab)
-        }
         guard !pick(tab) else {
             lastTabTap = nil
             return
@@ -2423,10 +2374,6 @@ final class Browser: NSObject, ObservableObject, Relaying {
         // Two side by side: each half has its own, always.
         if splitShown { return true }
         guard let active, !active.isBlank else { return false }
-        // Nor over Mail's own list: it is not a site, and its column
-        // already says where you are (MailPage). A page opened from a
-        // letter keeps it.
-        if active.showsMail { return false }
         // A page in Developer Mode always has it: its whole address and
         // what it has logged are said there (DevMode.swift).
         return prefs.addressBar || active.isDev
@@ -2434,11 +2381,11 @@ final class Browser: NSObject, ObservableObject, Relaying {
 
     /// `barShown` for a space not on screen, from its own tab in front:
     /// the pages that slide in (SpacePager) are plated as their space will
-    /// stand, not as the one on screen, Mail's list, which never has it.
+    /// stand, not as the one on screen.
     func barShown(_ row: Parked?, travelling: [Tab]) -> Bool {
         guard let row, let id = row.active else { return false }
         if row.pairs.contains(where: { $0.first == id || $0.second == id }) { return true }
-        guard let front = (row.tabs + travelling).first(where: { $0.id == id }), !front.isBlank, !front.showsMail else { return false }
+        guard let front = (row.tabs + travelling).first(where: { $0.id == id }), !front.isBlank else { return false }
         return prefs.addressBar || front.isDev
     }
 
@@ -3157,7 +3104,7 @@ final class Browser: NSObject, ObservableObject, Relaying {
                         let profiles = self.spaces.filter { old in fresh.contains { $0.id == old.id && $0.profileID != old.profileID } }
                         self.spaces = fresh
                         for old in profiles { self.reloadSpaceProfile(old.id, previouslyShared: !old.ownSignIns) }
-                        if self.spaceID != Space.mailID, !fresh.contains(where: { $0.id == self.spaceID }) {
+                        if !fresh.contains(where: { $0.id == self.spaceID }) {
                             let enabled = self.prefs.usesSpaces
                             self.prefs.usesSpaces = true
                             self.switchSpace(to: self.homeSpaceID)
@@ -3379,9 +3326,6 @@ final class Browser: NSObject, ObservableObject, Relaying {
             // and now, with the row read, so it is first drawn with them.
             if windowPurpose == .normal, Folders.shared.browser == nil { Folders.shared.browser = self }
             if windowID == nil { Folders.shared.refresh() }
-            // Opened on Mail: it is what the window shows, so it starts now
-            // rather than once the launch is over (AppStartup.meetingsAndMail).
-            if windowID == nil, inMail { AppStartup.mailNow(self) }
             if windowID == nil { Startup.mark("browser ready") }
         }
 
@@ -3518,9 +3462,9 @@ final class Browser: NSObject, ObservableObject, Relaying {
         var nests: [String: Nest] = [:]
         for (index, entry) in saved.tabs.enumerated() {
             guard let url = URL(string: entry.url) else { continue }
-            // Old sessions can contain Mail as a loose tab. Only an explicit
-            // pin belongs in a browser space; Mail's page lives in its own.
-            if MailPage.isMail(url), !prefs.usesMail || entry.pin == nil { continue }
+            // An old session can name the built-in mail page, loose or as
+            // a pin. It is gone, and the row comes back without it.
+            if Session.retiredMail(url) { continue }
             let id = index < keyed ? UUID() : Tab.returning(entry.id)
             let tab = ArtifactPages.isPage(url)
                 ? Tab(id: id, configuration: ArtifactPages.configuration(), engine: entry.restoredEngine)
@@ -3814,9 +3758,6 @@ final class Browser: NSObject, ObservableObject, Relaying {
 
     private func relook() {
         Favicons.shared.relook(tabs.filter { !$0.asleep })
-        // The mail pin's envelope turns with the look, asleep or in another
-        // space too: it is in every one.
-        for tab in tabs + parkedTabs where MailPage.isMail(tab.address) { tab.adoptIcon() }
         // A page that follows the window's look has drawn itself again by
         // now; the strip and ⌘L's field go by what it drew.
         active?.retone(fresh: true)
@@ -3875,9 +3816,6 @@ final class Browser: NSObject, ObservableObject, Relaying {
         }
         let entries: [Session.Entry] = tabs.compactMap { tab in
             guard shared ? tab.pin != nil : tab.everywhere == nil else { return nil }
-            // Mail's space keeps its tabs, not an agent's work in them; its
-            // own page is no http address and is made afresh (MailSpace).
-            if space == Space.mailID, MailChat.isAgents(tab) { return nil }
             let inList = !shared && listed(tab)
             if inList, mirrors, tab.keptKey == nil { tab.keptKey = UUID() }
             guard var entry = sessionEntry(tab, id: shared ? tab.everywhere ?? tab.id : inList ? KeptEverywhere.key(tab) : tab.id) else { return nil }
@@ -3918,8 +3856,7 @@ final class Browser: NSObject, ObservableObject, Relaying {
     }
 
     /// A tab as its row's file keeps it, under `id`, or nil for one that is
-    /// never written: an agent's, a private one, one with no web address
-    /// unless it is an explicitly pinned Mail door.
+    /// never written: an agent's, a private one, one with no web address.
     func sessionEntry(_ tab: Tab, id: Tab.ID) -> Session.Entry? {
         // An agent's tab that is waiting for you (a sign-in, a yes) or that
         // you are looking at is kept, so the page you were on comes back as a
@@ -3933,12 +3870,9 @@ final class Browser: NSObject, ObservableObject, Relaying {
         // The one on screen is being looked at now.
         let seen = onScreen(tab.id) ? Date() : tab.touched
         let nest = tab.kept || tab.nest?.today == true ? tab.nest : nil
-        // Mail's saved door is navigation chrome, never a message locator
-        // or subject carried in stale page/home metadata into sync.
-        let mail = MailPage.isMail(url)
         // A name and password in the address are for the page open now, as
         // History and the Archive have it: not for a file that syncs.
-        return Session.Entry(url: History.kept(address: url.absoluteString), title: mail ? "Mail" : tab.title, pin: tab.pin, name: tab.name, seen: seen.timeIntervalSince1970,
+        return Session.Entry(url: History.kept(address: url.absoluteString), title: tab.title, pin: tab.pin, name: tab.name, seen: seen.timeIntervalSince1970,
                              kept: tab.kept ? true : nil, folder: nest?.id.uuidString, folderName: nest?.name, folderOpen: nest?.open,
                              folderPath: nest?.path, folderSearch: nest?.search, folderToday: nest.map { ($0.fleeting || $0.ordinaryToday) && !tab.kept } == true ? true : nil,
                              folderOrdinaryToday: nest?.ordinaryToday == true ? true : nil,
@@ -3946,7 +3880,7 @@ final class Browser: NSObject, ObservableObject, Relaying {
                              folderLive: tab.kept ? nest?.live : nil, live: tab.kept ? tab.live : nil,
                              customMark: tab.customMark, folderMark: nest?.customMark, folderColor: nest?.color,
                              visits: tab.visits > 0 ? tab.visits : nil, id: id.uuidString, depth: tab.depth,
-                             home: mail ? nil : tab.home.map { History.kept(address: $0.absoluteString) }, homeTitle: mail || tab.home == nil ? nil : tab.homeTitle, engine: tab.engineKind.rawValue,
+                             home: tab.home.map { History.kept(address: $0.absoluteString) }, homeTitle: tab.home == nil ? nil : tab.homeTitle, engine: tab.engineKind.rawValue,
                              signed: History.kept(address: url.absoluteString) != url.absoluteString ? true : nil)
     }
 
@@ -4465,11 +4399,6 @@ final class Browser: NSObject, ObservableObject, Relaying {
         suggesting = nil
         // Picked while its row waits for its page's frames: the row now.
         if waitingRow?.tab == tab.id { putWaitingRow() }
-        // The mail pin is the door to mail's space, never a page of its own.
-        if tab.pin != nil, !inMail, MailPage.isMail(tab.pending ?? tab.address) {
-            enterMail()
-            return
-        }
         // Back to the tab in front while the switch away from it waits for
         // its page's frame: that switch is off, and its page comes back.
         if tab.id == activeID, switchPending != nil {
@@ -4780,7 +4709,7 @@ final class Browser: NSObject, ObservableObject, Relaying {
         // gone, and Arc takes the neighbor rather than walking further back
         // (evals/close-order/close_order.py).
         let agents = Agents.shared
-        let previous: Tab? = activeID == tab.id && !inMail && closeLanded != tab.id ? backTo(leaving: tab) : nil
+        let previous: Tab? = activeID == tab.id && closeLanded != tab.id ? backTo(leaving: tab) : nil
 
         // The tab this one was opened from, a pin or a kept tab among them,
         // when the page before has gone: back there, as Arc goes back to the
@@ -4798,7 +4727,7 @@ final class Browser: NSObject, ObservableObject, Relaying {
         // window's own ground, unless this tab came from one of them or one
         // still open was the page just before it. Nor an agent's own tabs,
         // which aren't yours to land on.
-        if activeID == tab.id, !inMail, source == nil, previous == nil,
+        if activeID == tab.id, source == nil, previous == nil,
            !tabs.contains(where: { $0.id != tab.id && $0.pin == nil && !$0.kept && !agents.sealed($0) && !Switcher.agents($0) }) {
             // An empty private tab: the window goes with it. So does a
             // Blank Window's last tab, as Arc's ⌘W shuts that window
@@ -4821,18 +4750,14 @@ final class Browser: NSObject, ObservableObject, Relaying {
         }
 
         let marks = CloseMarks(Store.testing)
-        // A tab of mail's space goes back to mail, as it was left, rather
-        // than on to the next of its tabs: mail is what the space is for.
         // A link goes back to the tab it came from, even when that tab is
         // pinned far from it in the row. Otherwise use the neighboring tab
         // among today's, the one above first as in Arc, never a pin or a
         // kept tab's in a folder, which stands next to today's first tab in
         // the row (register #388), nor an agent's, whose tasks stand under
         // today's last one.
-        let mail = inMail ? mailPageTab : nil
-        let anywhere = inMail
-        let today: (Tab) -> Bool = { anywhere || ($0.pin == nil && !$0.kept && !Switcher.agents($0)) }
-        let next = activeID == tab.id ? mail ?? previous ?? source ?? nearestOpen(to: index, in: tabs.filter { $0.id != tab.id }, where: today, aboveFirst: true) : nil
+        let today: (Tab) -> Bool = { $0.pin == nil && !$0.kept && !Switcher.agents($0) }
+        let next = activeID == tab.id ? previous ?? source ?? nearestOpen(to: index, in: tabs.filter { $0.id != tab.id }, where: today, aboveFirst: true) : nil
         // The next page on screen first, from its last frame, as in Dia:
         // the closed page's teardown and the window's redraw for the switch
         // come after it, not before (Narrow.closeFirst).
@@ -5104,7 +5029,7 @@ final class Browser: NSObject, ObservableObject, Relaying {
             let last = tabs.lastIndex { going.contains($0.id) } ?? 0
             let staying = tabs.indices.filter { !going.contains(tabs[$0].id) && !agents.sealed(tabs[$0]) }
             let loose = staying.filter { tabs[$0].pin == nil && !tabs[$0].kept && !Switcher.agents(tabs[$0]) }
-            if let landing = loose.first(where: { $0 > last }) ?? loose.last ?? ((inMail) ? staying.last : nil) {
+            if let landing = loose.first(where: { $0 > last }) ?? loose.last {
                 select(tabs[landing])
             } else {
                 // Nowhere: no tab in front, the field on the window's own
@@ -5133,7 +5058,7 @@ final class Browser: NSObject, ObservableObject, Relaying {
             // and among the kept, for a kept one removed by hand.
             let keptAt = unkeptAt.removeValue(forKey: tab.id)
             let left = unkept.removeValue(forKey: tab.id)
-            if !tab.shy, !agents.sealed(tab), let url = tab.address, !MailPage.isMail(url) {
+            if !tab.shy, !agents.sealed(tab), let url = tab.address {
                 gone.append(Ghost(url: url, title: tab.title, index: index, batch: batch, nest: left ?? tab.nest.flatMap { $0.today ? $0 : nil }, kept: left != nil,
                                   keptAt: keptAt, history: tab.history, unlisted: tab.bench))
             }
@@ -5286,8 +5211,7 @@ final class Browser: NSObject, ObservableObject, Relaying {
     /// Back to the head of the loose tabs, in the order they stood.
     func unpin(_ group: [Tab]) {
         if startsArranging { return arranging { unpin(group) } }
-        for tab in group where tab.pin != nil && MailPage.isMail(tab.pending ?? tab.address) { unpinMail(tab) }
-        let unpinning = group.filter { $0.pin != nil && !MailPage.isMail($0.pending ?? $0.address) }
+        let unpinning = group.filter { $0.pin != nil }
         guard !unpinning.isEmpty else { return }
         let ids = Set(unpinning.map(\.id))
         if let editing = editingPin, ids.contains(editing) { editingPin = nil }
@@ -5556,8 +5480,7 @@ final class Browser: NSObject, ObservableObject, Relaying {
         // nor does a sealed folder's, whose pages were never yours to see.
         let keptAt = unkeptAt.removeValue(forKey: tab.id)
         let left = unkept.removeValue(forKey: tab.id)
-        guard !tab.shy, !Agents.shared.sealed(tab), let url = tab.address,
-              !MailPage.isMail(url) else { return nil }
+        guard !tab.shy, !Agents.shared.sealed(tab), let url = tab.address else { return nil }
         let nest = left ?? tab.nest.flatMap { $0.today ? $0 : nil }
         let ghost = Ghost(url: url, title: tab.title, index: index, batch: batch, nest: nest, kept: left != nil, keptAt: keptAt, history: tab.history,
                           space: space, unlisted: tab.bench)
@@ -7596,15 +7519,6 @@ final class Browser: NSObject, ObservableObject, Relaying {
         }
         // New words, a new question: ⌘K's list of the old row's actions goes.
         if !refreshing, query.acting != nil { query.acting = nil }
-        // Mail's place: the thread's commands, threads by their words, or
-        // times, as ⌘J's rows (MailField).
-        if query.place == .mail {
-            if query.offering != nil { query.offering = nil }
-            let list = mailSuggestions()
-            // The first row there is something to take from.
-            answer(list, ending: nil, lead: list.firstIndex { !Browser.inert($0) }, picked: nil)
-            return
-        }
         // The selection's place: its commands, those the words name, and
         // the words as a question.
         if query.place == .selection {
@@ -7661,15 +7575,9 @@ final class Browser: NSObject, ObservableObject, Relaying {
         let quickExact = address ? nil : QuickActions.shared.exact(text)
         // An extension's commands, by alias or name (Settings › Shortcuts).
         let extensionCommands: (rows: [Suggestion], exact: Suggestion?) = address ? ([], nil) : extensionCommandRows(text)
-        // Mail called by its name, "mail" or "inbox": Opal's own mail, not a
-        // bookmarked Gmail page the letters happen to begin. "gmail" stays
-        // the site's.
-        let mailNamed = !address && text.count >= 3 && prefs.usesMail && !MailCenter.shared.accounts.isEmpty
-            && FieldPlace.mail.names.contains { $0 != "gmail" && $0.hasPrefix(text.lowercased()) }
         // Built-in places share one naming rule, including aliases such as
         // "files" and places without a Command, such as Clipboard History.
-        // Mail keeps its account-specific handling below; "gmail" stays a site.
-        let placeNamed = address ? nil : FieldPlace.named(text).flatMap { $0 == .mail ? nil : $0 }
+        let placeNamed = address ? nil : FieldPlace.named(text)
         let pageMatches = address || !FieldUnder.shared.commands ? [] : typedPageRows(text)
         let exactPage = pageMatches.first { Command.normalizedName($0.0.key) == Command.normalizedName(text) }?.0
         let availableCommands = address ? [] : Command.allCases.filter { $0.available(in: self) }
@@ -7681,7 +7589,7 @@ final class Browser: NSObject, ObservableObject, Relaying {
         } : nil
         let pasteNamedIntent = !address && Command.pasteAndMatchStyle.namedExactly(text)
             && Command.pasteAndMatchStyle.available(in: self)
-        let ending = completing && (address || (saved.isEmpty && !openMatches.named)) && quickExact == nil && !mailNamed && placeNamed == nil
+        let ending = completing && (address || (saved.isEmpty && !openMatches.named)) && quickExact == nil && placeNamed == nil
             && exactCommand == nil && exactTarget == nil && exactPage == nil && projectNamed == nil && !pasteNamedIntent ? history.completion(for: typed, among: found) : nil
         // Five places at most, or three fewer than Settings › Field's rows
         // (FieldRows), fewer beside open pages that already answer:
@@ -7794,16 +7702,12 @@ final class Browser: NSObject, ObservableObject, Relaying {
         // commands that open one of the field's places are that place's
         // row, and it is listed once.
         let own = MainBudget.chunk("field.own") { ownRows(for: text, address: address) }
-        // The mail accounts the words name, each going to its own mail: the
-        // mail tab's row, which goes to mail as it was left, gives them its
-        // place. An account's whole address reads as a place too.
-        let accounts: (rows: [Suggestion], meant: Bool) = address && !text.contains("@") ? ([], false) : MainBudget.chunk("field.accounts") { mailAccountRows(for: text) }
         // This space's open tabs lead. Other spaces keep their marks and
         // explicit selection, but remain above history too.
-        let shown = accounts.rows.isEmpty ? open : open.filter { !MailPage.isMail($0.url) }
+        let shown = open
         let openHere = shown.filter { automaticOpenPage($0) }
         let openElsewhere = shown.filter { !automaticOpenPage($0) }
-        var list: [Suggestion] = openHere + accounts.rows
+        var list: [Suggestion] = openHere
         list += quick.compactMap { action in
             action.destination.map { Suggestion(key: action.name, title: action.host, url: $0, kind: .quickAction(action.id)) }
         }
@@ -7924,16 +7828,10 @@ final class Browser: NSObject, ObservableObject, Relaying {
             // "new sh": words that leave one thing to make mean it, where
             // a search for them would find nothing.
             lead = makers[0]
-        } else if mailNamed, let account = accounts.rows.first, let row = list.firstIndex(of: account) {
-            // All Accounts, or the one account there is.
-            lead = row
         } else if let namedRow {
             lead = list.firstIndex(of: namedRow)
         } else if let selectionNamed {
             lead = list.firstIndex(of: selectionNamed)
-        } else if accounts.meant, let account = accounts.rows.first {
-            // An account the words single out by its address: its mail.
-            lead = list.firstIndex(of: account)
         } else if text.count >= 3, let known = list.firstIndex(where: {
                       ($0.kind == .known || remoteCopies.contains($0)) && $0.title.lowercased().hasPrefix(text.lowercased())
                   }) {
@@ -8147,7 +8045,7 @@ final class Browser: NSObject, ObservableObject, Relaying {
             for tab in owner.tabs where seen.insert(tab.id).inserted && (!owner.listed(tab) || keys.insert(KeptEverywhere.key(tab)).inserted) {
                 pool.append((owner, tab, nil))
             }
-            // Mail's row and the shared pins' aside, as ⌃Tab leaves them (a
+            // The shared pins' aside, as ⌃Tab leaves them (a
             // shared pin is in the row on screen already). Split View's
             // field takes only what can go beside the page here.
             guard !privately, owner.prefs.usesSpaces, asked != .split else { continue }
@@ -8475,19 +8373,13 @@ final class Browser: NSObject, ObservableObject, Relaying {
         query.pointed = nil
         let start = from ?? query.lead
         var next = start.map { $0 + step } ?? (step > 0 ? 0 : offers.count - 1)
-        // A row with nothing to take is passed by (MailField's quiet rows),
-        // and a list of only those has nothing to walk to.
         var round = false
-        for _ in offers.indices {
-            if !offers.indices.contains(next) {
-                guard walksRound else { picked = from; return }
-                next = step > 0 ? 0 : offers.count - 1
-                round = true
-            }
-            guard inert(next) else { break }
-            next += step
+        if !offers.indices.contains(next) {
+            guard walksRound else { picked = from; return }
+            next = step > 0 ? 0 : offers.count - 1
+            round = true
         }
-        guard offers.indices.contains(next), !inert(next) else { picked = nil; return }
+        guard offers.indices.contains(next) else { picked = nil; return }
         // Round onto the row Return takes anyway: the field says what was
         // typed again, as before the arrows.
         picked = round && next == query.lead ? nil : next
@@ -8512,9 +8404,6 @@ final class Browser: NSObject, ObservableObject, Relaying {
         // ⌘K's panel is the row's it was raised for: the pointer crossing
         // the list on its way there chooses nothing else.
         guard query.acting == nil else { return }
-        // A row with nothing to take is never pointed at: what was chosen
-        // stays chosen.
-        guard !inert(index) else { return }
         if picked != nil { picked = nil }
         query.pointed = index
     }
@@ -8977,14 +8866,6 @@ final class Browser: NSObject, ObservableObject, Relaying {
         let current = fieldGuest ?? active
         let native = ChromePages.needsChromium(url)
         let way: Way = native && way == .here && current?.engineKind == .chromium ? .ahead : way
-        // Route before Tab.go replaces the current page's address, or open
-        // creates a loose tab that WebKit will subsequently cancel.
-        if MailPage.isMail(url) {
-            if way != .behind { enterMail(url) }
-            dropScope()
-            typed = ""
-            return
-        }
         let from = (native ? current : active).flatMap { $0.isBlank ? nil : $0 }
         switch way {
         case .here:
@@ -9023,13 +8904,6 @@ final class Browser: NSObject, ObservableObject, Relaying {
     /// page, or the half beside the page; or, nil, the page under the
     /// field, after ⌘L.
     func place(_ url: URL, _ asking: Asked?, from source: Tab?, routingSite: Bool = false) {
-        // Mail's own address goes to its space, as `send` sends it, from a
-        // row of Now as from the field, and from inside mail too: a tab made
-        // for it would sit loose and pull you back to mail later.
-        if windowPurpose == .normal, MailPage.isMail(url), prefs.usesMail {
-            enterMail(url)
-            return
-        }
         switch asking {
         case .split:
             // Put in behind the page, which then makes room for it.
@@ -9118,8 +8992,6 @@ final class Browser: NSObject, ObservableObject, Relaying {
             // Your own reload answers Opal's question about one (ReloadAsk).
             if tab.asks.first?.kind == .reload { dismissAsk(tab) }
             Unbreak.shared.reloaded(tab, in: self)
-            // Mail's page is drawn from this Mac: its reload is a look at Gmail.
-            if tab.showsMail { MailCenter.shared.now("reload", pressed: true) }
             tab.reload()
             unstick(tab, reload: true)
         }
@@ -9129,7 +9001,6 @@ final class Browser: NSObject, ObservableObject, Relaying {
         if tab.asks.first?.kind == .reload { dismissAsk(tab) }
         if !tab.isBlank { reloads += 1 }
         Unbreak.shared.reloaded(tab, in: self)
-        if tab.showsMail { MailCenter.shared.now("reload", pressed: true) }
         tab.hardReload()
         unstick(tab, reload: true)
     }
@@ -10444,17 +10315,6 @@ extension Browser: PageEvents {
            let tab = tab(owning: page) {
             decisionHandler(.cancel)
             tab.go(to: fixed)
-            return
-        }
-
-        // Mail lives in its own space: an opal://mail address anywhere else,
-        // typed, a new tab's row, the mail pin, goes there (MailSpace). A
-        // tab that had nothing in it yet goes with it. One loading behind,
-        // the pin being put, loads nothing and takes you nowhere.
-        if MailPage.isMail(url), !inMail, action.targetIsMainFrame != false,
-           let source = tab(owning: page), !source.bench {
-            decisionHandler(.cancel)
-            routeMailNavigation(url, from: source)
             return
         }
 

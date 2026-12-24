@@ -74,14 +74,14 @@ struct KeyboardLayoutTests {
 
     @Test func aMarkIsHeardOnlyWhenTheKeyItselfIsNobodys() throws {
         let french = try board("com.apple.keylayout.French")
-        // ⌘1 on AZERTY types ⌘&, which is ⇧⌘7 on a US keyboard, mail's
-        // numbered list: the key is ⌘1's, so the mark isn't heard.
+        // ⌘1 on AZERTY types ⌘&, which is ⇧⌘7 on a US keyboard: the key
+        // is ⌘1's, so the mark isn't heard.
         let one = Hotkey.readings(code: 18, flags: .command, on: french)
         #expect(one.contains(Hotkey("7", [.command, .shift])))
         #expect(Keymap.shared.matches(one, .tab1))
-        #expect(!Keymap.shared.matches(one, .mailNumbers))
-        // ? is ⇧, there: ⇧, is nobody's, so the mark is mail's keys.
-        #expect(Keymap.shared.matches(Hotkey.readings(code: 46, flags: .shift, on: french), .mailKeys))
+        #expect(Keymap.shared.heard(one) == Hotkey("1", .command))
+        // { is ⌥( there: ⌥⌘5 is nobody's, so the mark is Previous Tab's ⇧⌘[.
+        #expect(Keymap.shared.matches(Hotkey.readings(code: 23, flags: [.command, .option], on: french), .previousTab))
     }
 
     @Test func qwertzReadsWhatItTypes() throws {
@@ -168,7 +168,6 @@ struct KeyboardLayoutTests {
             if let action = item.action, let key = item.key { keys.append((Shortcut.context(action), key, action.rawValue)) }
             for hold in item.holds { keys.append((.browser, hold, item.does)) }
         }
-        for place in MailGo.places { keys.append((.mail, place.key, "go to \(place.name)")) }
         var owners: [Shortcut.Context: [Hotkey: String]] = [:]
         for (context, key, name) in keys { owners[context, default: [:]][key] = owners[context]?[key] ?? name }
 

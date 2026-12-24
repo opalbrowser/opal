@@ -15,7 +15,6 @@ extension Mcp {
         "whoami", "approval_status", "request_access",
     ]
     static let assistantTasks: Set<String> = ["task", "task_status", "task_stop", "task_steer", "task_queue"]
-    static let assistantMail: Set<String> = ["mail_search", "mail_read", "mail_snippets", "mail_draft", "mail_send", "mail_code"]
 
     /// Why an assistant won't make this call, or nil when it may.
     static func assistantRefusal(_ name: String, _ a: Audience) -> String? {
@@ -27,9 +26,6 @@ extension Mcp {
         if assistantTasks.contains(name) {
             if a.inner { return "status: refused_tool\nA task can't start another." }
             return a.assistantTasks ? nil : "status: refused_tool\nNeither Claude nor Codex is connected in Opal on this Mac, so it can't run tasks. The user can connect one in Opal › Settings › AI › Models."
-        }
-        if assistantMail.contains(name) {
-            return a.assistantMail ? nil : "status: refused_tool\nThe user hasn't let you use their mail in Opal. Call request_access with what: mail if the task needs it."
         }
         if name == "messages_code" {
             return a.assistantMessages ? nil : "status: refused_tool\nThe user hasn't let you read codes from Messages. Call request_access with what: messages if the task needs it."
@@ -78,7 +74,7 @@ extension Mcp {
 
     static let assistantTools: [McpTool] = [
         McpTool("whoami", .read("What You May Do"),
-                "What the user let you do in Opal on their Mac: your name there, your space, whether mail, Messages codes, saved cards and tasks are on, sites you can't open, and which of their Sync devices can answer approvals.",
+                "What the user let you do in Opal on their Mac: your name there, your space, whether Messages codes, saved cards and tasks are on, sites you can't open, and which of their Sync devices can answer approvals.",
                 when: { $0.assistant && !$0.inner }) { _, _, _ in
             let got = ask(["do": "agent-assistant"])
             if let error = got["error"] as? String { return text(error, error: true) }
@@ -87,7 +83,7 @@ extension Mcp {
                             ? "Spaces: all (\((got["spaces"] as? [String] ?? []).joined(separator: ", "))). Use open with space to choose one; without it Opal chooses where the site is signed in."
                             : "Space: \(got["space"] ?? "") (your tabs open there, signed in as it is).",
                          "Asks first: \((got["mode"] as? String) == "ask" ? "before signing in and anything that sends, pays or deletes" : (got["mode"] as? String) == "bypass" ? "never (the user chose this)" : "before anything that sends, pays or deletes")."]
-            lines.append("Mail: \(got["mail"] as? Bool == true ? "on" : "off"). Messages codes: \(got["messages"] as? Bool == true ? "on" : "off"). Saved cards and addresses: \(got["cards"] as? Bool == true ? "on" : "off").")
+            lines.append("Messages codes: \(got["messages"] as? Bool == true ? "on" : "off"). Saved cards and addresses: \(got["cards"] as? Bool == true ? "on" : "off").")
             lines.append("Tasks: \(got["tasks"] as? Bool == true ? "available (task)" : "unavailable, nobody connected in Opal").")
             if let never = got["never"] as? [String], !never.isEmpty { lines.append("Never opens: \(never.joined(separator: ", ")).") }
             if let allowed = got["allowedSites"] as? [String], !allowed.isEmpty { lines.append("Explicitly allowed sites: \(allowed.joined(separator: ", ")).") }
@@ -119,8 +115,8 @@ extension Mcp {
             }
         },
         McpTool("request_access", .change("Request Access"),
-                "Ask the user for more than you have: their mail, codes from Messages, saved cards and addresses, or a site you can't open. It waits in Opal's Settings for them; nothing is granted until they say so there. Only when the task needs it.",
-                ["what": ["type": "string", "enum": ["mail", "messages", "cards", "site"]],
+                "Ask the user for more than you have: codes from Messages, saved cards and addresses, or a site you can't open. It waits in Opal's Settings for them; nothing is granted until they say so there. Only when the task needs it.",
+                ["what": ["type": "string", "enum": ["messages", "cards", "site"]],
                  "site": ["type": "string", "description": "For site: its address"],
                  "reason": ["type": "string", "description": "One short sentence: what for"]],
                 required: ["what", "reason"],
@@ -158,8 +154,7 @@ extension Mcp {
     /// an assistant at once: what is waiting, and how to follow it.
     static func needsUser(_ got: [String: Any], _ request: [String: Any]) -> [String: Any] {
         var asked: [String: Any] = ["do": "agent-approval"]
-        if let mail = got["mailAsk"] { asked["mailAsk"] = mail }
-        else if let tab = got["tab"] ?? request["id"] { asked["id"] = tab }
+        if let tab = got["tab"] ?? request["id"] { asked["id"] = tab }
         let approval = ask(asked)
         guard let id = approval["approval"] as? String else {
             return ["error": "status: needs_user\nsays: Waiting for the user's answer in Opal on their Mac. Make the same call again in a minute."]

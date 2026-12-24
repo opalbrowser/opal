@@ -176,21 +176,6 @@ struct SidebarSpaceContextMenuTests {
         }
     }
 
-    @Test func aStaleOrdinaryHostCannotShowItsMenuDuringTheMailTransition() async throws {
-        try await world(.compact, count: 60) { f in
-            let page = try await f.page()
-            let point = try f.tail(page, atEnd: true)
-            let ordinary = f.browser.spaceID
-            // The old representable still exists until SwiftUI's next
-            // pass. Its native qualification must use current Mail state,
-            // not the ordinary menu closure retained by that old host.
-            f.browser.spaceID = Space.mailID
-            defer { f.browser.spaceID = ordinary }
-            try f.context(point, in: page)
-            #expect(!ActionMenu.isOpen(in: f.window))
-        }
-    }
-
     /// AppKit makes an event NSApp.currentEvent while it dispatches it,
     /// and the column's hit testing reads that (DragStrip's context tail,
     /// ColumnPages' wheel route). NSApp.sendEvent alone leaves it as it
@@ -388,7 +373,6 @@ struct SidebarSpaceContextMenuTests {
         browser.takeOwnFolders()
         try #require(browser.ownFolders != nil && browser.folderBook !== Folders.shared,
                      "The fixture must never refresh or mutate the pre-existing shared book")
-        browser.lookForMailSignInLink = {}
         browser.dropSpare(); browser.tabs.forEach { $0.close() }
         browser.prefs.sidebar = true; browser.prefs.sideShut = false
         browser.prefs.sideWidth = 240; browser.prefs.usesSpaces = true

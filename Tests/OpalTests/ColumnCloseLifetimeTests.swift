@@ -44,7 +44,6 @@ struct ColumnCloseLifetimeTests {
         try #require(Store.testing && Store.world != nil && Store.settings !== UserDefaults.standard)
         _ = NSApplication.shared
         let browser = Browser(windowID: UUID())
-        browser.lookForMailSignInLink = {}
         let tabs = (0..<40).map { number in
             let tab = Tab()
             tab.restore(url: URL(string: "https://close-row.invalid/\(number)")!, title: "Close row \(number)")

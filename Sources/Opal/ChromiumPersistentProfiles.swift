@@ -70,7 +70,7 @@ enum ChromiumPersistentProfiles {
         // reinterpret an association already used by this logical store.
         let aliases: Set<UUID> = shared
             ? Set(Spaces.read().filter { !$0.ownSignIns }.map(\.id)).union(Spaces.sharing)
-                .union([Space.firstID, Space.mailID, Space.pinsID]) : [logical]
+                .union([Space.firstID, Space.retiredMailID, Space.pinsID]) : [logical]
         let receipt = Store.file("ChromiumProfiles").appendingPathComponent(logical.uuidString + (shared ? "-shared" : "-named") + ".json")
         let generation = Store.settings.string(forKey: "chromium.profile.generation." + logical.uuidString) ?? "initial"
         var existing = Set(aliases.filter {
@@ -85,10 +85,11 @@ enum ChromiumPersistentProfiles {
            FileManager.default.fileExists(atPath: root.appendingPathComponent("space-" + state.physical.uuidString).path) {
             associated.insert(state.physical); existing.insert(state.physical)
         }
-        // Spaces.store(for:) always maps these three special stores to the
-        // shared store and Spaces.erase excludes them; no mutable space ID is
-        // trusted merely because it equals today's WK identifier.
-        if shared { associated.formUnion(existing.intersection([Space.firstID, Space.mailID, Space.pinsID])) }
+        // Spaces.store(for:) always maps these special stores to the shared
+        // store and Spaces.erase excludes them (the removed Mail space's id
+        // too, for data it left on disk); no mutable space ID is trusted
+        // merely because it equals today's WK identifier.
+        if shared { associated.formUnion(existing.intersection([Space.firstID, Space.retiredMailID, Space.pinsID])) }
         var fresh = UUID()
         while FileManager.default.fileExists(atPath: root.appendingPathComponent("space-" + fresh.uuidString).path) { fresh = UUID() }
         let plan = Plan(logical: logical, aliases: aliases, existing: existing, associated: associated, fresh: fresh)

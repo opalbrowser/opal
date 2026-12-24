@@ -412,7 +412,7 @@ private struct ChatTurn: View, Equatable {
                 KnowPage.show(in: browser, section: url.fragment)
                 return .handled
             }
-            return MailChat.follow(url, in: browser) ? .handled : .systemAction
+            return .systemAction
         })
     }
 
@@ -600,7 +600,7 @@ private struct ChatTurn: View, Equatable {
                         .background(alignment: .top) { Color.clear.frame(height: 1).id(ChatTranscript.mark(shown.id)) }
                         .padding(.bottom, 2) // design: what follows the answer stands 8 under it, a bubble or a card last
                     // The handler and view identity stay the same when a
-                    // streamed answer first acquires an internal mail link.
+                    // streamed answer first acquires an internal link.
                     words
                         .environment(\.openURL, openAnswerURL)
                         .onPreferenceChange(ChatWords.Rendered.self) { renderedWords = $0 }
@@ -2683,7 +2683,7 @@ private struct ChatWork: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            MailChipFlow {
+            ChipFlow {
                 ForEach(chat.tabs) { ref in chip(ref) }
             }
             Button("Close All Tabs") {

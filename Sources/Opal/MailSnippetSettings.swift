@@ -1,8 +1,7 @@
 import AppKit
 import SwiftUI
-import UniformTypeIdentifiers
 
-/// Settings › Snippets (docs/snippets.md), a page of its own beside Mail:
+/// Settings › Snippets (docs/snippets.md), a page of its own:
 /// whether ";" and a name work in a page's boxes, whether what is pasted
 /// often is offered as a snippet, and the list.
 struct SnippetsPage: View {
@@ -64,7 +63,7 @@ struct MailSnippetList: View {
             VStack(alignment: .leading, spacing: 4) {
                 SettingsText("Type ; and a snippet’s name in any box, or press \(snippetKey.keys?.settingsHint ?? "the assigned shortcut") for all of them.", size: 11)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Use {date} and {clipboard} in any field; {first_name}, {name} and {my_name} in mail. {{place}} creates an editable placeholder. Right-click to delete.")
+                Text("Use {date} and {clipboard} in any field. {{place}} creates an editable placeholder. Right-click to delete.")
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -75,7 +74,7 @@ struct MailSnippetList: View {
 struct MailSnippetEditing: Identifiable {
     let id = UUID()
     let snippet: MailSnippet?
-    /// A new one's start, the bench's way to open it for a mail.
+    /// A new one's start, the bench's way to open it.
     var draft: MailSnippet?
 }
 
@@ -166,7 +165,7 @@ struct SnippetCardLayer: View {
     }
 }
 
-/// One snippet: what it says, the files it brings, and its name in the
+/// One snippet: what it says, and its name in the
 /// column, a cell to rename it in. A name another snippet has is refused
 /// on a card under the cell, as an alias another site has is.
 private struct MailSnippetRow: View {
@@ -188,12 +187,6 @@ private struct MailSnippetRow: View {
                     Text(snippet.gist.isEmpty ? "No words" : snippet.gist)
                         .foregroundStyle(snippet.gist.isEmpty ? .secondary : .primary)
                         .lineLimit(1)
-                    if snippet.mailOnly {
-                        Text([snippet.whereSaid, snippet.filesSaid].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
-                            .fixedSize()
-                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
@@ -285,13 +278,10 @@ private struct MailSnippetRow: View {
 /// A snippet opened, or a new one, as the ⌘; panel's concept draws it
 /// (docs/snippets/concept.html), Raycast's Create Snippet, in a card's
 /// frame: its words in a tall well down the left with the placeholders
-/// under it, a click putting one in at the caret; its name after ;, its
-/// key, where it works (and for a mail its subject, whom it is to and its
-/// files) down the right; Cancel and Save at the foot, as every card's.
+/// under it, a click putting one in at the caret; its name after ; and its
+/// key down the right; Cancel and Save at the foot, as every card's.
 private struct MailSnippetEditor: View {
     @State private var draft: MailSnippet
-    /// Files chosen to add, copied in on Save.
-    @State private var adding: [URL] = []
     /// The words take the keyboard as it opens, as a launcher's do.
     @FocusState private var writing: Bool
     /// The bench starts the recorder as a click would (`listen`).
@@ -358,8 +348,8 @@ private struct MailSnippetEditor: View {
             }
             .background(Self.well, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             .frame(maxHeight: .infinity)
-            MailChipFlow(spacing: 6) {
-                ForEach(Self.placeholders(mail: draft.mailOnly), id: \.0) { token, said in
+            HStack(spacing: 6) {
+                ForEach(Self.placeholders, id: \.0) { token, said in
                     Button(token) { put(token) }
                         .buttonStyle(.opal(.secondary, .small))
                         .keyTip(said)
@@ -381,7 +371,7 @@ private struct MailSnippetEditor: View {
                         .accessibilityLabel("Name")
                 }
                 .modifier(Self.Face())
-                Text("Type ;\(typed) in \(draft.mailOnly ? "a mail" : "any field") to drop it in.")
+                Text("Type ;\(typed) in any field to drop it in.")
                     .font(.system(size: 11.5))
                     .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -395,28 +385,6 @@ private struct MailSnippetEditor: View {
                     heard: { editing.listen = false },
                     card: true
                 )
-            }
-            field("Works") {
-                HStack(spacing: 0) {
-                    choice("Everywhere", mail: false)
-                    choice("In Mail only", mail: true)
-                }
-                .padding(2)
-                .background(Self.well, in: Capsule())
-            }
-            if draft.mailOnly {
-                field("For a mail") {
-                    VStack(alignment: .leading, spacing: 6) {
-                        line("Subject", $draft.subject)
-                        line("To", $draft.to)
-                        line("Cc", $draft.cc)
-                        line("Bcc", $draft.bcc)
-                        Text("Apply only when the message has no value set.")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(Palette.muted)
-                    }
-                }
-                field("Files") { files }
             }
         }
     }
@@ -462,34 +430,9 @@ private struct MailSnippetEditor: View {
         }
     }
 
-    /// One half of Works: lit on a plate when it is the one.
-    private func choice(_ label: String, mail: Bool) -> some View {
-        let on = draft.mailOnly == mail
-        return Button { draft.mailOnly = mail } label: {
-            Text(label)
-                .font(.system(size: 12.5))
-                .foregroundStyle(on ? Palette.ink : Palette.muted)
-                .frame(maxWidth: .infinity)
-                .frame(height: 26)
-                .background {
-                    if on {
-                        Capsule().fill(Palette.ground) // design: the lit half of a segmented capsule, not a card
-                            .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 0.5)) // design: the lit half of a segmented capsule, not a card
-                    }
-                }
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
     /// What may go in the words, and what each fills in with.
-    static func placeholders(mail: Bool) -> [(String, String)] {
-        (mail ? [("{first_name}", "The first name of whom it is to"), ("{name}", "The full name of whom it is to"),
-                 ("{my_name}", "Your name")] : [])
-            + [("{date}", "Today’s date"), ("{clipboard}", "What is copied"),
-               ("{{place}}", mail ? "A place to fill by hand: the mail can’t go until it is" : "A place to fill by hand, chosen as it goes in")]
-    }
+    static let placeholders: [(String, String)] = [("{date}", "Today’s date"), ("{clipboard}", "What is copied"),
+                                                   ("{{place}}", "A place to fill by hand, chosen as it goes in")]
 
     /// A placeholder put in at the caret in the words, or at their end
     /// when the caret is somewhere else.
@@ -531,60 +474,11 @@ private struct MailSnippetEditor: View {
         guard problem == nil, !draft.name.trimmingCharacters(in: .whitespaces).isEmpty,
               !draft.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         if new {
-            let mail = draft.mailOnly
-            MailSnippets.shared.add(name: draft.name, body: draft.body, to: mail ? draft.to : "", cc: mail ? draft.cc : "",
-                                    bcc: mail ? draft.bcc : "", subject: mail ? draft.subject : "", files: mail ? adding : [],
-                                    mailOnly: mail, hotkey: draft.hotkey)
+            MailSnippets.shared.add(name: draft.name, body: draft.body, hotkey: draft.hotkey)
         } else {
-            MailSnippets.shared.change(draft, adding: draft.mailOnly ? adding : [])
+            MailSnippets.shared.change(draft)
         }
         close()
-    }
-
-    /// Its files: those it keeps, and those chosen to add, each with ×.
-    private var files: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(draft.files, id: \.id) { file in
-                fileRow(file.name, MailAttach.said(file.size)) { draft.files.removeAll { $0.id == file.id } }
-            }
-            ForEach(adding, id: \.self) { url in
-                let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-                fileRow(url.lastPathComponent, MailAttach.said(size)) { adding.removeAll { $0 == url } }
-            }
-            Button("Add Files…", action: pick)
-                .buttonStyle(.opal(.secondary, .small))
-        }
-    }
-
-    private func fileRow(_ name: String, _ size: String, remove: @escaping () -> Void) -> some View {
-        HStack(spacing: 8) {
-            Image(nsImage: MailFiles.icon(UTType(filenameExtension: (name as NSString).pathExtension) ?? .data))
-                .resizable()
-                .frame(width: 16, height: 16)
-            Text(name)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Spacer(minLength: 4)
-            Text(size)
-                .font(.system(size: 11.5).monospacedDigit())
-                .foregroundStyle(.secondary)
-            Button(action: remove) { Symbol("xmark", size: 8) }
-                .buttonStyle(.opal(.quiet, .small, icon: .square))
-                .keyTip("Remove")
-        }
-        .font(.system(size: 12.5))
-    }
-
-    private func pick() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = true
-        panel.prompt = "Add"
-        panel.begin { answer in
-            guard answer == .OK else { return }
-            MainActor.assumeIsolated { adding += panel.urls.filter { !adding.contains($0) } }
-        }
     }
 
     private func caption(_ text: String) -> some View {
@@ -598,20 +492,5 @@ private struct MailSnippetEditor: View {
             caption(title)
             content()
         }
-    }
-
-    /// A mail's field: its name, then the words, "None" while empty.
-    private func line(_ label: String, _ text: Binding<String>) -> some View {
-        HStack(spacing: 8) {
-            Text(label)
-                .font(.system(size: 12))
-                .foregroundStyle(Palette.muted)
-                .frame(width: 52, alignment: .leading)
-            TextField(SettingsWords.text("None"), text: text)
-                .textFieldStyle(.plain)
-                .font(.system(size: 13))
-                .accessibilityLabel(label)
-        }
-        .modifier(Self.Face())
     }
 }

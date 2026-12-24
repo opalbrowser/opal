@@ -1,6 +1,5 @@
 import Foundation
 import WebKit
-import MailCore
 
 /// A call's sound plays without a click (feedback #398: Google Meet went
 /// silent a minute into a call, twice, and came back only by joining again).

@@ -12,7 +12,6 @@ struct ColumnTabScrollTests {
         try #require(Store.settings !== UserDefaults.standard)
         _ = NSApplication.shared
         let browser = Browser(windowID: UUID())
-        browser.lookForMailSignInLink = {}
         browser.dropSpare()
         let prefs = browser.prefs
         let old = (prefs.sidebar, prefs.sideShut, prefs.sideWidth, prefs.usesSpaces)
@@ -115,9 +114,8 @@ struct ColumnTabScrollTests {
             let saved = PagedSpace.savedOffset(in: browser, space: browser.spaceID)
             #expect(abs(saved - offset) < 0.5)
             #expect(PagedSpace.savedOffset(in: browser, space: UUID()) == 0)
-            #expect(PagedSpace.savedOffset(in: browser, space: Space.mailID) == 0)
             let row = Parked(tabs: browser.tabs, active: browser.activeID)
-            let coming = PagedSpace(browser: browser, prefs: browser.prefs, mail: false, row: row,
+            let coming = PagedSpace(browser: browser, prefs: browser.prefs, row: row,
                                     travelling: [], space: browser.space, scrollOffset: saved)
             var atTop = coming
             atTop.scrollOffset = 0

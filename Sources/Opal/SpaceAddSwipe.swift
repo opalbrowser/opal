@@ -102,7 +102,7 @@ final class SpaceAdd: ObservableObject {
     /// column docked and on its own rows, nothing over it.
     var available: Bool {
         guard let browser else { return false }
-        return ColumnKit.on && browser.spacesShown && browser.sideShown > 0 && !browser.inMail && !browser.libraryOpen
+        return ColumnKit.on && browser.spacesShown && browser.sideShown > 0 && !browser.libraryOpen
     }
 
     /// Where the swipe past the last space is heard.

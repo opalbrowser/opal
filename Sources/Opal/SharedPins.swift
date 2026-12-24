@@ -13,7 +13,7 @@ import WebKit
 // (Space.pinsID), written and read by writeRow and loadRow, to one file every
 // window reads, its pages in the first space's store. In memory its tabs lead
 // the row on screen while a space that shows them is, and are parked under
-// that id while one that doesn't is (a space of its own, Mail). Each
+// that id while one that doesn't is (a space of its own). Each
 // window holds a live tab of its own for each pin; what the pins are, which
 // ones, in what order, with which letters, names and icons, is one list, and
 // the other windows follow a change made in one.
@@ -150,7 +150,7 @@ enum SharedPins {
 
     /// The space the pins go to when they stop being shared: the one on
     /// screen when it showed them, the first one otherwise. Otherwise is a
-    /// space of its own on screen, Mail, or spaces turned off, which
+    /// space of its own on screen, or spaces turned off, which
     /// leaves the first one on screen.
     nonisolated static func heir(onScreen: UUID, showing: Bool, spacesOn: Bool, home: UUID = Space.firstID) -> UUID {
         spacesOn && showing ? onScreen : home
@@ -376,8 +376,8 @@ enum SharedPins {
     /// every window's pins of the spaces that share sign-ins become one row
     /// (`merge`), the first window's first and in each window the spaces in
     /// their order. Off: each window's shared pins become pins of the space
-    /// on screen, or of the first space when one with sign-ins of its own,
-    /// Mail is on screen (`heir`).
+    /// on screen, or of the first space when one with sign-ins of its own
+    /// is on screen (`heir`).
     static func turn(_ on: Bool, in browsers: [Browser], spacesOn: Bool) {
         let turning = browsers.filter { $0.pinsShared != on }
         guard !turning.isEmpty else { return }
@@ -407,9 +407,9 @@ extension Browser {
     /// Whether a space shows the shared pins: one using the canonical
     /// shared profile, while pins are shared. The synced own-sign-in flag
     /// alone does not identify the actual store, especially for Personal
-    /// or a linked space. Never Mail's.
+    /// or a linked space.
     func showsShared(_ id: UUID) -> Bool {
-        guard pinsShared, !blank, id != Space.mailID, id != Space.pinsID else { return false }
+        guard pinsShared, !blank, id != Space.pinsID else { return false }
         return spaces.first { $0.id == id }.map { $0.profileID == Space.firstID } ?? false
     }
 

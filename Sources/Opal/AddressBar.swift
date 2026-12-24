@@ -185,7 +185,7 @@ struct AddressBar: View {
                 }
                 // Site Controls for this band's page, each half its own:
                 // the extensions are in it, where the puzzle used to be.
-                if !browser.inMail && !tab.isBlank {
+                if !tab.isBlank {
                     // The pinned extensions, before the sliders, as Arc's
                     // toolbar has them at its right: the plate that has them
                     // is away while the band is up. One pair of halves has
@@ -203,7 +203,7 @@ struct AddressBar: View {
                 }
                 // Split View, last at the band's end, as Arc keeps its own:
                 // in a half that place is the half's way out below.
-                if leave == nil, !half, !browser.inMail, !tab.isBlank, browser.canHost(tab) {
+                if leave == nil, !half, !tab.isBlank, browser.canHost(tab) {
                     Door(icon: "split.view", help: "Split View", shortcut: "Split View") { browser.focus(tab); browser.splitView() }
                         .bandControl()
                 }

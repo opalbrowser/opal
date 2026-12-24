@@ -8,18 +8,6 @@ import Testing
 extension LibraryTests {
     @MainActor @Suite(.serialized)
     struct SettingsTabTests {
-        private func withMail(_ on: Bool, _ body: () throws -> Void) rethrows {
-            let keys = [MailExperiment.key, "mail"]
-            let kept = keys.map { ($0, Store.settings.object(forKey: $0)) }
-            defer {
-                for (key, value) in kept {
-                    if let value { Store.settings.set(value, forKey: key) } else { Store.settings.removeObject(forKey: key) }
-                }
-            }
-            keys.forEach { Store.settings.set(on, forKey: $0) }
-            try body()
-        }
-
         private func withBrowsers(_ body: ([Browser]) throws -> Void) rethrows {
             _ = NSApplication.shared
             let kept = [LibraryState.key, "settings.page", "settings.row"].map { ($0, Store.settings.object(forKey: $0)) }
@@ -48,20 +36,15 @@ extension LibraryTests {
         }
 
         @Test func tabsInOrder() {
-            #expect(SettingsTab.allCases.map(\.englishTitle) == ["General", "Appearance", "Browsing", "AI", "Privacy", "Sync", "Shortcuts", "Extensions", "About", "Mail"])
+            #expect(SettingsTab.allCases.map(\.englishTitle) == ["General", "Appearance", "Browsing", "AI", "Privacy", "Sync", "Shortcuts", "Extensions", "About"])
             #expect(SettingsTab.ai.pages.first == .ai)
         }
 
         @Test func sheetPages() {
             let sheets: Set<SettingsPage> = [.bringIn, .backups, .appIcon, .searchSites, .notificationSites, .spaces, .profiles, .liveFolders, .boosts,
                                              .snippets, .commands, .agentRoutines, .agentMemory, .agentSkills, .extensions, .engine, .credits,
-                                             .bestFriend, .mailAccounts]
+                                             .bestFriend, .fieldShows, .reading]
             #expect(Set(SettingsPage.allCases.filter(\.inSheet)) == sheets)
-        }
-
-        @Test func mailTabFollowsExperiment() {
-            withMail(false) { #expect(!SettingsTab.shown.contains(.mail)) }
-            withMail(true) { #expect(SettingsTab.shown.contains(.mail)) }
         }
 
         @Test func hiddenPagesHideTheirSection() {
@@ -74,7 +57,13 @@ extension LibraryTests {
             #expect(SettingsItem.all.first { $0.id == "site-search" }?.page == .searchSites)
             #expect(SettingsItem.all.first { $0.id == "site-search-space" }?.page == .searchSites)
             #expect(SettingsItem.all.first { $0.id == "site-notifications" }?.page == .notificationSites)
-            #expect(SettingsItem.all.first { $0.id == "mail-accounts" }?.page == .mailAccounts)
+            for id in ["search-suggest", "quick-action:new-document", "quick-action:new-meeting", "page-kept", "field-fallbacks",
+                       "field-sections", "frequent-reach", "suggestions"] {
+                #expect(SettingsItem.all.first { $0.id == id }?.page == .fieldShows, "\(id)")
+            }
+            for id in ["search-engine", "field-rows"] {
+                #expect(SettingsItem.all.first { $0.id == id }?.page == .search, "\(id) stays on the tab")
+            }
         }
 
         // MARK: Moving between tabs, sections and sheets
@@ -185,16 +174,14 @@ extension LibraryTests {
             #expect(model.section == .agentMemory && model.spot == item && model.search == "memory")
         }
 
-        @Test func goneTabFallsBack() {
-            withMail(true) {
-                let model = SettingsModel()
-                model.go(.mailInbox)
-                #expect(model.tab == .mail)
-                Store.settings.set(false, forKey: MailExperiment.key)
-                model.start(at: .mailInbox)
-                #expect(SettingsTab.shown.contains(model.tab))
-                #expect(model.page.available)
-            }
+        /// A page this build does not show, asked for by name: the window
+        /// opens on one it does.
+        @Test func aGonePageFallsBack() {
+            #expect(!SettingsPage.assistants.available)
+            let model = SettingsModel()
+            model.start(at: .assistants)
+            #expect(SettingsTab.shown.contains(model.tab))
+            #expect(model.page.available)
         }
 
         // MARK: The list and its search
@@ -221,7 +208,6 @@ extension LibraryTests {
 
         @Test func narrowMenuListsTabs() {
             #expect(LibrarySettings.menuTabs() == SettingsTab.shown)
-            withMail(true) { #expect(LibrarySettings.menuTabs().last == .mail) }
         }
 
         @Test func theRowPickedInASearchStaysLit() throws {
@@ -244,11 +230,9 @@ extension LibraryTests {
             #expect(general.allSatisfy { $0.lists.isEmpty })
 
             let browsing = SettingsTab.browsing.blocks(SettingsTab.browsing.pages)
-            #expect(browsing.map(\.section) == [.search, nil, .websites, nil, .reading, nil])
-            #expect(browsing[0].titled, "Field is named on Browsing")
-            #expect(browsing[1].lists == [.searchSites])
-            #expect(browsing[3].lists == [.notificationSites])
-            #expect(browsing[5].lists == [.spaces, .profiles, .liveFolders, .boosts, .snippets])
+            #expect(browsing.map(\.section) == [nil, .search, .websites])
+            #expect(browsing[0].lists == [.spaces, .profiles, .liveFolders, .boosts, .snippets], "what is yours comes first")
+            #expect(browsing[1].titled, "Field is named on Browsing")
             #expect(Set(browsing.map(\.id)).count == browsing.count)
         }
 
@@ -293,21 +277,6 @@ extension LibraryTests {
             }
         }
 
-        /// Mail switched off on its own page: the tab is gone from the list,
-        /// and what was open stays until it is left.
-        @Test func aTabThatGoesKeepsItsPageUntilLeft() {
-            withMail(true) {
-                let model = SettingsModel()
-                model.go(.mail)
-                Store.settings.set(false, forKey: "mail")
-                #expect(!SettingsTab.shown.contains(.mail))
-                #expect(model.tab == .mail && !model.tab.available)
-                model.go(.general)
-                #expect(model.tab == .general)
-                model.travel(-1)
-                #expect(SettingsTab.shown.contains(model.tab))
-            }
-        }
 
         // MARK: Links and the bench
 
@@ -426,6 +395,121 @@ extension LibraryTests {
             }
             #expect(SettingsPage.agentRoutines.rowAnchor == "agents-routines")
             #expect(SettingsPage.spaces.rowAnchor == nil)
+            #expect(SettingsPage.reading.openAnchor == "reading-mode")
+            #expect(SettingsPage.fieldShows.openAnchor == SettingsPage.fieldShows.sectionAnchor)
+            #expect(SettingsPage.spaces.openAnchor == SettingsPage.spaces.sectionAnchor)
+        }
+
+        // MARK: The shorter Browsing tab
+
+        /// Browsing opens at its top, where the lists are, though its first
+        /// section is the Field; Settings › Field comes to the Field.
+        @Test func aTabOpensAtItsTop() {
+            let model = SettingsModel()
+            model.take(.tab(.browsing))
+            #expect(model.tab == .browsing && model.sheet == nil)
+            #expect(model.section == SettingsTab.browsing.top)
+            #expect(SettingsTab.browsing.top == .spaces && SettingsTab.browsing.first == .search)
+            model.go(.search)
+            #expect(model.section == .search)
+            model.start(at: .search)
+            #expect(model.section == .search, "a link to the Field is not left at the top")
+            model.start(at: .general)
+            #expect(model.section == nil)
+        }
+
+        /// A click on a tab in the list is the tab at its top too, and again
+        /// on the tab it is on: the list picks the row, then presses it.
+        @Test func aClickedTabOpensAtItsTop() {
+            let model = SettingsModel()
+            model.pick(.tab(.browsing))
+            model.press(.tab(.browsing))
+            #expect(model.tab == .browsing && model.section == .spaces)
+            model.go(.websites)
+            model.pick(.tab(.browsing))
+            model.press(.tab(.browsing))
+            #expect(model.section == .spaces)
+            model.pick(.tab(.extensions))
+            model.press(.tab(.extensions))
+            #expect(model.section == .extensions && model.sheet == nil, "Extensions' list row, not Developers")
+            // A page in a search, pressed, is its section as before.
+            model.search = "dark"
+            model.press(.page(.websites))
+            #expect(model.section == .websites)
+        }
+
+        /// Reading Mode and the Field's lists are sheets now: their links
+        /// and the rows in them still land, through the row that opens them.
+        @Test func theFieldsListsAndReadingModeOpenInSheets() throws {
+            try withBrowsers { browsers in
+                let prefs = browsers[0].prefs
+                let model = SettingsModel()
+                model.go(.reading)
+                #expect(model.tab == .browsing && model.sheet == .reading && !model.page.inSheet)
+                model.go(.fieldShows)
+                #expect(model.sheet == .fieldShows)
+                model.closeSheet()
+                let font = try #require(SettingsItem.all.first { $0.id == "reader-font" })
+                model.pick(.item(font))
+                #expect(model.sheet == nil && model.shownSpot(prefs) == "reading-mode")
+                model.take(.item(font))
+                #expect(model.sheet == .reading && model.shownSpot(prefs) == font.anchor(prefs))
+            }
+        }
+
+        /// What the row says is switched off inside, and nothing while all is on.
+        @Test func theFieldsRowCountsWhatIsOff() {
+            #expect(SettingsSheetRow.offWords(0) == nil)
+            #expect(SettingsSheetRow.offWords(1) == "1 off")
+            #expect(SettingsSheetRow.offWords(3) == "3 off")
+            let under = FieldUnder.shared
+            let (tabs, ask) = (under.tabs, !under.off.contains(FieldUnder.ask))
+            defer { under.tabs = tabs; under.set(FieldUnder.ask, on: ask) }
+            withBrowsers { browsers in
+                under.tabs = true; under.set(FieldUnder.ask, on: true)
+                let before = SettingsSheetRow.fieldOff(browsers[0].prefs)
+                under.tabs = false; under.set(FieldUnder.ask, on: false)
+                #expect(SettingsSheetRow.fieldOff(browsers[0].prefs) == before + 2)
+                // The Keys too: Guess from Your Words and Tab Asks.
+                let (first, asks) = (under.firstRow, under.tabAsks)
+                defer { under.firstRow = first; under.tabAsks = asks }
+                under.firstRow = false; under.tabAsks = true
+                let keysOn = SettingsSheetRow.fieldOff(browsers[0].prefs)
+                under.firstRow = true; under.tabAsks = false
+                #expect(SettingsSheetRow.fieldOff(browsers[0].prefs) == keysOn + 2)
+            }
+        }
+
+        @Test func everyListSaysHowManyItHolds() {
+            withBrowsers { browsers in
+                let browser = browsers[0]
+                let profiles = browser.profiles.count
+                #expect(SettingsSheetRow.summary(.profiles, browser: browser) == (profiles == 0 ? nil : profiles == 1 ? "1 profile" : "\(profiles) profiles"))
+                let snippets = MailSnippets.shared.all.count
+                #expect(SettingsSheetRow.summary(.snippets, browser: browser) == (snippets == 0 ? nil : snippets == 1 ? "1 snippet" : "\(snippets) snippets"))
+                #expect(SettingsSheetRow.summary(.reading, browser: browser) == ReaderStyle.shared.prefs.spec.name)
+                #expect(SettingsSheetRow.summary(.credits, browser: browser) == nil, "nothing to count")
+                let remember = browser.prefs.agentsRemember
+                defer { browser.prefs.agentsRemember = remember }
+                browser.prefs.agentsRemember = false
+                #expect(SettingsSheetRow.summary(.agentMemory, browser: browser) == "Off")
+            }
+        }
+
+        /// A place too long for the list is the page's name, never cut short.
+        @Test func aSearchPlaceThatDoesNotFitIsItsPage() {
+            let page = SettingsResult.page(.whileYouBrowse)
+            #expect(page.place(fitting: 400) == "AI ▸ While You Browse")
+            #expect(page.place(fitting: 120) == "While You Browse")
+            #expect(SettingsResult.page(.general).place(fitting: 20) == "General")
+        }
+
+        /// ⌃Tab is one key, not ⌃T and "ab".
+        @Test func aNamedKeyIsDrawnWhole() {
+            #expect(SettingsText.keys(in: "⌃Tab shows your recent tabs") == ["⌃Tab"])
+            #expect(SettingsText.keys(in: "in ⌘T and Actions") == ["⌘T"])
+            #expect(SettingsText.keys(in: "⌘Table") == ["⌘T"])
+            #expect(SettingsText.keys(in: "⌥Space or ⌥⌘-click") == ["⌥Space", "⌥⌘"])
         }
     }
 }

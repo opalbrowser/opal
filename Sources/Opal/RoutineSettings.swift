@@ -845,7 +845,7 @@ enum RoutineWhen {
                 parts.month = m
                 parts.yearDay = d
             }
-        case .every, .opens, .mail:
+        case .every, .opens:
             parts.repeats = when
         case nil:
             break

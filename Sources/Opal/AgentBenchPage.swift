@@ -103,10 +103,9 @@ extension Bench {
             // The first time this task is on a site opal has a skill for.
             if out["error"] == nil, let hint = Skills.hint(for: tab.address, session: session) { out["skill"] = hint }
             // A code the site mailed, surfaced in the snapshot the way it
-            // is offered under the field for a person (MailSettings), so a
-            // task fills it without a separate mail_code call. The same
-            // opt-in and the same site-only reach; never on a protected
-            // site. mail_code stays for a code that has yet to arrive.
+            // is offered under the field for a person, so a task fills it
+            // without a separate call. The same opt-in and the same
+            // site-only reach; never on a protected site.
             if out["error"] == nil, out["needs"] as? String == "a one-time code",
                browser.prefs.mailCodes, !AgentSecrets.protected(tab.address) {
                 self.mailedCodes(for: tab) { codes in
@@ -501,7 +500,6 @@ extension Bench {
         func own(going: Bool = false, asking: Bool = false) -> Tab? { c.own(going: going, asking: asking) }
         guard let tab = own(going: true) else { return }
         guard let url = (request["url"] as? String).flatMap(Address.url(from:)) else { answer(["error": "go needs a url"]); return }
-        if Bench.mailLeaves(url, session: c.session, browser: c.browser, answer: answer) { return }
         AgentFeed.shared.did(tab, .load)
         // The killed document's callback may still be on its way. A new
         // address uses a fresh view, after Tab.go's normal route checks.
@@ -852,7 +850,6 @@ extension Bench {
             answer(["error": "fetch without a tab needs a whole http(s) address"])
             return
         }
-        if Bench.mailLeaves(url, session: session, browser: browser, answer: answer) { return }
         let method = (request["method"] as? String ?? "GET").uppercased()
         guard method == "GET" || (method == "POST" && Skills.reads(method, url)) else {
             answer(["error": "a POST without a tab goes only to an address a skill lists as a read (its read: lines); anything else, do in the page"])
@@ -1097,5 +1094,33 @@ extension Bench {
         AgentPage.held(web, "drop")
         tab.declined.remove(session)
         answer(["error": "the person said not now to that press: it wasn't made; say so in your answer, or ask them what to do instead"])
+    }
+
+    /// The one-time codes the tab's own site mailed, read from Gmail's
+    /// feed with the tab's own cookies, so a snapshot can surface them the
+    /// way autofill does. Only that site's, only `mine`; `done([])` when
+    /// there is no page or none fits. The caller gates the pref
+    /// (prefs.mailCodes).
+    func mailedCodes(for tab: Tab, minutes wanted: Double = 10, then done: @escaping ([[String: Any]]) -> Void) {
+        guard let host = tab.address?.host() else { done([]); return }
+        if tab.engineKind == .webKit, tab.builtPage?.webKit == nil { done([]); return }
+        let minutes = min(wanted, 30)
+        // The tab's own cookie store, on either page engine.
+        MailCodes.unread(store: tab.pageStore) { mail in
+            let since = Date().addingTimeInterval(-minutes * 60)
+            let codes = MailCodes.codes(in: mail.filter { $0.at > since }, for: host).filter(\.mine).filter { MailCodeState.shared.available($0) }
+            done(codes.map { code in
+                var out: [String: Any] = ["code": code.code, "from": code.from]
+                if let read = code.read {
+                    out["purpose"] = read.purpose.rawValue
+                    if let amount = read.amount { out["amount"] = amount }
+                    if let merchant = read.merchant { out["merchant"] = merchant }
+                    if let card = read.card { out["card"] = card }
+                    let expiry = read.expires ?? (code.at ?? Date()).addingTimeInterval(MailCodes.fresh)
+                    out["expires"] = ISO8601DateFormatter().string(from: expiry)
+                }
+                return out
+            })
+        }
     }
 }

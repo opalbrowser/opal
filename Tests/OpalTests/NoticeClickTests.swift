@@ -54,7 +54,7 @@ struct NoticeClickTests {
 
     @Test func aChatsQuestionIsInTheColumnOfAnEmptyWindow() {
         let w = World(cli: "claude"); defer { w.dispose() }
-        w.session.permit = AgentPermit(kind: .mailRead, session: w.session.id, detail: "Looks for: boarding pass")
+        w.session.permit = AgentPermit(kind: .use, session: w.session.id, detail: "Looks for: boarding pass")
         // The column out with that chat and no page beside it: the column
         // is the window's, drawn beside the empty state too, so the
         // question is in its field and not held in the corner (#1008).
@@ -69,7 +69,7 @@ struct NoticeClickTests {
     // to none of them; your normal window still does (#1520).
     @Test func aPrivateWindowSaysNothingOfYourAgents() {
         let w = World(); defer { w.dispose() }
-        w.session.permit = AgentPermit(kind: .mailRead, session: w.session.id, detail: "Looks for: boarding pass")
+        w.session.permit = AgentPermit(kind: .use, session: w.session.id, detail: "Looks for: boarding pass")
         let shy = Browser(windowID: UUID(), purpose: .privateOnly)
         defer {
             shy.dozing?.invalidate()

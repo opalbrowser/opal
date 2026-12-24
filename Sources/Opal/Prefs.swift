@@ -234,7 +234,7 @@ final class Preferences: ObservableObject, Relaying {
         didSet { store.set(!agentsRemember, forKey: "agents.forget"); if !agentsRemember { ContextPrivacy.shared.revoke() } }
     }
     /// AI in Opal (Settings › AI): On, When Asked or Off, kept where every
-    /// surface reads it (AIUse), the mail engine's model included.
+    /// surface reads it (AIUse).
     var aiUse: AIUse.Level {
         willSet { relay.send(\.aiUse, newValue) }
         didSet {
@@ -995,27 +995,6 @@ final class Preferences: ObservableObject, Relaying {
             }
         }
     }
-    /// Mail as a tab of opal's own (docs/mail.md): off until turned on.
-    var usesMail: Bool {
-        willSet { relay.send(\.usesMail, newValue) }
-        didSet {
-            store.set(usesMail, forKey: "mail")
-            store.set(usesMail, forKey: MailExperiment.key)
-            MailCenter.shared.turn(usesMail)
-            if !usesMail && oldValue {
-                for browser in BrowserWindows.shared.browsers { browser.hideMail() }
-            }
-            for browser in BrowserWindows.shared.browsers where browser.prefs.usesMail != usesMail {
-                browser.prefs.usesMail = usesMail
-            }
-        }
-    }
-    /// Mail's motion, Settings › Mail's Animations: on unless turned off,
-    /// and off, mail holds still as under Reduce Motion (MailDesk.still).
-    var mailAnimations: Bool {
-        willSet { relay.send(\.mailAnimations, newValue) }
-        didSet { store.set(mailAnimations, forKey: "mail.motion") }
-    }
     /// Words that read as one thing to do somewhere known get a row of
     /// their own in the field, with what is known of it beside the list
     /// (FieldRequest.swift). Experimental, off until turned on.
@@ -1147,8 +1126,6 @@ final class Preferences: ObservableObject, Relaying {
         pinRecentHover = store.object(forKey: PinList.recentHoverKey) as? Bool ?? false
         usesSpaces = Spaces.on(settings: store, kept: Store.file("spaces.json"))
         usesLiveFolders = LiveFolderFeature.initial(in: store, folder: Store.file("empty-folders.json").deletingLastPathComponent())
-        usesMail = MailExperiment.enabled(in: store)
-        mailAnimations = store.object(forKey: "mail.motion") as? Bool ?? true
         fieldRequests = store.bool(forKey: FieldRequest.key)
         menuCommands = store.bool(forKey: MenuCommands.key)
         agentRow = store.object(forKey: AgentRow.key) as? Bool ?? true
@@ -1351,12 +1328,11 @@ final class Preferences: ObservableObject, Relaying {
 }
 
 extension Preferences {
-    /// Codes from mail as they stand: as the switch was set, else on once
-    /// Mail has an account, since connecting it is asking for them; off
-    /// without Mail, where reading Gmail's list with a site's sign-in is
-    /// for the person to turn on.
+    /// Codes from mail as they stand: as the switch was set, and off until
+    /// then, since reading Gmail's list with a site's sign-in is for the
+    /// person to turn on.
     var mailCodes: Bool {
-        get { store.object(forKey: "codes.mail") == nil ? usesMail && !MailCenter.shared.accounts.isEmpty : codesFromMail }
+        get { codesFromMail }
         set { codesFromMail = newValue }
     }
 }

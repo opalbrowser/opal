@@ -205,7 +205,6 @@ struct OutsideAutofillTests {
     @Test func anSMSChallengeIsMacOSsToFillAndTheSameBoxAsMailTakesMailCodes() async throws {
         let f = try await fixture()
         defer { f.close() }
-        try #require(!MailCenter.shared.connected)
         let prefs = f.browser.prefs
         let hadMail = prefs.mailCodes
         prefs.mailCodes = true

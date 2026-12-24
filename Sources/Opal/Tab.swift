@@ -688,12 +688,11 @@ final class Tab: ObservableObject, Identifiable, Relaying {
 
     /// What the window reads off the address, kept as their own values and
     /// written only when they change: read through `address`, every view
-    /// that only asked "blank?" or "mail?" ran again at every link's new
+    /// that only asked "blank?" ran again at every link's new
     /// address, in the turn right after its start, the one WebKit's
     /// question about the response waits behind (round 12 of
     /// docs/evidence/clean-gap-2026-10-13.md). Narrow.addressFlags.
     private(set) var blankFlag = true
-    private(set) var mailFlag = false
     /// A page on this Mac's own server: that server, as DevSites names it.
     private(set) var devServer: String?
     /// The page's site, lower case: what changes when a link leaves the site.
@@ -702,16 +701,11 @@ final class Tab: ObservableObject, Identifiable, Relaying {
     private func settleAddressFlags() {
         let blank = address == nil
         if blankFlag != blank { blankFlag = blank }
-        let mail = MailPage.isMail(pending ?? address)
-        if mailFlag != mail { mailFlag = mail }
         let server = DevSites.name(address)
         if devServer != server { devServer = server }
         let host = address?.host()?.lowercased()
         if siteHost != host { siteHost = host }
     }
-
-    /// The tab shows Mail, or is on its way there.
-    var showsMail: Bool { Narrow.addressFlags ? mailFlag : MailPage.isMail(pending ?? address) }
 
     /// Whether this page's timers slow down while it is hidden (Web.hiddenTimers),
     /// as last set; nil before it ever was.
@@ -1158,20 +1152,16 @@ final class Tab: ObservableObject, Identifiable, Relaying {
     static func ownIcon(_ url: URL?) -> NSImage? {
         // What Opal keeps about you: a notebook.
         if KnowPage.isKnow(url) { return Glyphs.image("notes", side: 16) }
-        // The mail page wears its own mark, as a pin and as a tab: the
-        // envelope emoji, black on a light ground (MailPage.mark).
-        if MailPage.isMail(url) { return MailPage.mark }
         // A page an agent published: its card's tile, the artifact's icon on Claude's color.
         if ArtifactPages.isPage(url) { return ArtifactCard.tile(url?.host().flatMap { ArtifactPages.shared.entry($0.lowercased())?.icon }) }
         return nil
     }
 
     /// Where a tab is, as its row in the field says it beside the name: a
-    /// site's address. Opal's own pages have none worth saying, opal://mail
-    /// read "mail mail"; the mail page says the account its column is on.
+    /// site's address. Opal's own pages have none worth saying.
     static func place(_ url: URL) -> String {
         guard url.scheme == DiaryPage.scheme else { return Address.shown(url) }
-        return MailPage.isMail(url) ? MailPage.place : ""
+        return ""
     }
 
     /// True while the caret is in something on the page that takes typing.
@@ -2072,8 +2062,6 @@ final class Tab: ObservableObject, Identifiable, Relaying {
         if instantState == .searching { return "Searching the web for you…" }
         if let name { return name }
         if instantState == .loading, title.isEmpty, icon == nil { return "Untitled" }
-        // Its page only says so once loaded: asleep, the tab read "mail".
-        if Narrow.addressFlags ? mailFlag : MailPage.isMail(address) { return "Mail" }
         if popup, let host = Narrow.addressFlags ? siteHost : address?.host(), !host.isEmpty {
             return IDN.shown(host.hasPrefix("www.") ? String(host.dropFirst(4)) : host)
         }

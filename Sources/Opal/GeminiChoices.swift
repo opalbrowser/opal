@@ -41,7 +41,7 @@ final class GeminiChoices: ObservableObject {
             await account.look()
             await account.identify()
         }
-        let google = await MailFound.shared.discover(browser)
+        let google = await GoogleAccounts.shared.discover(browser)
         let local = account.signedIn == true ? account.identity : nil
         rows = Self.rows(local: local, google: google, excluding: switching ? [account.identity?.email].compactMap { $0 } : []).map { choice in
             var choice = choice
@@ -54,7 +54,7 @@ final class GeminiChoices: ObservableObject {
         if !rows.contains(where: { $0.id == chosen }) { chosen = rows.first?.id }
     }
 
-    nonisolated static func rows(local: GeminiIdentity?, google: [MailFound.Account], excluding: [String]) -> [GeminiChoice] {
+    nonisolated static func rows(local: GeminiIdentity?, google: [GoogleAccounts.Account], excluding: [String]) -> [GeminiChoice] {
         var seen = Set(excluding.map { $0.lowercased() })
         var rows: [GeminiChoice] = []
         if let local, seen.insert(local.email.lowercased()).inserted {

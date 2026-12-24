@@ -3,17 +3,15 @@ import CryptoKit
 import SwiftUI
 import OpalStore
 
-// Snippets outside a mail (docs/snippets.md): the same list as Mail's
-// (MailSnippets), those that work everywhere.
+// Snippets in a page (docs/snippets.md): the list MailSnippets keeps.
 //
 //   ;name  in any box on a page: the snippets by that name hang under the
 //          caret, drawn as autofill's lists are (DropFrame); ↩ or ⇥ puts
 //          the lit one in over ";" and the name, esc leaves it as typed.
 //          Never in a password box, a box for a code, or a code editor
-//          (snippets.js), and never a snippet for Mail only.
+//          (snippets.js).
 //   ⌘;     every snippet, in the field's Snippets place (FieldPlaces).
-//   a key  a snippet given one types it into the box the caret is in, a
-//          mail's words included.
+//   a key  a snippet given one types it into the box the caret is in.
 //
 // And text pasted again and again: the same words pasted 50 times in a
 // week bring a card over the page offering to keep them (SnippetOffers).
@@ -120,7 +118,7 @@ final class PageSnippets: ObservableObject {
             guard dismissed.at != at else { return }
             self.dismissed = nil
         }
-        let rows = Array(MailSnippets.shared.matching(words, pages: true).prefix(5))
+        let rows = Array(MailSnippets.shared.matching(words).prefix(5))
         guard !rows.isEmpty else { return set(nil) }
         let zoom = tab.builtPage?.pageZoom ?? 1
         let spot = CGRect(x: x * zoom, y: y * zoom, width: w * zoom, height: h * zoom)
@@ -206,16 +204,12 @@ final class PageSnippets: ObservableObject {
         return true
     }
 
-    /// A snippet's own key: its words into the box the caret is in, a page's
-    /// or a mail's. Nothing when the caret isn't in one.
+    /// A snippet's own key: its words into the box the caret is in.
+    /// Nothing when the caret isn't in one.
     func hotkey(_ event: NSEvent, browser: Browser) -> Bool {
         guard event.modifierFlags.intersection([.command, .option, .control]).isEmpty == false,
               let snippet = MailSnippets.shared.withHotkey(event) else { return false }
-        if event.window?.firstResponder is MailWordsView {
-            MailDesk.shared.insert(snippet)
-            return true
-        }
-        guard !snippet.mailOnly, !browser.fieldShowing, let tab = browser.peeking ?? browser.active, tab.typing,
+        guard !browser.fieldShowing, let tab = browser.peeking ?? browser.active, tab.typing,
               tab.caretBox?.password != true, tab.caretBox?.code != true,
               let web = tab.builtPage, (event.window?.firstResponder as? NSView)?.isDescendant(of: web) == true else { return false }
         put(snippet, into: tab, replacing: false)
@@ -369,7 +363,7 @@ final class SnippetOffers: ObservableObject {
         guard let offer else { return }
         let name = Self.command(written ?? self.written ?? offer.name)
         self.written = nil
-        MailSnippets.shared.add(name: MailSnippets.shared.freeName(name.isEmpty ? offer.name : name), body: offer.text, mailOnly: false)
+        MailSnippets.shared.add(name: MailSnippets.shared.freeName(name.isEmpty ? offer.name : name), body: offer.text)
         log.pastes[offer.digest] = nil
         write()
         self.offer = nil

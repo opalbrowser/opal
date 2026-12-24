@@ -207,7 +207,7 @@ struct CertificateException: Hashable, Codable {
         var next = kept()
         let before = next
         let shared = profile(store) == profile(Store.websites)
-        let ids = shared ? Set([Space.firstID, Space.mailID, Space.pinsID]).union(Spaces.sharing) : Set(store.identifier.map { [$0] } ?? [])
+        let ids = shared ? Set([Space.firstID, Space.retiredMailID, Space.pinsID]).union(Spaces.sharing) : Set(store.identifier.map { [$0] } ?? [])
         for key in [profile(store)] + ids.map({ "chromium-" + $0.uuidString }) {
             if let had = next[key] { next[key] = had.filter { !$0.under(site) } }
         }

@@ -45,153 +45,9 @@ final class Noticing {
         out += taskRows(now: now)
         out += wakeRows(now: now)
         let off = self.off
-        let aside = self.aside
-        if !off.kinds.contains(Kind.mail) {
-            let notices = MailCenter.shared.noticed(now: now).filter { notice in
-                aside["mail." + notice.thread].map { notice.last.timeIntervalSince1970 > $0 + 1 } ?? true
-            }
-            out += Noticing.mail(notices, now: now)
-            let archived = MailCenter.shared.archivedToday(now: now)
-            if archived.count > 0 { out.append(Noticing.archived(archived.count, names: archived.splits.map { MailList.name($0) })) }
-            for notice in notices { mailLast["mail." + notice.thread] = notice.last }
-        }
         // What you promised and what you were promised, each on its day (Promises).
-        if !off.kinds.contains(Kind.promises) { out = Noticing.oneRowAThread(out, promises: Promises.shared.rows(now: now)) }
-        // A subscription you don't use, the day before it renews (Purchases).
-        if !off.kinds.contains(Kind.renewal.rawValue) { out += Purchases.shared.rows(now: now) }
+        if !off.kinds.contains(Kind.promises) { out += Promises.shared.rows(now: now) }
         return out.filter { !hiddenToday($0.id, now: now) && !off.hides($0) }
-    }
-
-    /// One row a thread: a promise's over the mail row of its thread (the
-    /// promise is the sharper ask), but a bill or a deadline the mail
-    /// names keeps its row; yours over theirs in one thread.
-    nonisolated static func oneRowAThread(_ rows: [Hint], promises: [Hint]) -> [Hint] {
-        func thread(_ hint: Hint) -> String? { Hints.mailThread(hint.url)?.thread }
-        let money = Set(rows.filter { [Kind.mailDue.rawValue, Kind.mailPastDue.rawValue].contains($0.kind ?? "") }.compactMap(thread))
-        var taken = Set<String>()
-        var kept: [Hint] = []
-        for promise in promises.sorted(by: { ($0.kind == Kind.promiseMine.rawValue ? 0 : 1) < ($1.kind == Kind.promiseMine.rawValue ? 0 : 1) }) {
-            // Said on a site: no mail thread to share.
-            guard let key = thread(promise) else { kept.append(promise); continue }
-            guard !money.contains(key), taken.insert(key).inserted else { continue }
-            kept.append(promise)
-        }
-        let rest = rows.filter { row in
-            guard row.id.hasPrefix("mail."), let key = thread(row) else { return true }
-            return !taken.contains(key)
-        }
-        return rest + kept
-    }
-
-    // MARK: - mail (docs/mail.md, Daily)
-
-    /// A thread worth a row: who, what it wants, how long it has waited.
-    struct MailNotice: Equatable {
-        /// `promised`: what you promised them, its day near or gone (MailPromise).
-        enum Why: Equatable { case due, waitingOnYou, noAnswer, pastDue, promised }
-        var account: String
-        var thread: String
-        var who: String
-        var host: String
-        var subject: String
-        var gist: String
-        var last: Date
-        var due: Date?
-        var why: Why
-        /// The sender's address, lowercased, for Don't Show Things Like This.
-        var address: String = ""
-        /// An answer in a thread you wrote in: said at once, before
-        /// someone new.
-        var conversation = false
-    }
-
-    /// At most three, most pressing first: something due, a bill past due,
-    /// someone answering you, someone new asking, what you promised,
-    /// someone not answering you. Each goes by itself, without a word, once
-    /// you reply, read, archive or snooze it.
-    nonisolated static func mail(_ notices: [MailNotice], now: Date) -> [Hint] {
-        func rank(_ notice: MailNotice) -> Int {
-            switch notice.why {
-            case .due: 0
-            case .pastDue: 1
-            case .waitingOnYou: notice.conversation ? 2 : 3
-            case .promised: 4
-            case .noAnswer: 5
-            }
-        }
-        // One ask sent to several (three clinics quoting one retainer) is
-        // one row, its newest answer's, saying how many answered.
-        var answers: [String: Int] = [:]
-        var notices = notices
-        for notice in notices where notice.why == .waitingOnYou { answers[Noticing.topic(notice), default: 0] += 1 }
-        notices = notices.sorted { $0.last > $1.last }
-        var said = Set<String>()
-        notices.removeAll { $0.why == .waitingOnYou && !said.insert(Noticing.topic($0)).inserted }
-        // People who wait on you, the newest first: an answer from tonight
-        // before one the day before yesterday. The rest, the oldest first.
-        let ordered = notices.sorted { a, b in
-            if rank(a) != rank(b) { return rank(a) < rank(b) }
-            return a.why == .waitingOnYou ? a.last > b.last : a.last < b.last
-        }
-        return ordered.prefix(3).map { notice in
-            let days = max(1, Int(now.timeIntervalSince(notice.last) / 86_400))
-            let many = notice.why == .waitingOnYou ? answers[Noticing.topic(notice)] ?? 1 : 1
-            let title: String, detail: String
-            switch notice.why {
-            case .due:
-                title = notice.gist.isEmpty ? notice.subject : notice.gist
-                detail = notice.who + " · " + (notice.due.map { Noticing.when($0, now: now) } ?? "soon")
-            case .pastDue:
-                title = notice.gist.isEmpty ? notice.subject : notice.gist
-                detail = notice.who + " · past due"
-            case .waitingOnYou:
-                // What they said, as the Mac's model read it: "Danny says
-                // autofill still shows NordPass locked".
-                let gist = notice.gist.trimmingCharacters(in: .whitespaces)
-                title = gist.isEmpty ? "\(notice.who) is waiting on your reply" : notice.who + " " + gist.prefix(1).lowercased() + gist.dropFirst()
-                detail = Noticing.age(notice.last, now: now) + " · " + (many > 1 ? "\(many) replies · " : "") + notice.subject
-            case .noAnswer:
-                title = "\(notice.who) hasn’t answered"
-                detail = "\(days)d · " + notice.subject
-            case .promised:
-                // The words are what you owe: "Mark is waiting on what you promised".
-                title = "\(notice.who) is waiting on what you promised"
-                detail = (notice.due.map { $0 < now ? MailPromise.when(MailPromised(message: "", thread: "", quote: "", person: "",
-                                                                                 address: "", kind: .word, due: $0, at: notice.last), now: now)
-                                               : Noticing.when($0, now: now) } ?? "soon") + " · " + notice.subject
-            }
-            var parts = URLComponents(string: "opal://mail")!
-            parts.fragment = "thread=" + notice.account + "|" + notice.thread
-            let kind: Kind = switch notice.why {
-            case .due: .mailDue
-            case .pastDue: .mailPastDue
-            case .waitingOnYou: .mailWaiting
-            case .noAnswer: .mailNoAnswer
-            case .promised: .mailPromised
-            }
-            // Mail's pen picture, a reply's where someone waits on you,
-            // with the account's site on its corner.
-            let picture = notice.why == .waitingOnYou || notice.why == .promised ? "reply" : "mail"
-            return Hint(id: "mail." + notice.thread, icon: .picture(picture, site: notice.host), title: title, detail: detail,
-                        url: parts.url, due: notice.why == .due ? notice.due : nil, source: .noticed, kind: kind.rawValue,
-                        sender: notice.address.isEmpty ? nil : Hint.Sender(address: notice.address, name: notice.who))
-        }
-    }
-
-    /// What Skip the inbox archived today, in one row that opens all of it
-    /// (Archived Today): "12 newsletters archived today".
-    nonisolated static func archived(_ count: Int, names: [String]) -> Hint {
-        var parts = URLComponents(string: "opal://mail")!
-        parts.fragment = "list=" + MailSplits.skipped
-        let detail = names.count == 1 ? names[0] + " skips the inbox" : names.joined(separator: ", ") + " skip the inbox"
-        return Hint(id: "mail.skipped", icon: .symbol("archivebox"), title: MailSplits.archivedLine(count, names: names), detail: detail,
-                    url: parts.url, source: .noticed)
-    }
-
-    /// What a thread is about, for telling one ask's answers apart from
-    /// another's: its subject without Re: and Fwd:, in lower case.
-    nonisolated static func topic(_ notice: MailNotice) -> String {
-        MailCenter.bare(notice.subject).lowercased()
     }
 
     /// How long ago a mail came, in words: "3:43 AM" today, "yesterday",
@@ -397,21 +253,15 @@ final class Noticing {
     /// What a row of opal's own is a kind of: what Don't Show Things Like
     /// This turns off, said in its menu, in Settings and to the look.
     enum Kind: String, CaseIterable {
-        case mailDue = "mail.due", mailPastDue = "mail.pastDue", mailWaiting = "mail.waiting", mailNoAnswer = "mail.noAnswer"
-        case mailPromised = "mail.promised"
-        case mailSkipped = "mail.skipped", meeting, copied, task, wake, phone
+        case meeting, copied, task, wake, phone
         case promiseMine = "promise.mine", promiseTheirs = "promise.theirs"
-        case renewal
 
-        /// All of mail at once: Settings' switch, not a row's menu.
-        static let mail = "mail"
         /// All of promises at once: Settings' switch.
         static let promises = "promise"
 
         nonisolated static func of(_ hint: Hint) -> Kind? {
             if let kind = hint.kind { return Kind(rawValue: kind) }
             let id = hint.id
-            if id == "mail.skipped" { return .mailSkipped }
             if id.hasPrefix("noticed.meeting.") { return .meeting }
             if id.hasPrefix("noticed.copy.") { return .copied }
             if id.hasPrefix("task.") { return .task }
@@ -420,18 +270,11 @@ final class Noticing {
             return nil
         }
 
-        var isMail: Bool { rawValue.hasPrefix("mail.") }
         var isPromise: Bool { rawValue.hasPrefix("promise.") }
 
         /// In a menu and in Settings.
         var title: String {
             switch self {
-            case .mailDue: "Mail Due Soon"
-            case .mailPastDue: "Bills Past Due"
-            case .mailWaiting: "Anyone Waiting on Your Reply"
-            case .mailNoAnswer: "Anyone Who Hasn’t Answered"
-            case .mailPromised: "What You Promised"
-            case .mailSkipped: "Mail Archived Today"
             case .meeting: "Meetings About to Start"
             case .copied: "Links You Copied"
             case .task: "Finished Tasks"
@@ -439,7 +282,6 @@ final class Noticing {
             case .phone: "Pages from Your iPhone"
             case .promiseMine: "What You Promised"
             case .promiseTheirs: "Promised to You"
-            case .renewal: "Renewals You Don’t Use"
             }
         }
 
@@ -447,16 +289,10 @@ final class Noticing {
         /// for what a look never brings.
         var said: String? {
             switch self {
-            case .mailDue: "mail asking for something by a date soon"
-            case .mailPastDue: "bills past due"
-            case .mailWaiting: "mail where someone is waiting on the user's reply"
-            case .mailNoAnswer: "mail the user sent that nobody has answered yet"
-            case .mailPromised: "what the user promised in their own mail, its day near"
             case .meeting: "meetings about to start"
             case .promiseMine: "what the user promised others; opal keeps those itself"
             case .promiseTheirs: "what others promised the user; opal keeps those itself"
-            case .renewal: "subscriptions about to renew that the user hasn't opened lately; opal keeps those itself"
-            case .mailSkipped, .copied, .task, .wake, .phone: nil
+            case .copied, .task, .wake, .phone: nil
             }
         }
     }
@@ -470,15 +306,14 @@ final class Noticing {
             if let sender = hint.sender, people.contains(where: { $0.address == sender.address }) { return true }
             guard let kind = Kind.of(hint) else { return false }
             // What You Promised turned off before it was a promise's own kind.
-            if kind == .promiseMine, kinds.contains(Kind.mailPromised.rawValue) { return true }
-            return kinds.contains(kind.rawValue) || (kind.isMail && kinds.contains(Kind.mail))
+            if kind == .promiseMine, kinds.contains("mail.promised") { return true }
+            return kinds.contains(kind.rawValue)
                 || (kind.isPromise && kinds.contains(Kind.promises))
         }
 
         /// For the look's prompt, a line each.
         var said: [String] {
-            var out: [String] = kinds.contains(Kind.mail) ? ["mail of any kind: the user wants no mail suggested"] : []
-            out += kinds.compactMap { Kind(rawValue: $0)?.said }
+            var out: [String] = kinds.compactMap { Kind(rawValue: $0)?.said }
             out += people.map { "mail from \($0.address)" }
             return out
         }
@@ -487,18 +322,6 @@ final class Noticing {
     var off: Off {
         get { Store.settings.data(forKey: "hints.off").flatMap { try? JSONDecoder().decode(Off.self, from: $0) } ?? Off() }
         set { Store.settings.set(try? JSONEncoder().encode(newValue), forKey: "hints.off") }
-    }
-
-    /// Mail by itself, Settings' switch: every kind of mail row at once.
-    var mailOn: Bool {
-        get { !off.kinds.contains(Kind.mail) }
-        set {
-            var off = self.off
-            off.kinds.removeAll { $0 == Kind.mail }
-            if !newValue { off.kinds.append(Kind.mail) }
-            self.off = off
-            Hints.shared.compose()
-        }
     }
 
     /// Promises by themselves, Settings' switch: both ways at once.
@@ -514,7 +337,7 @@ final class Noticing {
     }
 
     /// What is turned off, one line each for Settings: a kind, a person, a
-    /// habit's place. Mail as a whole is the switch's.
+    /// habit's place.
     struct Hidden: Identifiable, Equatable {
         let id: String
         let title: String
@@ -541,7 +364,7 @@ final class Noticing {
         Hints.shared.compose()
     }
 
-    /// Not this, nor anything like it: the person's mail when `person`,
+    /// Not this, nor anything like it: the person's rows when `person`,
     /// otherwise the row's kind; a habit's place, by itself.
     func never(_ hint: Hint, person: Bool = false) {
         defer {
@@ -562,34 +385,6 @@ final class Noticing {
             return Hints.shared.dismiss(hint)
         }
         self.off = off
-    }
-
-    // MARK: - a mail row's ×
-
-    /// The last mail of each thread a row was made of, as last worked out.
-    private var mailLast: [String: Date] = [:]
-
-    /// Threads whose row was put away with ×, and the time of their last
-    /// mail then: the row comes back with the next mail in the thread.
-    private var aside: [String: Double] {
-        Store.settings.dictionary(forKey: "hints.mail-aside") as? [String: Double] ?? [:]
-    }
-
-    /// This thread, until it has new mail.
-    func setAside(_ hint: Hint) {
-        setAside(hint.id, last: mailLast[hint.id] ?? Hints.now)
-    }
-
-    /// A thread's row by its id, until mail newer than `last` comes in it.
-    func setAside(_ id: String, last: Date) {
-        var aside = self.aside
-        aside[id] = last.timeIntervalSince1970
-        // The oldest let go past three hundred.
-        if aside.count > 300 {
-            for (id, _) in aside.sorted(by: { $0.value < $1.value }).prefix(aside.count - 300) { aside[id] = nil }
-        }
-        Store.settings.set(aside, forKey: "hints.mail-aside")
-        Hints.shared.compose()
     }
 
     /// Everything said not to show, gone: a test world starting over.
@@ -693,12 +488,7 @@ final class Noticing {
             }
             return
         }
-        // Mail's thread: over the page, or on mail's page in mail's space,
-        // never a tab of its own (MailThreadPeek).
-        if MailPage.isMail(url), browser.prefs.usesMail {
-            browser.close()
-            browser.mailRow(url, hint: hint.id)
-        } else if let tab = openTab(for: hint) {
+        if let tab = openTab(for: hint) {
             browser.take(Suggestion(key: tab.label, title: "", url: url, kind: .open, tab: tab.id))
         } else if browser.askingNew {
             browser.take(Suggestion(key: url.host() ?? "", title: hint.title, url: url, kind: .address))

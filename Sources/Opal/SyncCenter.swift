@@ -1395,13 +1395,6 @@ final class SyncCenter: ObservableObject {
         NotificationCenter.default.publisher(for: Projects.changed)
             .sink { [weak self] _ in self?.changed(SyncShapes.project) }
             .store(in: &bag)
-        // Now's mail rows, for the iPhone's Now widget: only when they change.
-        Hints.shared.$rows
-            .map { SyncNow.rows($0, message: { _, _ in "" }) }
-            .removeDuplicates()
-            .dropFirst()
-            .sink { [weak self] _ in self?.changed(SyncNow.now) }
-            .store(in: &bag)
         Bookmarks.shared.$roots
             .dropFirst()
             .sink { [weak self] _ in self?.changed(SyncShapes.bookmark) }
@@ -1610,7 +1603,7 @@ final class SyncCenter: ObservableObject {
         var visits: [Visit]?
         /// Places deleted here by hand since the last flush (History.cuts).
         var cuts: [String: Date] = [:]
-        /// Now's mail rows, this Mac's (SyncNow).
+        /// This Mac's rows for the iPhone's Now widget (SyncNow): none now.
         var now: [SyncNow.Row]?
         /// The chats were told to the journal on the main thread; this is
         /// what went wrong there, which stops what comes after them.
@@ -1645,7 +1638,9 @@ final class SyncCenter: ObservableObject {
             if history { read.cuts = cuts }
         }
         if collections.contains(SyncNow.now) {
-            read.now = SyncNow.rows(Hints.shared.rows) { MailCenter.shared.lastMessageID(account: $0, thread: $1) }
+            // Nothing here feeds the widget: the rows an older version of
+            // this Mac left leave the phone, another Mac's stay.
+            read.now = []
             read.device = Self.deviceID
         }
         if chatsRequested {
@@ -2907,7 +2902,6 @@ extension Preferences {
         if peeks != o.peeks { peeks = o.peeks }
         if usesSpaces != o.usesSpaces { usesSpaces = o.usesSpaces }
         if pinsEverySpace != o.pinsEverySpace { pinsEverySpace = o.pinsEverySpace }
-        if mailAnimations != o.mailAnimations { mailAnimations = o.mailAnimations }
         if showsPlayer != o.showsPlayer { showsPlayer = o.showsPlayer }
         if floatsOnLeave != o.floatsOnLeave { floatsOnLeave = o.floatsOnLeave }
         if floatsAway != o.floatsAway { floatsAway = o.floatsAway }

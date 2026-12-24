@@ -4,7 +4,7 @@ import AppKit
 import SwiftUI
 
 // Settings' own pages, General to About: each its own view, watching only
-// what it shows, so an update's progress or a mail coming in draws
+// what it shows, so an update's progress draws
 // that page again and not the whole pane (SettingsDetail).
 
 /// Settings › General's Homepage line. What is typed is kept when it is a
@@ -102,10 +102,9 @@ struct GeneralPage: View {
         }
         GeneralSteps(browser: browser, bringing: bringing, model: model, isDefault: isDefault, makeDefault: makeDefault)
         Section {
-            FeatureRow(.backups, detail: "Restore your sidebar from a copy, or save one as a file.", model: model)
-                .settingsAnchor("backups")
+            SettingsSheetRow(page: .backups, data: SettingsSheetRow.summary(.backups, browser: browser), model: model, prefs: prefs)
         }
-        BringInFoot(bringing: bringing, model: model)
+        BringInFoot(bringing: bringing, model: model, prefs: prefs)
     }
 
     /// The first updater's rows (Updater.swift), for a build given its feed
@@ -280,11 +279,12 @@ struct BringInPage: View {
 /// their size, fonts, dark pages and reading mode, apart from Appearance,
 /// which is Opal's own window (Safari and Chrome keep the two apart too).
 struct WebsitesPage: View {
+    @ObservedObject var browser: Browser
     @ObservedObject var prefs: Preferences
     @ObservedObject var model: SettingsModel
 
     var body: some View {
-        PageAppearanceSettings(prefs: prefs, model: model)
+        PageAppearanceSettings(prefs: prefs, model: model, browser: browser)
     }
 }
 
@@ -363,7 +363,7 @@ struct AppearancePage: View {
                     .controlSize(.small)
             }
             .settingsAnchor("peek-address")
-            SettingsRow("Bookmarks bar", detail: "Show bookmarks above the page.") {
+            SettingsRow("Bookmarks bar") {
                 // Through the browser, so the row comes and goes the way
                 // ⇧⌘B carries it, not in one jump.
                 Toggle(SettingsWords.text("Bookmarks bar"), isOn: Binding(get: { browser.bookmarkBarAsked == .always },
@@ -388,7 +388,7 @@ struct AppearancePage: View {
     private var lookRow: some View {
         if spaced {
             Button { model.go(.spaces) } label: {
-                SettingsRow("Look", detail: "Customize each space in Spaces.") {
+                SettingsRow("Look") {
                     HStack(spacing: 6) {
                         Text(SettingsWords.text("Spaces"))
                             .foregroundStyle(.secondary)
@@ -408,9 +408,7 @@ struct AppearancePage: View {
             .accessibilityHint("Opens Spaces")
             .settingsPicture(.glass).settingsAnchor("color")
         } else {
-            SettingsRow("Look", detail: prefs.backdrop == .site ? "Used when a page has no background color."
-                        : prefs.backdrop == .none ? "Sidebar color and texture, adjusted for dark mode."
-                        : "Window color and texture, adjusted for dark mode.") {
+            SettingsRow("Look") {
                 LookPicker(paint: look(of: browser.spaceID), named: browser.space.marked(), onPick: {
                     if !prefs.backdropColors.isEmpty, prefs.backdrop == .site { prefs.backdrop = .color }
                 }, footer: {
@@ -429,8 +427,7 @@ struct AppearancePage: View {
         Binding(get: {
             id == browser.spaceID ? SpacePaint(prefs) : browser.spaces.first { $0.id == id }?.paint ?? SpacePaint(prefs)
         }, set: { paint in
-            // Mail's look is its own too, kept apart from the list (MailSpaceLook).
-            if id == Space.mailID || browser.spaces.contains(where: { $0.id == id }) { browser.setSpacePaint(id, to: paint) } else { paint.wear(prefs) }
+            if browser.spaces.contains(where: { $0.id == id }) { browser.setSpacePaint(id, to: paint) } else { paint.wear(prefs) }
         })
     }
 
@@ -475,8 +472,6 @@ struct TabsPage: View {
     @AppStorage(EnergySaver.key, store: Store.settings) private var energySaver = EnergySaver.off.rawValue
     @ObservedObject var prefs: Preferences
     @ObservedObject private var meetings = Meetings.shared
-    @ObservedObject private var reopenKey = Keymap.shared.slot(.reopen)
-    @ObservedObject private var floatKey = Keymap.shared.slot(.float)
     @ObservedObject private var meetingKey = Keymap.shared.slot(.joinMeeting)
     @ObservedObject private var recentKey = Keymap.shared.slot(.recentTab)
     /// ⌃Tab's reach as picked, empty until it is (SwitchReach.current).
@@ -486,7 +481,7 @@ struct TabsPage: View {
 
     var body: some View {
         Section {
-            SettingsRow("Archive tabs you haven't opened in", detail: reopenKey.keys.map { "Pinned and kept tabs stay open. Reopen closed tabs with \($0.settingsHint)." } ?? "Pinned and kept tabs stay open. Reopen closed tabs from the Tabs menu.") {
+            SettingsRow("Archive tabs you haven't opened in") {
                 DropMenu("Archive tabs you haven't opened in", options: Tidy.allCases.map { (title: $0.title, value: $0) },
                          selection: $prefs.tidyAfter)
                     .fixedSize()
@@ -499,7 +494,7 @@ struct TabsPage: View {
                     .controlSize(.small)
             }
             .settingsAnchor("archive-at-quit")
-            SettingsRow("Peek links with", detail: "Option-click opens Peek instead of Split View in regular tabs.") {
+            SettingsRow("Peek links with") {
                 DropMenu("Peek links with", options: [(title: SettingsWords.text("Shift-click"), value: PeekClick.shift.rawValue),
                                                      (title: SettingsWords.text("Option-click"), value: PeekClick.option.rawValue)],
                          selection: $peekClick)
@@ -569,7 +564,7 @@ struct TabsPage: View {
                     .controlSize(.small)
             }
             .settingsAnchor("meeting-folders")
-            SettingsRow("Picture in Picture automatically", detail: floatKey.keys.map { "Float videos when you leave the tab or Opal, and on calls. Use \($0.settingsHint) manually." } ?? "Float videos when you leave the tab or Opal, and on calls.") {
+            SettingsRow("Picture in Picture automatically") {
                 Toggle(SettingsWords.text("Picture in Picture automatically"), isOn: $prefs.floatsOnLeave)
                     .labelsHidden()
                     .toggleStyle(.switch)
@@ -901,7 +896,7 @@ struct PrivacyPage: View {
         // The blocker is one switch, and the site in front if it breaks
         // there: on this page, not one of its own.
         Section {
-            FeatureRow("Ad blocker", icon: "checkmark.shield", tint: .systemGreen, detail: shieldLine) {
+            SettingsRow("Ad blocker", detail: shieldLine) {
                 Toggle(SettingsWords.text("Block ads and trackers"), isOn: $prefs.shielded)
                     .labelsHidden()
                     .toggleStyle(.switch)
@@ -1157,8 +1152,7 @@ struct AboutPage: View {
             .settingsAnchor("welcome")
         }
         Section {
-            FeatureRow(.credits, detail: "Search, Arc and Raycast, with thanks.", model: model)
-                .settingsAnchor("credits")
+            SettingsSheetRow(page: .credits, data: nil, model: model, prefs: browser.prefs)
             FeatureRow(.inviteFriends, detail: "Invite friends and unlock exclusive app icons.", model: model)
                 .settingsAnchor("invite")
         }
@@ -1359,12 +1353,12 @@ struct CreditsPage: View {
 private struct BringInFoot: View {
     @ObservedObject var bringing: Bringing
     @ObservedObject var model: SettingsModel
+    @ObservedObject var prefs: Preferences
 
     var body: some View {
         if !GeneralSteps.offersBring(bringing), bringing.loaded || Bringing.everBrought {
             Section {
-                FeatureRow(.bringIn, title: "Bring in from another browser", detail: "Tabs, passwords, cards, bookmarks, history and extensions.", model: model)
-                    .settingsAnchor("bring-in")
+                SettingsSheetRow(page: .bringIn, title: "Bring in from another browser", data: nil, model: model, prefs: prefs)
             }
         }
     }

@@ -23,7 +23,7 @@ struct AddonProfiles: Codable, Equatable {
     }
     /// The sign-in a space runs add-ons with: nil for the shared one.
     @MainActor static func of(space: UUID) -> UUID? {
-        if space == Space.mailID || space == Space.pinsID || Spaces.sharing.contains(space) { return nil }
+        if space == Space.retiredMailID || space == Space.pinsID || Spaces.sharing.contains(space) { return nil }
         let profile = Spaces.signIn(of: space)
         return profile == Space.firstID ? nil : profile
     }

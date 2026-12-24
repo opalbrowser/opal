@@ -1,7 +1,6 @@
 import AppKit
 import Testing
 @testable import Opal
-@testable import MailCore
 
 /// Regression coverage for the eight defects reproduced during native-control review.
 extension NativeControlTests {
@@ -20,8 +19,7 @@ extension NativeControlTests {
             let window = UUID(), browser = Browser(windowID: window)
             _ = browser.open(URL(string: "about:blank#native-review")!, foreground: true)
             let session = Agents.shared.attach(name: "Native review")
-            let keys = ["spaces", "agents.asking", "zoom.native-review.test", "mail", MailExperiment.key, "mail.pin", "mail.pin.asked",
-                        "backdrop.transparency", "backdrop.swatch", "backdrop.color", "backdrop.colors", "backdrop.grain", "backdrop.grain.amount"]
+            let keys = ["spaces", "agents.asking", "zoom.native-review.test", "backdrop.transparency", "backdrop.swatch", "backdrop.color", "backdrop.colors", "backdrop.grain", "backdrop.grain.amount"]
             let saved = keys.map { Store.settings.object(forKey: $0) }
             let file = Store.file("spaces.json"), spaces = try? Data(contentsOf: file)
             browser.prefs.agentsAsking = .bypass
@@ -205,18 +203,6 @@ extension NativeControlTests {
             }
         }
 
-        @MainActor @Test func mailUnpinIsRejectedBeforeClosingTheTab() throws {
-            try fixture { control, browser, session in
-                let tab = try #require(browser.active)
-                tab.restore(url: MailPage.url, title: "Mail")
-                browser.pin(tab)
-                let result = call(control, "apply", browser, session, request("tabs.pin", "tab", tab.id.uuidString, ["value": false]))
-                #expect(result["code"] as? String == "unsupported")
-                #expect(browser.tabs.contains { $0 === tab })
-                #expect(result["effectsMayHaveApplied"] == nil)
-            }
-        }
-
         @MainActor @Test func spaceAppearanceUpdatesEveryWindowWithoutStaleOverwrite() throws {
             try fixture { control, browser, session in
                 let id = UUID(), other = Browser(windowID: id)
@@ -236,22 +222,6 @@ extension NativeControlTests {
                 #expect(other.space.paint == changed)
                 other.keepPaint()
                 #expect(browser.space.paint == changed)
-            }
-        }
-
-        @MainActor @Test func switchingOutOfMailCanBeUndone() throws {
-            try fixture { control, browser, session in
-                browser.prefs.usesSpaces = true
-                browser.prefs.usesMail = true
-                browser.enterMail()
-                #expect(browser.inMail)
-                let result = try afterRequiredConfirmation(control, browser, session,
-                                  request("space.switch", "space", Space.firstID.uuidString))
-                #expect(result["status"] as? String == "verified")
-                #expect((result["undo"] as? [String: Any])?["available"] as? Bool == true)
-                let undone = call(control, "undo", browser, session, ["changeId": result["operationId"]!])
-                #expect(undone["undone"] as? Bool == true)
-                #expect(browser.inMail)
             }
         }
 

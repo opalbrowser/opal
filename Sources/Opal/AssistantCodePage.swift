@@ -34,7 +34,6 @@ struct AssistantCodePage: View {
     @State private var name = ""
     @State private var space: UUID?
     @State private var mode: AgentAsking = .auto
-    @State private var mail = false
     @State private var messages = false
     @State private var cards = false
     @State private var guarded = true
@@ -176,10 +175,6 @@ struct AssistantCodePage: View {
             }
         } header: { Text("\(name) Can").foregroundStyle(.secondary) }
         Section {
-            SettingsRow("Mail", detail: "Search, read and draft mail. Sending requires approval.") {
-                Toggle("Mail", isOn: $mail).labelsHidden().toggleStyle(.switch).controlSize(.small)
-                    .disabled(!MailCenter.shared.connected)
-            }
             SettingsRow("Codes from Messages") {
                 Toggle("Codes from Messages", isOn: $messages).labelsHidden().toggleStyle(.switch).controlSize(.small)
             }
@@ -213,7 +208,6 @@ struct AssistantCodePage: View {
             var made = AssistantGrant(id: Assistants.newID(), name: name, client: identity(link), made: Date())
             made.selectSpace(space)
             made.mode = mode
-            made.mail = mail
             made.messages = messages
             made.cards = cards
             if guarded { made.never = Assistants.guarded }

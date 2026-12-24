@@ -194,7 +194,6 @@ extension Bench {
         let session = c.session
         let items = request["items"] as? [[String: Any]] ?? []
         let resolved = request["resolved"] as? [String] ?? []
-        let quiet = request["quiet"] as? [String] ?? []
         // A routine's run says whose the rows are, and counts them.
         let routine = Routines.shared.finder(of: session)
         // Where the person has been, read off the main thread: a row may
@@ -202,8 +201,6 @@ extension Bench {
         DispatchQueue.global(qos: .userInitiated).async {
             let known = AgentHistory.knownHosts()
             DispatchQueue.main.async {
-                // Threads the look read and found waiting on no one.
-                MailCenter.shared.quiet(quiet)
                 let glance = c.agents.session(session)?.name == "Glancing"
                 if let trouble = Hints.shared.keep(items, resolved: resolved, known: known, by: routine?.name, look: !glance) { answer(["error": trouble]); return }
                 // Counted as found only what may stand as a row.
